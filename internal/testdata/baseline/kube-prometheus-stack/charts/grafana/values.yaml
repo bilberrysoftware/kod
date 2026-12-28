@@ -1,0 +1,4 @@
+image:
+  registry: docker.io
+  repository: example/grafana
+  tag: 13.0.1

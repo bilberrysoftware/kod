@@ -1,0 +1,5 @@
+apiVersion: v2
+name: kube-state-metrics
+version: 7.3.0
+appVersion: "2.18.0"
+type: application

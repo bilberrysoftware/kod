@@ -1,0 +1,9 @@
+apiVersion: v2
+name: argo-cd
+version: 9.5.2
+appVersion: v3.3.7
+type: application
+dependencies:
+  - name: redis-ha
+    version: 4.34.11
+    repository: https://example.invalid/charts

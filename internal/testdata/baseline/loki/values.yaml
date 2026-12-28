@@ -1,0 +1,13 @@
+global:
+  imageRegistry: null
+imagePullSecrets: []
+loki:
+  image:
+    registry: docker.io
+    repository: grafana/loki
+    tag: 3.6.11
+test:
+  image:
+    registry: docker.io
+    repository: grafana/loki-helm-test
+    tag: latest

@@ -1,0 +1,9 @@
+image:
+  registry: docker.io
+  repository: traefik
+  tag: v3.8.3
+imagePullSecrets: []
+deployment:
+  imagePullSecrets: []
+global:
+  imagePullSecrets: []

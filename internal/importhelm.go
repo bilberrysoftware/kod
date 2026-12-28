@@ -380,6 +380,7 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		// include subcharts in hints file
 		FlattenHintsToParent(&hints, resultToPopulate, "")
 	}
+	hints.Images = DeduplicateContainerImageHints(hints.Images)
 	hintsFileName := filepath.Join(rootPackageFolder, "charts", chartAndVersion+"-hints.yaml")
 	_, err = os.Stat(hintsFileName)
 	if err == nil {

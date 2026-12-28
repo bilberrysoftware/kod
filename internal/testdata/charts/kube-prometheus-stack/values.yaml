@@ -1,0 +1,6 @@
+grafana:
+  image:
+    registry: docker.io
+    repository: grafana/grafana
+    tag: 12.4.2
+    digest: ""

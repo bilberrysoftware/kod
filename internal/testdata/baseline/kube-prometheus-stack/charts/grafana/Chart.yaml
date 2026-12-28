@@ -1,0 +1,5 @@
+apiVersion: v2
+name: grafana
+version: 12.3.0
+appVersion: "13.0.1"
+type: application

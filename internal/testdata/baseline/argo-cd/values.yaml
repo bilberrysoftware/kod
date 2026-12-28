@@ -1,0 +1,10 @@
+global:
+  image:
+    registry: quay.io
+    repository: example/argocd
+    tag: v3.3.7
+dex:
+  image:
+    registry: ghcr.io
+    repository: example/dex
+    tag: v2.45.1

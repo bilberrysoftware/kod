@@ -1,0 +1,12 @@
+global:
+  imageRegistry: registry.example.internal
+componentA:
+  image:
+    registry: quay.io
+    repository: example/component-a
+    tag: 1.0.0
+componentB:
+  image:
+    registry: ghcr.io
+    repository: example/component-b
+    tag: 2.0.0

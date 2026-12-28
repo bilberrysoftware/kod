@@ -1,0 +1,5 @@
+image:
+  registry: ghcr.io
+  repository: example/windows-exporter
+  tag: 0.31.6
+imagePullSecrets: []

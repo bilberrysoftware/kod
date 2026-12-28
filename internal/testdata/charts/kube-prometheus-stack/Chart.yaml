@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kube-prometheus-stack
+version: 83.6.0
+appVersion: "0.0.0"
+type: application
+dependencies:
+  - name: grafana
+    version: 1.0.0
+    repository: "https://example.invalid/charts"

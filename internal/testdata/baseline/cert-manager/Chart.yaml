@@ -1,0 +1,9 @@
+apiVersion: v2
+name: cert-manager
+version: v1.22.0
+appVersion: v1.22.0
+type: application
+dependencies:
+  - name: vault-issuer
+    version: v0.2.1
+    repository: oci://example.invalid/charts

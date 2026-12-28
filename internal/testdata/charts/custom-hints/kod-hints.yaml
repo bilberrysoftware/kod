@@ -1,0 +1,13 @@
+images:
+  - parentPath: app.containerRef
+    registryPath: registryBase
+    repositoryPath: repoName
+    tagPath: version
+    packagedImage:
+      registry: quay.io
+      repository: example/special-app
+      tag: "1.2.3"
+      digest: ""
+ignoreImages:
+  - registry: docker.io
+    repository: example/ignored-app
