@@ -24,6 +24,7 @@ import (
 
 var chartPath string
 var chartRegistry string
+var hideRegistries []string
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
@@ -51,6 +52,25 @@ Examples:
 		}
 
 		// TODO sanity check parameter values
+		var registryRegexp []*regexp.Regexp
+		anyErrors := false
+		for _, reg := range hideRegistries {
+			if strings.HasPrefix(reg, "https://") || strings.HasPrefix(reg, "http://") || strings.HasPrefix(reg, "oci://") {
+				fmt.Println("ERROR: --hide-registry REGISTRY must not start with https:// or http:// or oci://")
+				anyErrors = true
+				continue
+			}
+			re, err := regexp.Compile("^" + reg + "$")
+			if nil != err {
+				registryRegexp = append(registryRegexp, re)
+			} else {
+				fmt.Println("Error compiling hide-registry regexp, registry: " + reg + ", error: " + err.Error())
+				anyErrors = true
+			}
+		}
+		if anyErrors {
+			os.Exit(1)
+		}
 
 		// Default chartFolder to chartPath
 		chartFolder := chartPath
@@ -283,38 +303,58 @@ Examples:
 			os.Exit(1)
 		}
 		for ctrIdx, ctr := range containerList.Containers {
-			cf := filepath.Join(ctrFolder, ctr.Registry)
+			// Correct missing ctr.Registry first
+
+			// try to inspect the container image now to list available tags
+			// WARNING: Not specifying a version actually looks for a 'latest' tag, you MUST specify a version if known
+			if "" == ctr.Registry {
+				slashIdx := strings.Index(ctr.Repository, "/")
+				needsFqdn := -1 == slashIdx
+				fmt.Println(fmt.Sprintf("DEBUG: slash Index: '%d'", slashIdx))
+				if !needsFqdn {
+					strToCompare := ctr.Repository[:slashIdx]
+					//var fqdnRE = regexp.MustCompile("(?=^.{4,253}$)(^((?!-)[a-zA-Z0-9-]{1,63}(?<!-)\\.)+[a-zA-Z]{2,63}$)") // FAILS TO COMPILE IN GOLANG REGEXP
+					var fqdnRE = regexp.MustCompile("^[a-zA-Z0-9._-]+[a-zA-Z0-9](\\.[a-zA-Z0-9._-]+[a-zA-Z0-9])+$")
+					needsFqdn = !fqdnRE.MatchString(strToCompare)
+					fmt.Println(fmt.Sprintf("DEBUG: strToCompare: '%s' matched? %t", strToCompare, needsFqdn))
+				}
+				if needsFqdn {
+					fmt.Println(fmt.Sprintf("WARNING: Container registry blank for %s. Defaulting to docker.io", ctr.Repository))
+					ctr.Registry = "docker.io"
+				}
+			}
+
+			sourceRegistry := ctr.Registry
+
+			// Now perform replacement
+			outputRegistry := ""
+			anyRegMatches := false
+			for _, re := range registryRegexp {
+				anyRegMatches = anyRegMatches || re.MatchString(ctr.Registry)
+			}
+			if !anyRegMatches {
+				outputRegistry = ctr.Registry
+			} else {
+				ctr.Registry = "" // This hides the original ctr.Registry values from the containers list in the package YAML (but not from the Hints)
+			}
+
+			cf := ctrFolder
+			if "" != outputRegistry {
+				cf = filepath.Join(ctrFolder, ctr.Registry)
+			}
 			ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
 			_, err = os.Stat(ctrFile)
 			if err == nil {
-				fmt.Println("Container folder exists, skipping skopeo copy to", ctrFile)
+				fmt.Println("Container file exists, skipping skopeo copy to", ctrFile)
 			} else {
 				parent := filepath.Dir(ctrFile)
 				err = os.MkdirAll(parent, os.ModePerm)
 				if err != nil {
-					fmt.Println("Error creating container folder:", ctrFile, "error:", err)
+					fmt.Println("Error creating container file:", ctrFile, "error:", err)
 					os.Exit(1)
 				}
 
-				// try to inspect the container image now to list available tags
-				// WARNING: Not specifying a version actually looks for a 'latest' tag, you MUST specify a version if known
-				if "" == ctr.Registry {
-					slashIdx := strings.Index(ctr.Repository, "/")
-					needsFqdn := -1 == slashIdx
-					fmt.Println(fmt.Sprintf("DEBUG: slash Index: '%d'", slashIdx))
-					if !needsFqdn {
-						strToCompare := ctr.Repository[:slashIdx]
-						//var fqdnRE = regexp.MustCompile("(?=^.{4,253}$)(^((?!-)[a-zA-Z0-9-]{1,63}(?<!-)\\.)+[a-zA-Z]{2,63}$)") // FAILS TO COMPILE IN GOLANG REGEXP
-						var fqdnRE = regexp.MustCompile("^[a-zA-Z0-9._-]+[a-zA-Z0-9](\\.[a-zA-Z0-9._-]+[a-zA-Z0-9])+$")
-						needsFqdn = !fqdnRE.MatchString(strToCompare)
-						fmt.Println(fmt.Sprintf("DEBUG: strToCompare: '%s' matched? %t", strToCompare, needsFqdn))
-					}
-					if needsFqdn {
-						fmt.Println(fmt.Sprintf("WARNING: Container registry blank for %s. Defaulting to docker.io", ctr.Repository))
-						ctr.Registry = "docker.io"
-					}
-				}
-				imageUnversionedPath := "docker://" + ctr.Registry + "/" + ctr.Repository
+				imageUnversionedPath := "docker://" + sourceRegistry + "/" + ctr.Repository
 				imagePath := imageUnversionedPath
 				if ctr.Tag != "" {
 					imagePath += ":" + ctr.Tag
@@ -455,9 +495,9 @@ Examples:
 						fmt.Println("Container folder exists, skipping skopeo copy to", ctrFile)
 					} else {
 						// Now invoke skopeo - skopeo copy docker://quay.io/buildah/stable docker-archive:///tmp/kod-redis-1.2.3/containers/docker.io/redis/1.2.3
-						srcPath := "docker://" + ctr.Registry + "/" + ctr.Repository + ":" + ctr.Tag
+						srcPath := "docker://" + sourceRegistry + "/" + ctr.Repository + ":" + ctr.Tag
 						if ctr.Digest != "" {
-							srcPath = "docker://" + ctr.Registry + "/" + ctr.Repository + "@" + ctr.Digest
+							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + "@" + ctr.Digest
 						}
 						skopeoExec := exec.Command("skopeo", "copy", srcPath, "docker-archive:"+ctrFile, "--retry-times", "5")
 						var skopeoOutput internal.SaveOutput
@@ -470,7 +510,7 @@ Examples:
 						if err != nil {
 							fmt.Println("Error running skopeo copy:", err, "details:", skopeoOutput.String())
 							fmt.Println("Trying backup approach of using tag 'latest' (Needed for many Bitnami container images)")
-							srcPath = "docker://" + ctr.Registry + "/" + ctr.Repository + ":latest"
+							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + ":latest"
 							skopeoOutput.Clear()
 							skopeoExec = exec.Command("skopeo", "copy", srcPath, "docker-archive:"+ctrFile, "--retry-times", "5")
 							skopeoExec.Stdin = os.Stdin
@@ -642,4 +682,5 @@ func init() {
 	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local helm chart to package, or the repository path if a remote chart (See -r)")
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
+	packageCmd.Flags().StringArrayVarP(&hideRegistries, "--hide-registries", "hr", []string{}, "Any container registries to hide in the container path when packaged")
 }

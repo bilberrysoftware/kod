@@ -4,4 +4,5 @@ This is the developer's guide section. This will contain advice on building, tes
 the kod CLI.
 
 - View the [Feature planning page](planning.md) to see our initial plans.
+- See the [Methods page](methods.md) to understand the internal workinds of kod.
 - See the [Architecture page](architecture.md) for a description of our philosophy to design and tool architecture

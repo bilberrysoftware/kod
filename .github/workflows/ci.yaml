@@ -1,10 +1,6 @@
-name: build
+name: ci
 
 on:
-  push:
-    branches:
-      - develop
-      - main
   pull_request:
 
 permissions:
