@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 var chartPath string
 var chartRegistry string
 var hideRegistries []string
+var packageOCI bool
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
@@ -38,6 +40,7 @@ Examples:
   kod package -c ./charts/my-local-chart.tgz                                        # Packages from a local Helm chart archive tgz file
   kod package -r https://ot-container-kit.github.io/helm-charts/ -c redis-operator  # Packages from a remote HTTPS based Helm chart repository
   kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop                   # Packages from a remote OCI based registry
+  kod package -c ./charts/my-local-chart --oci                                      # Also writes a local OCI wrapper (.kodoci)
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 
@@ -651,6 +654,20 @@ Examples:
 		}
 
 		fmt.Println("Package written to", packagePath)
+		if packageOCI {
+			fmt.Println("Creating OCI wrapper (.kodoci) ...")
+			ociResult, ociErr := internal.PackOCIFromKodpkg(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", internal.OCIPackOptions{
+				Architecture:       runtime.GOARCH,
+				ArchitectureSource: "package",
+				CreatorVersion:     version,
+			})
+			if ociErr != nil {
+				fmt.Println("Error creating OCI wrapper:", ociErr)
+				os.Exit(1)
+			}
+			fmt.Println("OCI wrapper written to", ociResult.OutputPath)
+			fmt.Println("OCI manifest digest:", ociResult.ManifestDigest)
+		}
 		fmt.Println("Done.")
 	},
 }
@@ -671,6 +688,7 @@ func init() {
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Any container registries to hide in the container path when packaged")
+	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
 }
 
 // compileHideRegistryRegexps validates and compiles the --hide-registries patterns.

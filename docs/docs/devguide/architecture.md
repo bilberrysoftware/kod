@@ -111,8 +111,11 @@ modify the deploy command to push the helm charts themselves and kodpkg or kodin
 That will effectively mean after the first deploy or populate command of a kodpackage, you should be able to
 execute kod against the OCI registry with no local files stored on disc at all.
 
-We use `regctl` to interact with OCI registries and `skopeo` for dockerv2 registries. We'll generally try
-to fetch via OCI first, if available. See the [regclient website](https://regclient.org/) for details on regctl.  
+We use the external `oras` CLI (ORAS, minimum v1.5.0) for OCI artefact wrapper pack/unpack and future
+OCI registry references, and `skopeo` for dockerv2 container images. We will generally try to fetch via
+OCI first, if available. The optional `.kodoci` wrapper around `.kodpkg` uses an OCI image manifest with
+an empty config, a vendor `artifactType` and one layer containing the exact `.kodpkg` bytes; ORAS is
+invoked as an external process rather than linked into Kod.
 
 ### If you need an online container registry are you really an offline deployment tool?
 

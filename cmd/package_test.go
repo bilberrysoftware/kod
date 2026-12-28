@@ -34,3 +34,13 @@ func TestCompileHideRegistryRegexps(t *testing.T) {
 		t.Fatalf("expected one error for a URL scheme prefix, got %v", errs)
 	}
 }
+
+func TestOCIFlagRegistered(t *testing.T) {
+	flag := packageCmd.Flags().Lookup("oci")
+	if flag == nil {
+		t.Fatal("expected --oci flag to be registered on the package command")
+	}
+	if flag.DefValue != "false" {
+		t.Fatalf("expected --oci default false, got %q", flag.DefValue)
+	}
+}
