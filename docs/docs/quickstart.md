@@ -100,3 +100,27 @@ You can now:-
 
 - Build a package from multiple Helm charts [using a helmfile](helmfile.md)
 - Read other [Command Examples](reference/examples.md)
+## Optional OCI wrapper for registries and air-gap inspection
+
+Kod can also wrap the `.kodpkg` in a portable `.kodoci` file: an uncompressed tar archive of an OCI image layout containing the exact `.kodpkg` bytes, an OCI 1.1 manifest with an explicit `artifactType`, and metadata annotations including architecture. This is optional; `.kodpkg` remains the canonical format. Registry operations require the external [ORAS CLI](https://oras.land/) v1.5.0 or later on your PATH.
+
+```shell
+# Create both .kodpkg and .kodoci locally (no network access)
+kod package -c ./cloudnative-pg --oci
+
+# Inspect and scan locally before pushing or transferring
+kod oci unpack -p /tmp/kod-cloudnative-pg-0.28.0.kodoci -o ./inspected
+sha256sum /tmp/kod-cloudnative-pg-0.28.0.kodpkg ./inspected/kod-cloudnative-pg-0.28.0.kodpkg
+tar -tJf ./inspected/kod-cloudnative-pg-0.28.0.kodpkg
+
+# Log in with ORAS (or pass --registry-config), then push after inspection
+oras login registry.example.com
+kod oci push -p /tmp/kod-cloudnative-pg-0.28.0.kodoci registry.example.com/kod/cloudnative-pg:0.28.0
+
+# Pull elsewhere (tag or digest), with no implicit unpack or deploy
+kod oci pull registry.example.com/kod/cloudnative-pg:0.28.0 -o ./pulled.kodoci
+kod oci unpack -p ./pulled.kodoci -o ./deploy-src
+kod deploy -p ./deploy-src/kod-cloudnative-pg-0.28.0.kodpkg -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
+```
+
+For an insecure local registry use `--plain-http` (or `--insecure` to skip TLS verification). Credentials must come from ORAS login or `--registry-config`; do not put credentials in registry references. To wrap an existing `.kodpkg` without repackaging, use `kod oci pack -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg --arch amd64`.

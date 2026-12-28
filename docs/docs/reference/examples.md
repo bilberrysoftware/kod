@@ -125,3 +125,27 @@ started - writing documentation for the Tomcat Java web server project.
 Please visit our 
 [Issues page](https://github.com/bilberrysoftware/kod/issues) 
 and log an issue saying what you want to work on, and we'll help you contribute an example!
+
+## OCI wrapper examples (.kodoci)
+
+The optional OCI wrapper is local-first: create it, inspect it, move it through an air gap, then push or pull explicitly. Use `kod oci pack --arch <arch>` for existing archives whose architecture cannot be inferred.
+
+```sh
+# Package with an optional OCI wrapper
+kod package -c ./charts/demo --oci
+
+# Wrap an existing .kodpkg locally
+kod oci pack -p /tmp/kod-demo-1.0.0.kodpkg --arch amd64
+
+# Validate and unpack locally for security inspection
+kod oci unpack -p /tmp/kod-demo-1.0.0.kodoci -o ./inspected
+tar -tJf ./inspected/kod-demo-1.0.0.kodpkg
+
+# Push after inspection (ORAS CLI v1.5.0+ required)
+kod oci push -p /tmp/kod-demo-1.0.0.kodoci registry.example.com/kod/demo:1.0.0
+kod oci push -p /tmp/kod-demo-1.0.0.kodoci --plain-http 127.0.0.1:5000/kod/demo:1.0.0
+
+# Pull by tag or digest; default file is kod-<name>-<version>.kodoci
+kod oci pull registry.example.com/kod/demo:1.0.0
+kod oci pull registry.example.com/kod/demo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -o ./demo.kodoci
+```

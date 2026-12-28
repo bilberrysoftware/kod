@@ -954,6 +954,15 @@ func UnpackOCIKodoci(kodociPath, outputDir string) (string, error) {
 			}
 		}
 	}
+	trailing, err := io.ReadAll(file)
+	if err != nil {
+		file.Close()
+		return "", fmt.Errorf("failed to read .kodoci trailing data: %w", err)
+	}
+	if len(bytes.Trim(trailing, "\x00")) > 0 {
+		file.Close()
+		return "", fmt.Errorf("unexpected non-zero trailing data in .kodoci")
+	}
 	file.Close()
 
 	if layoutBytes == nil {
