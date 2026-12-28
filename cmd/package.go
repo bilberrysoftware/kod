@@ -52,23 +52,11 @@ Examples:
 		}
 
 		// TODO sanity check parameter values
-		var registryRegexp []*regexp.Regexp
-		anyErrors := false
-		for _, reg := range hideRegistries {
-			if strings.HasPrefix(reg, "https://") || strings.HasPrefix(reg, "http://") || strings.HasPrefix(reg, "oci://") {
-				fmt.Println("ERROR: --hide-registry REGISTRY must not start with https:// or http:// or oci://")
-				anyErrors = true
-				continue
-			}
-			re, err := regexp.Compile("^" + reg + "$")
-			if nil != err {
-				registryRegexp = append(registryRegexp, re)
-			} else {
-				fmt.Println("Error compiling hide-registry regexp, registry: " + reg + ", error: " + err.Error())
-				anyErrors = true
-			}
+		registryRegexp, hideRegistryErrors := compileHideRegistryRegexps(hideRegistries)
+		for _, msg := range hideRegistryErrors {
+			fmt.Println(msg)
 		}
-		if anyErrors {
+		if len(hideRegistryErrors) > 0 {
 			os.Exit(1)
 		}
 
@@ -682,5 +670,24 @@ func init() {
 	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local helm chart to package, or the repository path if a remote chart (See -r)")
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
-	packageCmd.Flags().StringArrayVarP(&hideRegistries, "--hide-registries", "hr", []string{}, "Any container registries to hide in the container path when packaged")
+	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Any container registries to hide in the container path when packaged")
+}
+
+// compileHideRegistryRegexps validates and compiles the --hide-registries patterns.
+func compileHideRegistryRegexps(registries []string) ([]*regexp.Regexp, []string) {
+	var registryRegexp []*regexp.Regexp
+	var errs []string
+	for _, reg := range registries {
+		if strings.HasPrefix(reg, "https://") || strings.HasPrefix(reg, "http://") || strings.HasPrefix(reg, "oci://") {
+			errs = append(errs, "ERROR: --hide-registries REGISTRY must not start with https:// or http:// or oci://")
+			continue
+		}
+		re, err := regexp.Compile("^" + reg + "$")
+		if err != nil {
+			errs = append(errs, "Error compiling hide-registries regexp, registry: "+reg+", error: "+err.Error())
+			continue
+		}
+		registryRegexp = append(registryRegexp, re)
+	}
+	return registryRegexp, errs
 }
