@@ -66,7 +66,8 @@ first.
     - Shared preflight validation across package, oci pack/unpack/push/pull/inspect, populate, deploy, unpack and version; input inventory documented in devguide/validation.md
 - [X] Done 29 Dec 2026 — Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
     - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, S03 tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
-- [ ] Error if container image being copied matches an existing one but has a different Digest value
+- [X] Done 29 Dec 2026 — Error if container image being copied matches an existing one but has a different Digest value
+    - Pre-copy destination digest check in populate/deploy (and cached package archive check) names both references/digests, refuses overwrite and allows identical digests; `.kodoci` wrapper digest validation remains with the OCI/ORAS path
 - [ ] Check for different versions of the same container image being used, and output a warning to CLI
 - [ ] Allow specification of target architecture, or all in the same - default to current platform arch and allow --arch=all and --arch=arm64 etc?
     - If specified, place name of target architecture in the archive file name

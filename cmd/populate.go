@@ -36,7 +36,8 @@ kod-package-local.yaml (original-to-local container provenance) and a minimal
 kod-app.yaml metadata delta with top-level arch and package checksums.
 The input .kodpkg/.kodoci is not modified or repackaged. Container images tagged
 'latest' (or with an absent tag) are rejected by default; pass --allow-latest-tag
-to allow them explicitly.
+to allow them explicitly. Before copying each image, Kod refuses to overwrite a
+destination tag that already exists with a different digest.
 
 The populate role needs skopeo and registry write credentials only; it does not
 require Helm, kubectl or cluster access. The resulting .kodapp can be passed to

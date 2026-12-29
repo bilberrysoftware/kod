@@ -153,6 +153,9 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 			fmt.Println("WARNING: Container archive doesn't exist. Skipping copy of this archive. Archive path:", ctrPath)
 			continue
 		}
+		if err := checkExistingImageDigestConflict("docker://"+finalPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
+			return containerFileMap, fallbackTagPaths, err
+		}
 		containerFileMap[regPath+"/"+repoPath+":"+ctr.Tag] = ctrPath
 		fallbackTagPaths[regPath+"/"+repoPath] = ctr.Tag
 

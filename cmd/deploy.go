@@ -47,7 +47,8 @@ no registry write credentials or skopeo login are required; Helm deploys using t
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
 rejected by default for .kodpkg/.kodoci copies and .kodapp local overlays; pass
---allow-latest-tag to allow them explicitly.
+--allow-latest-tag to allow them explicitly. .kodpkg/.kodoci copies also refuse to
+overwrite an existing destination tag with a different digest.
 
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'

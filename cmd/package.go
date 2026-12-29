@@ -370,6 +370,10 @@ Examples:
 					fmt.Println("Error:", policyErr)
 					os.Exit(1)
 				}
+				if conflictErr := checkExistingImageDigestConflict("docker-archive:"+ctrFile, ctrFile, containerImageReference(types.ContainerImage{Registry: sourceRegistry, Repository: ctr.Repository, Tag: ctr.Tag}), declaredDigest); conflictErr != nil {
+					fmt.Println("Error:", conflictErr)
+					os.Exit(1)
+				}
 				fmt.Println("Container file exists, skipping skopeo copy to", ctrFile)
 			} else {
 				parent := filepath.Dir(ctrFile)

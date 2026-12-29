@@ -93,6 +93,27 @@ The `.kodoci` wrapper commands (`oci pack`, `oci unpack`, `oci push`, `oci pull`
 copy container images, so they remain outside this rule and do not register
 `--allow-latest-tag`. `kod unpack` and `kod version` are also outside it.
 
+## Container digest conflicts on copy
+
+Before copying a packaged container image into the target registry (`populate`
+and the `.kodpkg`/`.kodoci` `deploy` copy path), Kod inspects the destination
+reference (`skopeo inspect docker://<registry>/<project>/<original-registry>/<repo>:<tag>`).
+If the destination already exists with a different digest from the packaged
+source digest, Kod fails before invoking `skopeo copy`, naming both references and
+both digests; the existing destination image is not overwritten. Identical
+digests proceed normally, and a missing destination or missing digest data leaves
+the copy path unchanged.
+
+`kod package` also checks an existing cached `docker-archive` container file when
+a digest is recorded for the image; conflicting archive content is rejected before
+it is reused. This rule is separate from `.kodoci` wrapper manifest/layer digest
+validation, which remains owned by the OCI wrapper/ORAS path. Kod does not prune
+registries or delete existing images.
+
+```text
+Error: container image conflict: source "docker.io/example/app:1.0.0" has digest sha256:... but existing destination "registry.example/kod/containers/docker.io/example/app:1.0.0" has digest sha256:...; refusing to overwrite the existing image
+```
+
 ## Ordering and side effects
 
 The preflight order is:
