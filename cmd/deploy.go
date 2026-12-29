@@ -110,13 +110,13 @@ Examples:
 				os.Exit(1)
 			}
 			appInputCleanup = func() { _ = os.RemoveAll(appTempDir) }
-			var appManifest types.KodAppManifest
-			tmpFolder, appManifest, err = internal.ExtractKodApp(packagePath, appTempDir)
-			if err != nil {
-				fmt.Println("Error preparing .kodapp input:", err)
+			appResult, extractErr := internal.ExtractKodApp(packagePath, appTempDir)
+			if extractErr != nil {
+				fmt.Println("Error preparing .kodapp input:", extractErr)
 				os.Exit(1)
 			}
-			if flagErr := validateKodAppDeployFlags(appManifest, cmd.Flags().Changed("registry"), registryUrl, cmd.Flags().Changed("project"), projectFolder, noDigests); flagErr != nil {
+			tmpFolder = appResult.RootFolder
+			if flagErr := validateKodAppDeployFlags(appResult.Metadata, cmd.Flags().Changed("registry"), registryUrl, cmd.Flags().Changed("project"), projectFolder, noDigests); flagErr != nil {
 				fmt.Println("Error:", flagErr)
 				os.Exit(1)
 			}
@@ -125,7 +125,15 @@ Examples:
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}
-			valuesFile, loadErr := loadValuesFile(filepath.Join(tmpFolder, appManifest.Values.File))
+			if err := internal.ValidateKodAppMetadataAgainstPackage(&appResult.Metadata, &kodPackage); err != nil {
+				fmt.Println("Error validating .kodapp metadata against package:", err)
+				os.Exit(1)
+			}
+			if err := internal.ValidateKodPackageLocalAgainstPackage(&appResult.Local, &kodPackage); err != nil {
+				fmt.Println("Error validating .kodapp local overlay against package:", err)
+				os.Exit(1)
+			}
+			valuesFile, loadErr := loadValuesFile(filepath.Join(tmpFolder, appResult.Metadata.Values.File))
 			if loadErr != nil {
 				fmt.Println("Error reading .kodapp values file:", loadErr)
 				os.Exit(1)

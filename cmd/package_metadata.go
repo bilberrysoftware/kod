@@ -1,11 +1,16 @@
 package cmd
 
-import "kod/types"
+import (
+	"runtime"
+
+	"kod/types"
+)
 
 func newPackageDefinition(chartDef types.HelmChart, containers []types.ContainerImage) types.Package {
 	return types.Package{
 		Format:        types.KodpkgFormat,
 		FormatVersion: types.KodpkgFormatVersion,
+		Arch:          runtime.GOARCH,
 		Name:          chartDef.Name,
 		Version:       chartDef.Version,
 		Type:          "helm",

@@ -25,7 +25,7 @@ func normaliseProjectPath(project string) string {
 	return strings.Trim(strings.TrimSpace(project), "/")
 }
 
-func validateKodAppDeployFlags(manifest types.KodAppManifest, registryChanged bool, registryUrl string, projectChanged bool, projectFolder string, requestNoDigests bool) error {
+func validateKodAppDeployFlags(manifest types.KodAppMetadata, registryChanged bool, registryUrl string, projectChanged bool, projectFolder string, requestNoDigests bool) error {
 	if registryChanged && normaliseRegistryHost(registryUrl) != manifest.Registry.Host {
 		return fmt.Errorf("-r/--registry %q does not match .kodapp registry %q", registryUrl, manifest.Registry.Host)
 	}

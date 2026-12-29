@@ -1,5 +1,6 @@
 format: kod-package-local
 formatVersion: "1"
+arch: amd64
 type: helm
 name: demo
 version: 1.0.0

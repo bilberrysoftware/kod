@@ -19,6 +19,7 @@ type KodPackageLocalContainer struct {
 type KodPackageLocal struct {
 	Format        string                     `yaml:"format,omitempty"`
 	FormatVersion string                     `yaml:"formatVersion,omitempty"`
+	Arch          string                     `yaml:"arch,omitempty"`
 	Type          string                     `yaml:"type"`
 	Name          string                     `yaml:"name"`
 	Version       string                     `yaml:"version"`

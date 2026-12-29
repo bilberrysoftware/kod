@@ -282,6 +282,16 @@ func TestResolveArchitecture(t *testing.T) {
 	if _, _, err := resolveArchitecture(meta, OCIPackOptions{}, missing, folder); err == nil {
 		t.Fatal("expected invalid metadata arch error")
 	}
+	meta = kodpkgMetadata{Arch: "arm64"}
+	if arch, source, err := resolveArchitecture(meta, OCIPackOptions{}, missing, folder); err != nil || arch != "arm64" || source != "metadata" {
+		t.Fatalf("top-level arch metadata failed: %q %q %v", arch, source, err)
+	}
+	if arch, source, err := resolveArchitecture(meta, OCIPackOptions{Architecture: "arm64"}, missing, folder); err != nil || arch != "arm64" || source != "flag" {
+		t.Fatalf("matching explicit arch failed: %q %q %v", arch, source, err)
+	}
+	if _, _, err := resolveArchitecture(meta, OCIPackOptions{Architecture: "amd64"}, missing, folder); err == nil || !strings.Contains(err.Error(), "conflicts") {
+		t.Fatalf("expected conflicting --arch error, got %v", err)
+	}
 
 	inferred := makeTestKodpkg(t, "inferred", "1.0.0", []testContainer{{arch: "amd64", name: "one"}})
 	meta, folder, err = readKodpkgMetadata(inferred)

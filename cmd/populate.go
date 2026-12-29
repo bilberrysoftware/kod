@@ -29,7 +29,9 @@ var populateCmd = &cobra.Command{
 	Short: "Copies a package's images into a registry and writes a portable .kodapp",
 	Long: `Copies container images from a .kodpkg or .kodoci into the target container
 registry and writes a .kodapp deployment record containing the chart, hints,
-package-time values and a Helm values file with the populated image references.
+package-time values, a Helm values file with the populated image references,
+kod-package-local.yaml (original-to-local container provenance) and a minimal
+kod-app.yaml metadata delta with top-level arch and package checksums.
 The input .kodpkg/.kodoci is not modified or repackaged.
 
 The populate role needs skopeo and registry write credentials only; it does not
@@ -67,6 +69,19 @@ Examples:
 		if err != nil {
 			fmt.Println("Error resolving package path:", err)
 			os.Exit(1)
+		}
+		var wrapperMetadata *types.KodAppMetadataWrapper
+		if strings.HasSuffix(strings.ToLower(absInput), ".kodoci") {
+			inspect, inspectErr := internal.InspectOCIKodoci(absInput)
+			if inspectErr != nil {
+				fmt.Println("Error reading .kodoci wrapper metadata:", inspectErr)
+				os.Exit(1)
+			}
+			wrapperMetadata = &types.KodAppMetadataWrapper{
+				Filename:          filepath.Base(absInput),
+				ManifestDigest:    inspect.Manifest.Digest,
+				KodpkgLayerDigest: inspect.Layer.Digest,
+			}
 		}
 		resolvedPackagePath, cleanupInput, err := resolveKodpkgInput(absInput)
 		if err != nil {
@@ -143,36 +158,61 @@ Examples:
 
 		registryHost := normaliseRegistryHost(populateRegistryUrl)
 		projectPath := normaliseProjectPath(populateProjectFolder)
-		mappings := make([]types.KodAppContainerMapping, 0, len(kodPackage.Containers))
-		for _, ctr := range kodPackage.Containers {
+		localOverlay := types.KodPackageLocal{
+			Format:        types.KodPackageLocalFormat,
+			FormatVersion: types.KodPackageLocalFormatVersion,
+			Arch:          kodPackage.Arch,
+			Type:          kodPackage.Type,
+			Name:          kodPackage.Name,
+			Version:       kodPackage.Version,
+			Sources:       append([]string(nil), kodPackage.Sources...),
+			Containers:    make([]types.KodPackageLocalContainer, len(kodPackage.Containers)),
+		}
+		for idx, ctr := range kodPackage.Containers {
 			populated := types.ContainerImage{
 				Registry:   registryHost,
 				Repository: populatedRepositoryPath(ctr, populateProjectFolder),
 				Tag:        ctr.Tag,
 				Digest:     ctr.Digest,
 			}
-			mappings = append(mappings, types.KodAppContainerMapping{Original: ctr, Populated: populated})
+			localOverlay.Containers[idx] = types.KodPackageLocalContainer{
+				Registry:   ctr.Registry,
+				Repository: ctr.Repository,
+				Tag:        ctr.Tag,
+				Digest:     ctr.Digest,
+				Local:      populated,
+			}
 		}
-		manifest := types.KodAppManifest{
+		if err := internal.ValidateKodPackageLocalAgainstPackage(&localOverlay, &kodPackage); err != nil {
+			fmt.Println("Error validating generated kod-package-local.yaml:", err)
+			os.Exit(1)
+		}
+		localBytes, err := yaml.Marshal(localOverlay)
+		if err != nil {
+			fmt.Println("Error marshalling kod-package-local.yaml:", err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(filepath.Join(appRoot, "kod-package-local.yaml"), localBytes, 0o644); err != nil {
+			fmt.Println("Error writing kod-package-local.yaml:", err)
+			os.Exit(1)
+		}
+		manifest := types.KodAppMetadata{
 			Format:        types.KodAppFormat,
 			FormatVersion: types.KodAppFormatVersion,
+			Arch:          kodPackage.Arch,
 			Created:       time.Now().UTC().Format(time.RFC3339),
 			Creator:       types.KodAppCreator{Name: "kod", Version: version},
-			Package: types.KodAppPackage{
-				Name:          kodPackage.Name,
-				Version:       kodPackage.Version,
-				Type:          kodPackage.Type,
-				Sources:       kodPackage.Sources,
+			Package: types.KodAppMetadataPackage{
+				Filename:      filepath.Base(resolvedPackagePath),
 				FormatVersion: sourceFormatVersion,
 				SHA256:        sourceDigest,
-				Filename:      filepath.Base(resolvedPackagePath),
 			},
-			Registry:   types.KodAppRegistry{Host: registryHost, Project: projectPath},
-			Values:     types.KodAppValues{File: "kod-values.yaml", NoDigests: populateNoDigests},
-			Containers: mappings,
+			Wrapper:  wrapperMetadata,
+			Registry: types.KodAppRegistry{Host: registryHost, Project: projectPath},
+			Values:   types.KodAppValues{File: "kod-values.yaml", NoDigests: populateNoDigests},
 		}
-		if err := internal.ValidateKodAppManifest(&manifest); err != nil {
-			fmt.Println("Error validating generated .kodapp manifest:", err)
+		if err := internal.ValidateKodAppMetadataAgainstPackage(&manifest, &kodPackage); err != nil {
+			fmt.Println("Error validating generated kod-app.yaml:", err)
 			os.Exit(1)
 		}
 		manifestBytes, err := yaml.Marshal(manifest)

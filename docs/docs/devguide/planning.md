@@ -57,10 +57,11 @@ first.
         - By definition, this should include a helm values file with the necessary image elements overridden
         - Should be another archive format, with an updated kod-package.yaml and a new kod-app.yaml and kod-values.yaml included
             - We may not need a kod-app.yaml file, but instead update the container image references in kod-package.yaml, and change helm reference to an OCI artifact URL
-- [ ] Improve provenance on deploy/populate
+- [X] Done 29 Dec 2026 — Improve provenance on deploy/populate
     - Currently, we lose the link in our yaml files from original container refs to local copy of container refs, with values file being the only place they are stored
-    - We need to add kod-package-local.yaml with containers overlay with local{registry,repository,tag,digest} fields
+    - We now emit kod-package-local.yaml with a containers overlay with local{registry,repository,tag,digest} fields, integrated into `.kodapp` by `kod populate` and validated by `kod deploy`
     - Separate file so that the sha256sum of this file is not modified
+    - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with legacy defaults and `.kodoci` wrapper consistency
 - [ ] Add in checks for all required/optional values for each command, and sensible values checks
 - [ ] Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
 - [ ] Error if container image being copied matches an existing one but has a different Digest value

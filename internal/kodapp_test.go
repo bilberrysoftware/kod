@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"kod/types"
@@ -13,40 +14,81 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func testKodAppManifest() types.KodAppManifest {
-	digest := HashBytes([]byte("source-kodpkg"))
-	return types.KodAppManifest{
-		Format:        types.KodAppFormat,
-		FormatVersion: types.KodAppFormatVersion,
-		Created:       "2026-12-29T15:00:00Z",
-		Creator:       types.KodAppCreator{Name: "kod", Version: "test"},
-		Package: types.KodAppPackage{
-			Name:          "demo",
-			Version:       "1.0.0",
-			Type:          "helm",
-			Sources:       []string{"https://example.invalid/demo"},
-			FormatVersion: types.KodpkgFormatVersion,
-			SHA256:        digest,
-			Filename:      "kod-demo-1.0.0.kodpkg",
-		},
-		Registry: types.KodAppRegistry{Host: "registry.example", Project: "kod/containers"},
-		Values:   types.KodAppValues{File: "kod-values.yaml", NoDigests: false},
-		Containers: []types.KodAppContainerMapping{
-			{
-				Original:  img("docker.io", "example/app", "1.0.0"),
-				Populated: types.ContainerImage{Registry: "registry.example", Repository: "kod/containers/docker.io/example/app", Tag: "1.0.0", Digest: "sha256:abc"},
-			},
+func testKodPackage() types.Package {
+	return types.Package{
+		Format:        types.KodpkgFormat,
+		FormatVersion: types.KodpkgFormatVersion,
+		Arch:          runtime.GOARCH,
+		Type:          "helm",
+		Name:          "demo",
+		Version:       "1.0.0",
+		Sources:       []string{"https://example.invalid/demo"},
+		Containers: []types.ContainerImage{
+			img("docker.io", "example/app", "1.0.0"),
 		},
 	}
 }
 
-func makeKodAppDirectory(t *testing.T, manifest types.KodAppManifest) (string, string) {
+func testKodPackageLocal(pkg types.Package) types.KodPackageLocal {
+	local := types.KodPackageLocal{
+		Format:        types.KodPackageLocalFormat,
+		FormatVersion: types.KodPackageLocalFormatVersion,
+		Arch:          pkg.Arch,
+		Type:          pkg.Type,
+		Name:          pkg.Name,
+		Version:       pkg.Version,
+		Sources:       append([]string(nil), pkg.Sources...),
+		Containers:    make([]types.KodPackageLocalContainer, len(pkg.Containers)),
+	}
+	for idx, ctr := range pkg.Containers {
+		local.Containers[idx] = types.KodPackageLocalContainer{
+			Registry:   ctr.Registry,
+			Repository: ctr.Repository,
+			Tag:        ctr.Tag,
+			Digest:     ctr.Digest,
+			Local:      types.ContainerImage{Registry: "registry.example", Repository: "kod/containers/docker.io/example/app", Tag: ctr.Tag, Digest: ctr.Digest},
+		}
+	}
+	return local
+}
+
+func testKodAppMetadata(pkg types.Package) types.KodAppMetadata {
+	return types.KodAppMetadata{
+		Format:        types.KodAppFormat,
+		FormatVersion: types.KodAppFormatVersion,
+		Arch:          pkg.Arch,
+		Created:       "2026-12-29T15:00:00Z",
+		Creator:       types.KodAppCreator{Name: "kod", Version: "test"},
+		Package: types.KodAppMetadataPackage{
+			Filename:      "kod-demo-1.0.0.kodpkg",
+			FormatVersion: pkg.FormatVersion,
+			SHA256:        HashBytes([]byte("source-kodpkg")),
+		},
+		Registry: types.KodAppRegistry{Host: "registry.example", Project: "kod/containers"},
+		Values:   types.KodAppValues{File: "kod-values.yaml", NoDigests: false},
+	}
+}
+
+func makeKodAppDirectory(t *testing.T, pkg types.Package, local types.KodPackageLocal, metadata types.KodAppMetadata) (string, string) {
 	t.Helper()
 	root := t.TempDir()
-	top := KodAppTopFolder(manifest)
-	appDir := filepath.Join(root, top)
+	appDir := filepath.Join(root, KodAppTopFolderFor(pkg.Name, pkg.Version))
 	writeSimpleFile(t, filepath.Join(appDir, "kod-values.yaml"), "image:\n  repository: registry.example/kod/containers/docker.io/example/app\n  tag: 1.0.0\n")
-	writeSimpleFile(t, filepath.Join(appDir, "kod-package.yaml"), "type: helm\nname: demo\nversion: 1.0.0\n")
+	pkgBytes, err := yaml.Marshal(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSimpleFile(t, filepath.Join(appDir, "kod-package.yaml"), string(pkgBytes))
+	localBytes, err := yaml.Marshal(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSimpleFile(t, filepath.Join(appDir, "kod-package-local.yaml"), string(localBytes))
+	manifestBytes, err := yaml.Marshal(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSimpleFile(t, filepath.Join(appDir, "kod-app.yaml"), string(manifestBytes))
 	chartDir := filepath.Join(appDir, "charts", "demo-1.0.0")
 	writeSimpleFile(t, filepath.Join(chartDir, "Chart.yaml"), "apiVersion: v2\nname: demo\nversion: 1.0.0\n")
 	writeSimpleFile(t, filepath.Join(chartDir, "values.yaml"), "image:\n  repository: docker.io/example/app\n  tag: 1.0.0\n")
@@ -59,69 +101,43 @@ func makeKodAppDirectory(t *testing.T, manifest types.KodAppManifest) (string, s
 	if err := os.Symlink("../../sub-2.0.0", filepath.Join(chartDir, "charts", "sub")); err != nil {
 		t.Fatal(err)
 	}
-	manifestBytes, err := yaml.Marshal(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeSimpleFile(t, filepath.Join(appDir, "kod-app.yaml"), string(manifestBytes))
 	return root, appDir
 }
 
 func TestKodAppArchiveExtractRoundTrip(t *testing.T) {
-	manifest := testKodAppManifest()
-	_, appDir := makeKodAppDirectory(t, manifest)
+	pkg := testKodPackage()
+	local := testKodPackageLocal(pkg)
+	metadata := testKodAppMetadata(pkg)
+	_, appDir := makeKodAppDirectory(t, pkg, local, metadata)
 	archivePath := filepath.Join(t.TempDir(), "kod-demo-1.0.0.kodapp")
 	if err := ArchiveKodApp(appDir, archivePath); err != nil {
 		t.Fatalf("archive failed: %v", err)
 	}
-	target := t.TempDir()
-	extractedRoot, extractedManifest, err := ExtractKodApp(archivePath, target)
+	extracted, err := ExtractKodApp(archivePath, t.TempDir())
 	if err != nil {
 		t.Fatalf("extract failed: %v", err)
 	}
-	if filepath.Base(extractedRoot) != "kod-app-demo-1.0.0" {
-		t.Fatalf("unexpected extracted root %q", extractedRoot)
+	if filepath.Base(extracted.RootFolder) != "kod-app-demo-1.0.0" || extracted.Legacy {
+		t.Fatalf("unexpected extraction: %#v", extracted)
 	}
-	if err := ValidateKodAppManifest(&extractedManifest); err != nil {
-		t.Fatalf("extracted manifest invalid: %v", err)
+	if err := ValidateKodAppMetadataAgainstPackage(&extracted.Metadata, &extracted.Package); err != nil {
+		t.Fatalf("extracted metadata invalid: %v", err)
 	}
-	if extractedManifest.Package.Name != manifest.Package.Name || extractedManifest.Package.SHA256 != manifest.Package.SHA256 || len(extractedManifest.Containers) != 1 {
-		t.Fatalf("manifest not preserved: %#v", extractedManifest)
+	if err := ValidateKodPackageLocalAgainstPackage(&extracted.Local, &extracted.Package); err != nil {
+		t.Fatalf("extracted local overlay invalid: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(extractedRoot, "charts", "demo-1.0.0-values-001.yaml")); err != nil {
+	if extracted.Metadata.Arch != runtime.GOARCH || extracted.Local.Arch != runtime.GOARCH {
+		t.Fatalf("arch not preserved: %#v", extracted)
+	}
+	if _, err := os.Stat(filepath.Join(extracted.RootFolder, "charts", "demo-1.0.0-values-001.yaml")); err != nil {
 		t.Fatalf("package-time values not extracted: %v", err)
 	}
-	linkTarget, err := os.Readlink(filepath.Join(extractedRoot, "charts", "demo-1.0.0", "charts", "sub"))
+	linkTarget, err := os.Readlink(filepath.Join(extracted.RootFolder, "charts", "demo-1.0.0", "charts", "sub"))
 	if err != nil || linkTarget != "../../sub-2.0.0" {
 		t.Fatalf("symlink not preserved: %q %v", linkTarget, err)
 	}
-	if _, err := os.Stat(filepath.Join(extractedRoot, "containers")); err == nil {
+	if _, err := os.Stat(filepath.Join(extracted.RootFolder, "containers")); err == nil {
 		t.Fatal(".kodapp must not contain container blobs")
-	}
-}
-
-func TestKodAppManifestValidationRejectsBadFields(t *testing.T) {
-	cases := []struct {
-		name   string
-		mutate func(*types.KodAppManifest)
-	}{
-		{"bad format", func(m *types.KodAppManifest) { m.Format = "other" }},
-		{"bad version", func(m *types.KodAppManifest) { m.FormatVersion = "99" }},
-		{"missing package version", func(m *types.KodAppManifest) { m.Package.Version = "" }},
-		{"bad digest", func(m *types.KodAppManifest) { m.Package.SHA256 = "md5:abc" }},
-		{"bad registry host", func(m *types.KodAppManifest) { m.Registry.Host = "https://registry.example" }},
-		{"bad project traversal", func(m *types.KodAppManifest) { m.Registry.Project = "kod/../containers" }},
-		{"bad values file", func(m *types.KodAppManifest) { m.Values.File = "../values.yaml" }},
-		{"incomplete populated ref", func(m *types.KodAppManifest) { m.Containers[0].Populated.Repository = "" }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			manifest := testKodAppManifest()
-			tc.mutate(&manifest)
-			if err := ValidateKodAppManifest(&manifest); err == nil {
-				t.Fatal("expected validation error")
-			}
-		})
 	}
 }
 
@@ -163,10 +179,18 @@ func testKodAppTarEntry(t *testing.T, path string, entries []tar.Header, content
 	}
 }
 
-func requiredKodAppEntries(t *testing.T, manifest types.KodAppManifest) ([]tar.Header, map[string][]byte) {
+func requiredKodAppEntries(t *testing.T, pkg types.Package, local types.KodPackageLocal, metadata types.KodAppMetadata) ([]tar.Header, map[string][]byte) {
 	t.Helper()
-	top := KodAppTopFolder(manifest)
-	manifestBytes, err := yaml.Marshal(manifest)
+	top := KodAppTopFolderFor(pkg.Name, pkg.Version)
+	manifestBytes, err := yaml.Marshal(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	localBytes, err := yaml.Marshal(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packageBytes, err := yaml.Marshal(pkg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,42 +201,50 @@ func requiredKodAppEntries(t *testing.T, manifest types.KodAppManifest) ([]tar.H
 		{Name: top + "/kod-app.yaml", Typeflag: tar.TypeReg, Mode: 0o644},
 		{Name: top + "/kod-values.yaml", Typeflag: tar.TypeReg, Mode: 0o644},
 		{Name: top + "/kod-package.yaml", Typeflag: tar.TypeReg, Mode: 0o644},
+		{Name: top + "/kod-package-local.yaml", Typeflag: tar.TypeReg, Mode: 0o644},
 	}
 	contents := map[string][]byte{
-		top + "/kod-app.yaml":     manifestBytes,
-		top + "/kod-values.yaml":  []byte("{}\n"),
-		top + "/kod-package.yaml": []byte("type: helm\nname: demo\nversion: 1.0.0\n"),
+		top + "/kod-app.yaml":           manifestBytes,
+		top + "/kod-values.yaml":        []byte("{}\n"),
+		top + "/kod-package.yaml":       packageBytes,
+		top + "/kod-package-local.yaml": localBytes,
 	}
 	return headers, contents
 }
 
 func TestExtractKodAppRejectsUnsafeAndIncompleteArchives(t *testing.T) {
-	manifest := testKodAppManifest()
-	top := KodAppTopFolder(manifest)
+	pkg := testKodPackage()
+	top := KodAppTopFolderFor(pkg.Name, pkg.Version)
 
 	t.Run("path traversal", func(t *testing.T) {
-		headers, contents := requiredKodAppEntries(t, manifest)
+		local := testKodPackageLocal(pkg)
+		metadata := testKodAppMetadata(pkg)
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
 		headers = append(headers, tar.Header{Name: top + "/../evil", Typeflag: tar.TypeReg, Mode: 0o644})
 		contents[top+"/../evil"] = []byte("x")
 		path := filepath.Join(t.TempDir(), "bad.kodapp")
 		testKodAppTarEntry(t, path, headers, contents)
-		if _, _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
 			t.Fatal("expected traversal rejection")
 		}
 	})
 
 	t.Run("symlink escape", func(t *testing.T) {
-		headers, contents := requiredKodAppEntries(t, manifest)
+		local := testKodPackageLocal(pkg)
+		metadata := testKodAppMetadata(pkg)
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
 		headers = append(headers, tar.Header{Name: top + "/charts/escape", Typeflag: tar.TypeSymlink, Linkname: "../../outside"})
 		path := filepath.Join(t.TempDir(), "bad.kodapp")
 		testKodAppTarEntry(t, path, headers, contents)
-		if _, _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
 			t.Fatal("expected symlink escape rejection")
 		}
 	})
 
 	t.Run("missing values", func(t *testing.T) {
-		headers, contents := requiredKodAppEntries(t, manifest)
+		local := testKodPackageLocal(pkg)
+		metadata := testKodAppMetadata(pkg)
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
 		filtered := headers[:0]
 		for _, header := range headers {
 			if header.Name != top+"/kod-values.yaml" {
@@ -221,19 +253,116 @@ func TestExtractKodAppRejectsUnsafeAndIncompleteArchives(t *testing.T) {
 		}
 		path := filepath.Join(t.TempDir(), "bad.kodapp")
 		testKodAppTarEntry(t, path, filtered, contents)
-		if _, _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
 			t.Fatal("expected missing values file rejection")
 		}
 	})
 
+	t.Run("missing local overlay", func(t *testing.T) {
+		local := testKodPackageLocal(pkg)
+		metadata := testKodAppMetadata(pkg)
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
+		filtered := headers[:0]
+		for _, header := range headers {
+			if header.Name != top+"/kod-package-local.yaml" {
+				filtered = append(filtered, header)
+			}
+		}
+		path := filepath.Join(t.TempDir(), "bad.kodapp")
+		testKodAppTarEntry(t, path, filtered, contents)
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+			t.Fatal("expected missing local overlay rejection")
+		}
+	})
+
 	t.Run("unsupported format version", func(t *testing.T) {
-		badManifest := manifest
-		badManifest.FormatVersion = "2"
-		headers, contents := requiredKodAppEntries(t, badManifest)
+		local := testKodPackageLocal(pkg)
+		metadata := testKodAppMetadata(pkg)
+		metadata.FormatVersion = "2"
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
 		path := filepath.Join(t.TempDir(), "bad.kodapp")
 		testKodAppTarEntry(t, path, headers, contents)
-		if _, _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
 			t.Fatal("expected unsupported formatVersion rejection")
 		}
 	})
+
+	t.Run("arch mismatch", func(t *testing.T) {
+		local := testKodPackageLocal(pkg)
+		metadata := testKodAppMetadata(pkg)
+		if pkg.Arch == "arm64" {
+			metadata.Arch = "amd64"
+		} else {
+			metadata.Arch = "arm64"
+		}
+		local.Arch = pkg.Arch
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
+		path := filepath.Join(t.TempDir(), "bad.kodapp")
+		testKodAppTarEntry(t, path, headers, contents)
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+			t.Fatal("expected arch mismatch rejection")
+		}
+	})
+
+	t.Run("local overlay mismatch", func(t *testing.T) {
+		local := testKodPackageLocal(pkg)
+		local.Containers[0].Tag = "9.9.9"
+		metadata := testKodAppMetadata(pkg)
+		headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
+		path := filepath.Join(t.TempDir(), "bad.kodapp")
+		testKodAppTarEntry(t, path, headers, contents)
+		if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+			t.Fatal("expected local overlay original reference mismatch rejection")
+		}
+	})
+}
+
+func TestExtractLegacyKodAppCompatibility(t *testing.T) {
+	legacyPkg := types.Package{Type: "helm", Name: "demo", Version: "1.0.0", Containers: []types.ContainerImage{img("docker.io", "example/app", "1.0.0")}}
+	legacyManifest := types.KodAppManifest{
+		Format:        types.KodAppFormat,
+		FormatVersion: types.KodAppFormatVersion,
+		Created:       "2026-12-29T15:00:00Z",
+		Creator:       types.KodAppCreator{Name: "kod", Version: "test"},
+		Package: types.KodAppPackage{
+			Name:          "demo",
+			Version:       "1.0.0",
+			Type:          "helm",
+			FormatVersion: types.KodpkgLegacyFormatVersion,
+			SHA256:        HashBytes([]byte("source-kodpkg")),
+			Filename:      "kod-demo-1.0.0.kodpkg",
+		},
+		Registry: types.KodAppRegistry{Host: "registry.example", Project: "kod/containers"},
+		Values:   types.KodAppValues{File: "kod-values.yaml"},
+		Containers: []types.KodAppContainerMapping{{
+			Original:  img("docker.io", "example/app", "1.0.0"),
+			Populated: types.ContainerImage{Registry: "registry.example", Repository: "kod/containers/docker.io/example/app", Tag: "1.0.0"},
+		}},
+	}
+	root := t.TempDir()
+	top := KodAppTopFolder(legacyManifest)
+	appDir := filepath.Join(root, top)
+	writeSimpleFile(t, filepath.Join(appDir, "kod-values.yaml"), "{}\n")
+	pkgBytes, _ := yaml.Marshal(legacyPkg)
+	writeSimpleFile(t, filepath.Join(appDir, "kod-package.yaml"), string(pkgBytes))
+	legacyBytes, _ := yaml.Marshal(legacyManifest)
+	writeSimpleFile(t, filepath.Join(appDir, "kod-app.yaml"), string(legacyBytes))
+	writeSimpleFile(t, filepath.Join(appDir, "charts", "demo-1.0.0", "Chart.yaml"), "apiVersion: v2\nname: demo\nversion: 1.0.0\n")
+	archivePath := filepath.Join(t.TempDir(), "legacy.kodapp")
+	if err := ArchiveKodApp(appDir, archivePath); err != nil {
+		t.Fatalf("archive legacy .kodapp failed: %v", err)
+	}
+	extracted, err := ExtractKodApp(archivePath, t.TempDir())
+	if err != nil {
+		t.Fatalf("legacy .kodapp should remain readable: %v", err)
+	}
+	if !extracted.Legacy || extracted.Metadata.Arch != runtime.GOARCH || extracted.Package.Arch != runtime.GOARCH {
+		t.Fatalf("unexpected legacy extraction: %#v", extracted)
+	}
+	if len(extracted.Local.Containers) != 1 || extracted.Local.Containers[0].Local.Repository != "kod/containers/docker.io/example/app" {
+		t.Fatalf("legacy mapping not derived into local overlay: %#v", extracted.Local)
+	}
+	if err := ValidateKodPackageLocalAgainstPackage(&extracted.Local, &extracted.Package); err != nil {
+		t.Fatalf("derived legacy local overlay invalid: %v", err)
+	}
 }

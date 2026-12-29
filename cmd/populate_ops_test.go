@@ -6,8 +6,8 @@ import (
 	"kod/types"
 )
 
-func testKodAppManifestForCmd() types.KodAppManifest {
-	return types.KodAppManifest{
+func testKodAppManifestForCmd() types.KodAppMetadata {
+	return types.KodAppMetadata{
 		Registry: types.KodAppRegistry{Host: "registry.example", Project: "kod/containers"},
 		Values:   types.KodAppValues{File: "kod-values.yaml", NoDigests: false},
 	}

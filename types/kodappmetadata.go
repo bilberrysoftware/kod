@@ -17,7 +17,6 @@ type KodAppMetadataWrapper struct {
 	Filename          string `yaml:"filename"`
 	ManifestDigest    string `yaml:"manifestDigest"`
 	KodpkgLayerDigest string `yaml:"kodpkgLayerDigest"`
-	Architecture      string `yaml:"architecture"`
 }
 
 // KodAppMetadata is the minimal kod-app.yaml delta for a .kodapp deployment
@@ -26,6 +25,7 @@ type KodAppMetadataWrapper struct {
 type KodAppMetadata struct {
 	Format        string                 `yaml:"format"`
 	FormatVersion string                 `yaml:"formatVersion"`
+	Arch          string                 `yaml:"arch,omitempty"`
 	Created       string                 `yaml:"created"`
 	Creator       KodAppCreator          `yaml:"creator"`
 	Package       KodAppMetadataPackage  `yaml:"package"`

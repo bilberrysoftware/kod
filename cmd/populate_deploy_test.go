@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"kod/types"
+
 	"kod/internal"
 )
 
@@ -45,7 +47,10 @@ images:
       digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 `)
 	writeCmdTestFile(t, filepath.Join(root, "charts", "demo-1.0.0-values-001.yaml"), "replicaCount: 1\n")
-	writeCmdTestFile(t, filepath.Join(root, "kod-package.yaml"), `type: helm
+	writeCmdTestFile(t, filepath.Join(root, "kod-package.yaml"), `format: kod-package
+formatVersion: "1"
+arch: amd64
+type: helm
 name: demo
 version: 1.0.0
 sources:
@@ -192,15 +197,36 @@ func TestPopulateAndDeployFromKodappIntegration(t *testing.T) {
 		t.Fatalf("unexpected skopeo populate arguments: %s", skopeoArgs)
 	}
 	extractDir := t.TempDir()
-	appRoot, manifest, err := internal.ExtractKodApp(appPath, extractDir)
+	extracted, err := internal.ExtractKodApp(appPath, extractDir)
 	if err != nil {
 		t.Fatalf("extract generated .kodapp failed: %v", err)
 	}
-	if manifest.Package.Name != "demo" || manifest.Package.Version != "1.0.0" || manifest.Registry.Host != "registry.example" || manifest.Registry.Project != "kod/containers" {
-		t.Fatalf("unexpected manifest: %#v", manifest)
+	appRoot := extracted.RootFolder
+	manifest := extracted.Metadata
+	sourceSHA, err := internal.KodAppFileSHA256(pkgPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(manifest.Containers) != 1 || manifest.Containers[0].Populated.Repository != "kod/containers/docker.io/example/app" {
-		t.Fatalf("unexpected container mapping: %#v", manifest.Containers)
+	if extracted.Package.Name != "demo" || extracted.Package.Version != "1.0.0" || manifest.Registry.Host != "registry.example" || manifest.Registry.Project != "kod/containers" {
+		t.Fatalf("unexpected extracted .kodapp: %#v", extracted)
+	}
+	if manifest.Package.Filename != filepath.Base(pkgPath) || manifest.Package.SHA256 != sourceSHA || manifest.Package.FormatVersion != types.KodpkgFormatVersion {
+		t.Fatalf("unexpected package provenance metadata: %#v (want sha %s)", manifest.Package, sourceSHA)
+	}
+	if manifest.Arch != "amd64" || extracted.Package.Arch != "amd64" || extracted.Local.Arch != "amd64" {
+		t.Fatalf("arch not consistent across kod-app/kod-package/kod-package-local: %#v", extracted)
+	}
+	if len(extracted.Local.Containers) != 1 || extracted.Local.Containers[0].Local.Repository != "kod/containers/docker.io/example/app" || extracted.Local.Containers[0].Local.Registry != "registry.example" {
+		t.Fatalf("unexpected local container mapping: %#v", extracted.Local.Containers)
+	}
+	if len(extracted.Package.Containers) != 1 || extracted.Package.Containers[0].Repository != "example/app" || extracted.Package.Containers[0].Registry != "docker.io" {
+		t.Fatalf("original container reference not preserved in kod-package.yaml: %#v", extracted.Package.Containers)
+	}
+	if strings.Contains(string(mustReadFile(t, filepath.Join(appRoot, "kod-app.yaml"))), "containers:") || strings.Contains(string(mustReadFile(t, filepath.Join(appRoot, "kod-app.yaml"))), "architecture:") {
+		t.Fatal("kod-app.yaml must be minimal and must not contain container mappings or wrapper.architecture")
+	}
+	if _, err := os.Stat(filepath.Join(appRoot, "kod-package-local.yaml")); err != nil {
+		t.Fatalf("kod-package-local.yaml missing from .kodapp: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(appRoot, "charts", "demo-1.0.0-values-001.yaml")); err != nil {
 		t.Fatalf("package-time values not preserved in .kodapp: %v", err)
@@ -329,12 +355,41 @@ func TestPopulateFromKodociInput(t *testing.T) {
 	populateOutputPath = appPath
 	populateNoDigests = false
 	populateCmd.Run(populateCmd, nil)
-	_, manifest, err := internal.ExtractKodApp(appPath, t.TempDir())
+	beforeBytes, err := os.ReadFile(ociPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspect, err := internal.InspectOCIKodoci(ociPath)
+	if err != nil {
+		t.Fatalf("inspect fixture .kodoci failed: %v", err)
+	}
+	extracted, err := internal.ExtractKodApp(appPath, t.TempDir())
 	if err != nil {
 		t.Fatalf("extract .kodapp from .kodoci input failed: %v", err)
 	}
-	if manifest.Package.Name != "demo" || manifest.Package.Version != "1.0.0" || manifest.Package.SHA256 == "" {
-		t.Fatalf("unexpected manifest from .kodoci populate: %#v", manifest)
+	manifest := extracted.Metadata
+	if extracted.Package.Name != "demo" || extracted.Package.Version != "1.0.0" || manifest.Package.SHA256 == "" {
+		t.Fatalf("unexpected manifest from .kodoci populate: %#v", extracted)
+	}
+	if manifest.Wrapper == nil || manifest.Wrapper.Filename != filepath.Base(ociPath) || manifest.Wrapper.ManifestDigest != inspect.Manifest.Digest || manifest.Wrapper.KodpkgLayerDigest != inspect.Layer.Digest || manifest.Wrapper.KodpkgLayerDigest != manifest.Package.SHA256 {
+		t.Fatalf("unexpected wrapper metadata: %#v (inspect %#v)", manifest.Wrapper, inspect)
+	}
+	if inspect.Package.Architecture != manifest.Arch || manifest.Arch != extracted.Package.Arch || extracted.Local.Arch != extracted.Package.Arch {
+		t.Fatalf("wrapper/package/app/local arch mismatch: inspect=%#v manifest=%#v package=%#v local=%#v", inspect.Package, manifest, extracted.Package, extracted.Local)
+	}
+	if strings.Contains(string(mustReadFile(t, filepath.Join(extracted.RootFolder, "kod-app.yaml"))), "architecture:") {
+		t.Fatal("kod-app.yaml wrapper metadata must not duplicate architecture")
+	}
+	afterBytes, err := os.ReadFile(ociPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(beforeBytes) != string(afterBytes) {
+		t.Fatal("populate modified the source .kodoci bytes")
+	}
+	reInspect, err := internal.InspectOCIKodoci(ociPath)
+	if err != nil || reInspect.Manifest.Digest != inspect.Manifest.Digest || reInspect.Layer.Digest != inspect.Layer.Digest {
+		t.Fatalf("source .kodoci wrapper digests changed after populate: %v %#v", err, reInspect)
 	}
 }
 
@@ -416,11 +471,12 @@ func TestPopulateNoDigestsOption(t *testing.T) {
 	populateNoDigests = true
 	populateCmd.Run(populateCmd, nil)
 
-	appRoot, manifest, err := internal.ExtractKodApp(appPath, t.TempDir())
+	extracted, err := internal.ExtractKodApp(appPath, t.TempDir())
 	if err != nil {
 		t.Fatalf("extract no-digests .kodapp failed: %v", err)
 	}
-	if !manifest.Values.NoDigests {
+	appRoot := extracted.RootFolder
+	if !extracted.Metadata.Values.NoDigests {
 		t.Fatal("expected manifest values.noDigests true")
 	}
 	valuesBytes, err := os.ReadFile(filepath.Join(appRoot, "kod-values.yaml"))
@@ -435,5 +491,92 @@ func TestPopulateNoDigestsOption(t *testing.T) {
 func TestResolveKodpkgInputRejectsKodapp(t *testing.T) {
 	if _, _, err := resolveKodpkgInput("/tmp/example.kodapp"); err == nil {
 		t.Fatal("expected .kodapp to be rejected by resolveKodpkgInput")
+	}
+}
+
+func mustReadFile(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func makeLegacyCmdTestKodpkg(t *testing.T, dir string) string {
+	t.Helper()
+	top := "kod-legacy-1.0.0"
+	root := filepath.Join(dir, top)
+	writeCmdTestFile(t, filepath.Join(root, "charts", "legacy-1.0.0", "Chart.yaml"), "apiVersion: v2\nname: legacy\nversion: 1.0.0\nappVersion: \"1.0.0\"\n")
+	writeCmdTestFile(t, filepath.Join(root, "charts", "legacy-1.0.0", "values.yaml"), "image:\n  registry: docker.io\n  repository: example/legacy\n  tag: 1.0.0\n")
+	writeCmdTestFile(t, filepath.Join(root, "charts", "legacy-1.0.0-hints.yaml"), `chartRef:
+  name: legacy
+  version: 1.0.0
+imagePullSecrets: []
+images:
+  - parentPath: image
+    registryPath: registry
+    repositoryPath: repository
+    tagPath: tag
+    digestPath: digest
+    packagedImage:
+      registry: docker.io
+      repository: example/legacy
+      tag: 1.0.0
+`)
+	writeCmdTestFile(t, filepath.Join(root, "charts", "legacy-1.0.0-values-001.yaml"), "replicaCount: 1\n")
+	writeCmdTestFile(t, filepath.Join(root, "kod-package.yaml"), `type: helm
+name: legacy
+version: 1.0.0
+containers:
+  - registry: docker.io
+    repository: example/legacy
+    tag: 1.0.0
+`)
+	writeCmdTestFile(t, filepath.Join(root, "containers", "docker.io", "example", "legacy", "1.0.0.tar"), "fake-container-archive\n")
+	pkgPath := filepath.Join(dir, top+".kodpkg")
+	cmd := exec.Command("tar", "-C", dir, "-cJf", pkgPath, top)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("create legacy test .kodpkg failed: %v: %s", err, output)
+	}
+	return pkgPath
+}
+
+func TestPopulateLegacyKodpkgWithoutArchRemainsReadable(t *testing.T) {
+	work := t.TempDir()
+	binDir := filepath.Join(t.TempDir(), "bin")
+	installFakeCommand(t, binDir, "skopeo", fakeSkopeoScript)
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("SKOPEO_LOG", filepath.Join(t.TempDir(), "skopeo.log"))
+	pkgPath := makeLegacyCmdTestKodpkg(t, work)
+	appPath := filepath.Join(work, "kod-legacy-1.0.0.kodapp")
+	restorePopulate := savePopulateGlobals()
+	defer restorePopulate()
+	populatePackagePath = pkgPath
+	populateRegistryUrl = "https://registry.example"
+	populateProjectFolder = "kod/containers"
+	populateOutputPath = appPath
+	populateNoDigests = false
+	populateCmd.Run(populateCmd, nil)
+
+	extracted, err := internal.ExtractKodApp(appPath, t.TempDir())
+	if err != nil {
+		t.Fatalf("legacy .kodpkg populate/extract should remain readable: %v", err)
+	}
+	if extracted.Package.Format != types.KodpkgFormat || extracted.Package.FormatVersion != types.KodpkgLegacyFormatVersion {
+		t.Fatalf("legacy package defaults not applied: %#v", extracted.Package)
+	}
+	if extracted.Package.Arch == "" || extracted.Package.Arch != extracted.Metadata.Arch || extracted.Metadata.Arch != extracted.Local.Arch {
+		t.Fatalf("legacy package arch defaults not consistent: %#v", extracted)
+	}
+	if extracted.Metadata.Package.FormatVersion != types.KodpkgLegacyFormatVersion {
+		t.Fatalf("kod-app.yaml should record source package formatVersion: %#v", extracted.Metadata.Package)
+	}
+	if extracted.Local.Format != types.KodPackageLocalFormat || extracted.Local.FormatVersion != types.KodPackageLocalFormatVersion || extracted.Metadata.Format != types.KodAppFormat || extracted.Metadata.FormatVersion != types.KodAppFormatVersion {
+		t.Fatalf("generated metadata format defaults unexpected: %#v", extracted)
+	}
+	if len(extracted.Local.Containers) != 1 || extracted.Local.Containers[0].Local.Repository != "kod/containers/docker.io/example/legacy" {
+		t.Fatalf("legacy local mapping missing: %#v", extracted.Local.Containers)
 	}
 }

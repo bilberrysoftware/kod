@@ -112,6 +112,7 @@ type kodpkgMetadata struct {
 	Version       string                 `yaml:"version"`
 	Sources       []string               `yaml:"sources,omitempty"`
 	Containers    []types.ContainerImage `yaml:"containers,omitempty"`
+	Arch          string                 `yaml:"arch,omitempty"`
 	Architecture  string                 `yaml:"architecture,omitempty"`
 	FormatVersion string                 `yaml:"formatVersion,omitempty"`
 	Platform      string                 `yaml:"platform,omitempty"`
@@ -223,16 +224,37 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 }
 
 func resolveArchitecture(meta kodpkgMetadata, opts OCIPackOptions, packagePath, folderName string) (string, string, error) {
+	explicitArch := ""
 	if strings.TrimSpace(opts.Architecture) != "" {
 		arch, err := normalizeArchitecture(opts.Architecture)
 		if err != nil {
 			return "", "", fmt.Errorf("invalid --arch value: %w", err)
 		}
+		explicitArch = arch
+	}
+	if strings.TrimSpace(meta.Arch) != "" {
+		arch, err := normalizeArchitecture(meta.Arch)
+		if err != nil {
+			return "", "", fmt.Errorf("invalid architecture %q in package metadata: %w", meta.Arch, err)
+		}
+		if explicitArch != "" {
+			if explicitArch != arch {
+				return "", "", fmt.Errorf("--arch %q conflicts with package metadata arch %q", explicitArch, arch)
+			}
+			source := strings.TrimSpace(opts.ArchitectureSource)
+			if source == "" {
+				source = "flag"
+			}
+			return arch, source, nil
+		}
+		return arch, "metadata", nil
+	}
+	if explicitArch != "" {
 		source := strings.TrimSpace(opts.ArchitectureSource)
 		if source == "" {
 			source = "flag"
 		}
-		return arch, source, nil
+		return explicitArch, source, nil
 	}
 	if strings.TrimSpace(meta.Architecture) != "" {
 		arch, err := normalizeArchitecture(meta.Architecture)

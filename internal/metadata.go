@@ -2,6 +2,7 @@ package internal
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"kod/types"
@@ -18,6 +19,9 @@ func NormalisePackageMetadata(pkg *types.Package) {
 	if strings.TrimSpace(pkg.FormatVersion) == "" {
 		pkg.FormatVersion = types.KodpkgLegacyFormatVersion
 	}
+	if strings.TrimSpace(pkg.Arch) == "" {
+		pkg.Arch = runtime.GOARCH
+	}
 }
 
 // ValidatePackageMetadata validates kod-package.yaml format metadata.
@@ -30,6 +34,9 @@ func ValidatePackageMetadata(pkg *types.Package) error {
 	}
 	if pkg.FormatVersion != types.KodpkgFormatVersion && pkg.FormatVersion != types.KodpkgLegacyFormatVersion {
 		return fmt.Errorf("unsupported kod-package formatVersion %q", pkg.FormatVersion)
+	}
+	if _, err := normalizeArchitecture(pkg.Arch); err != nil {
+		return fmt.Errorf("invalid kod-package arch %q: %w", pkg.Arch, err)
 	}
 	return nil
 }
@@ -99,6 +106,9 @@ func NormaliseKodPackageLocalMetadata(local *types.KodPackageLocal) {
 	if strings.TrimSpace(local.FormatVersion) == "" {
 		local.FormatVersion = types.KodPackageLocalFormatVersion
 	}
+	if strings.TrimSpace(local.Arch) == "" {
+		local.Arch = runtime.GOARCH
+	}
 }
 
 // NormaliseKodAppMetadata fills legacy format defaults for minimal kod-app.yaml metadata.
@@ -111,6 +121,9 @@ func NormaliseKodAppMetadata(meta *types.KodAppMetadata) {
 	}
 	if strings.TrimSpace(meta.FormatVersion) == "" {
 		meta.FormatVersion = types.KodAppFormatVersion
+	}
+	if strings.TrimSpace(meta.Arch) == "" {
+		meta.Arch = runtime.GOARCH
 	}
 }
 

@@ -22,9 +22,23 @@ const maximumKodAppManifestSize = 1024 * 1024
 
 var kodAppDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// KodAppTopFolder returns the archive top-level folder name for a manifest.
+// KodAppTopFolder returns the archive top-level folder name for a legacy manifest.
 func KodAppTopFolder(manifest types.KodAppManifest) string {
-	return "kod-app-" + manifest.Package.Name + "-" + manifest.Package.Version
+	return KodAppTopFolderFor(manifest.Package.Name, manifest.Package.Version)
+}
+
+// KodAppTopFolderFor returns the archive top-level folder name for a package identity.
+func KodAppTopFolderFor(name, version string) string {
+	return "kod-app-" + name + "-" + version
+}
+
+// ExtractedKodApp is the validated result of unpacking a .kodapp archive.
+type ExtractedKodApp struct {
+	RootFolder string
+	Metadata   types.KodAppMetadata
+	Package    types.Package
+	Local      types.KodPackageLocal
+	Legacy     bool
 }
 
 func validKodAppPathSegment(value string) bool {
@@ -281,32 +295,34 @@ func ArchiveKodApp(appDir, outputPath string) error {
 }
 
 // ExtractKodApp validates and extracts a .kodapp archive into targetDir.
-// targetDir must be an empty/new directory; the returned folder is the app root.
-func ExtractKodApp(kodappPath, targetDir string) (string, types.KodAppManifest, error) {
+// targetDir must be an empty/new directory; the returned record contains the
+// minimal metadata, kernel package, local overlay and root folder.
+func ExtractKodApp(kodappPath, targetDir string) (ExtractedKodApp, error) {
+	var result ExtractedKodApp
 	absInput, err := filepath.Abs(kodappPath)
 	if err != nil {
-		return "", types.KodAppManifest{}, fmt.Errorf("failed to resolve .kodapp path: %w", err)
+		return result, fmt.Errorf("failed to resolve .kodapp path: %w", err)
 	}
 	inputStat, err := os.Stat(absInput)
 	if err != nil {
-		return "", types.KodAppManifest{}, fmt.Errorf(".kodapp file %q does not exist: %w", kodappPath, err)
+		return result, fmt.Errorf(".kodapp file %q does not exist: %w", kodappPath, err)
 	}
 	if !inputStat.Mode().IsRegular() {
-		return "", types.KodAppManifest{}, fmt.Errorf(".kodapp path %q is not a regular file", kodappPath)
+		return result, fmt.Errorf(".kodapp path %q is not a regular file", kodappPath)
 	}
 	if strings.TrimSpace(targetDir) == "" {
-		return "", types.KodAppManifest{}, fmt.Errorf("extraction target directory is required")
+		return result, fmt.Errorf("extraction target directory is required")
 	}
 	absTargetDir, err := filepath.Abs(targetDir)
 	if err != nil {
-		return "", types.KodAppManifest{}, err
+		return result, err
 	}
 	if err := os.MkdirAll(absTargetDir, 0o755); err != nil {
-		return "", types.KodAppManifest{}, err
+		return result, err
 	}
 	existing, err := os.ReadDir(absTargetDir)
 	if err == nil && len(existing) > 0 {
-		return "", types.KodAppManifest{}, fmt.Errorf("extraction target directory %q is not empty", targetDir)
+		return result, fmt.Errorf("extraction target directory %q is not empty", targetDir)
 	}
 
 	openArchive := func() (io.ReadCloser, *tar.Reader, error) {
@@ -322,14 +338,14 @@ func ExtractKodApp(kodappPath, targetDir string) (string, types.KodAppManifest, 
 		return file, tar.NewReader(reader), nil
 	}
 
-	// First pass: validate names, types, symlinks and read the manifest.
+	const maximumPackageMetadataSize = 16 * 1024 * 1024
 	file, tr, err := openArchive()
 	if err != nil {
-		return "", types.KodAppManifest{}, err
+		return result, err
 	}
 	seen := map[string]bool{}
 	topLevels := map[string]bool{}
-	var manifestBytes []byte
+	var appBytes, packageBytes, localBytes []byte
 	entryCount := 0
 	for {
 		header, nextErr := tr.Next()
@@ -338,82 +354,168 @@ func ExtractKodApp(kodappPath, targetDir string) (string, types.KodAppManifest, 
 		}
 		if nextErr != nil {
 			file.Close()
-			return "", types.KodAppManifest{}, fmt.Errorf("failed to read .kodapp archive: %w", nextErr)
+			return result, fmt.Errorf("failed to read .kodapp archive: %w", nextErr)
 		}
 		entryCount++
 		if err := validateKodAppTarEntry(header.Name, header.Typeflag); err != nil {
 			file.Close()
-			return "", types.KodAppManifest{}, err
+			return result, err
 		}
 		if seen[header.Name] {
 			file.Close()
-			return "", types.KodAppManifest{}, fmt.Errorf("duplicate tar entry %q in .kodapp", header.Name)
+			return result, fmt.Errorf("duplicate tar entry %q in .kodapp", header.Name)
 		}
 		seen[header.Name] = true
 		trimmed := strings.TrimSuffix(header.Name, "/")
 		parts := strings.Split(trimmed, "/")
 		if len(parts) == 0 || !validKodAppPathSegment(parts[0]) {
 			file.Close()
-			return "", types.KodAppManifest{}, fmt.Errorf("invalid top-level entry %q in .kodapp", header.Name)
+			return result, fmt.Errorf("invalid top-level entry %q in .kodapp", header.Name)
 		}
 		topLevels[parts[0]] = true
 		if header.Typeflag == tar.TypeSymlink {
 			if err := validateKodAppSymlink(header.Name, header.Linkname); err != nil {
 				file.Close()
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 		}
 		if header.Typeflag == tar.TypeReg || header.Typeflag == tar.TypeRegA {
-			if len(parts) == 2 && parts[1] == "kod-app.yaml" {
-				if header.Size > maximumKodAppManifestSize {
-					file.Close()
-					return "", types.KodAppManifest{}, fmt.Errorf("kod-app.yaml is too large")
-				}
-				manifestBytes, err = io.ReadAll(io.LimitReader(tr, header.Size))
-				if err != nil {
-					file.Close()
-					return "", types.KodAppManifest{}, err
+			if len(parts) == 2 {
+				switch parts[1] {
+				case "kod-app.yaml", "kod-package.yaml", "kod-package-local.yaml":
+					limit := int64(maximumPackageMetadataSize)
+					if parts[1] == "kod-app.yaml" {
+						limit = maximumKodAppManifestSize
+					}
+					if header.Size > limit {
+						file.Close()
+						return result, fmt.Errorf("%s is too large", parts[1])
+					}
+					data, readErr := io.ReadAll(io.LimitReader(tr, header.Size))
+					if readErr != nil {
+						file.Close()
+						return result, readErr
+					}
+					switch parts[1] {
+					case "kod-app.yaml":
+						appBytes = data
+					case "kod-package.yaml":
+						packageBytes = data
+					case "kod-package-local.yaml":
+						localBytes = data
+					}
 				}
 			}
 		}
 	}
 	file.Close()
 	if entryCount == 0 {
-		return "", types.KodAppManifest{}, fmt.Errorf(".kodapp archive is empty")
+		return result, fmt.Errorf(".kodapp archive is empty")
 	}
-	if manifestBytes == nil {
-		return "", types.KodAppManifest{}, fmt.Errorf("kod-app.yaml is missing from .kodapp")
+	if appBytes == nil {
+		return result, fmt.Errorf("kod-app.yaml is missing from .kodapp")
 	}
-	var manifest types.KodAppManifest
-	if err := yaml.Unmarshal(manifestBytes, &manifest); err != nil {
-		return "", types.KodAppManifest{}, fmt.Errorf("invalid kod-app.yaml: %w", err)
+	if packageBytes == nil {
+		return result, fmt.Errorf("kod-package.yaml is missing from .kodapp")
 	}
-	NormaliseKodAppManifest(&manifest)
-	if err := ValidateKodAppManifest(&manifest); err != nil {
-		return "", types.KodAppManifest{}, err
+	pkg := types.Package{}
+	if err := yaml.Unmarshal(packageBytes, &pkg); err != nil {
+		return result, fmt.Errorf("invalid kod-package.yaml: %w", err)
 	}
-	expectedTop := KodAppTopFolder(manifest)
+	NormalisePackageMetadata(&pkg)
+	if err := ValidatePackageMetadata(&pkg); err != nil {
+		return result, err
+	}
+	expectedTop := KodAppTopFolderFor(pkg.Name, pkg.Version)
 	if len(topLevels) != 1 || !topLevels[expectedTop] {
-		return "", types.KodAppManifest{}, fmt.Errorf(".kodapp must contain a single top-level folder %q", expectedTop)
+		return result, fmt.Errorf(".kodapp must contain a single top-level folder %q", expectedTop)
+	}
+	rawApp := map[string]interface{}{}
+	if err := yaml.Unmarshal(appBytes, &rawApp); err != nil {
+		return result, fmt.Errorf("invalid kod-app.yaml: %w", err)
+	}
+	legacyMode := false
+	if _, exists := rawApp["containers"]; exists {
+		legacyMode = true
+	}
+	if rawPackage, ok := rawApp["package"].(map[string]interface{}); ok {
+		if _, exists := rawPackage["name"]; exists {
+			legacyMode = true
+		}
+	}
+	var metadata types.KodAppMetadata
+	var local types.KodPackageLocal
+	if legacyMode {
+		legacyManifest := types.KodAppManifest{}
+		if err := yaml.Unmarshal(appBytes, &legacyManifest); err != nil {
+			return result, fmt.Errorf("invalid legacy kod-app.yaml: %w", err)
+		}
+		NormaliseKodAppManifest(&legacyManifest)
+		if err := ValidateKodAppManifest(&legacyManifest); err != nil {
+			return result, err
+		}
+		if legacyManifest.Package.Name != pkg.Name || legacyManifest.Package.Version != pkg.Version {
+			return result, fmt.Errorf("legacy kod-app.yaml package identity does not match kod-package.yaml")
+		}
+		metadata = types.KodAppMetadata{
+			Format:        types.KodAppFormat,
+			FormatVersion: types.KodAppFormatVersion,
+			Arch:          pkg.Arch,
+			Created:       legacyManifest.Created,
+			Creator:       legacyManifest.Creator,
+			Package: types.KodAppMetadataPackage{
+				Filename:      legacyManifest.Package.Filename,
+				FormatVersion: pkg.FormatVersion,
+				SHA256:        legacyManifest.Package.SHA256,
+			},
+			Registry: legacyManifest.Registry,
+			Values:   legacyManifest.Values,
+		}
+		if err := ValidateKodAppMetadataAgainstPackage(&metadata, &pkg); err != nil {
+			return result, err
+		}
+		derivedLocal, err := deriveLegacyKodPackageLocal(pkg, legacyManifest)
+		if err != nil {
+			return result, err
+		}
+		local = derivedLocal
+	} else {
+		if err := yaml.Unmarshal(appBytes, &metadata); err != nil {
+			return result, fmt.Errorf("invalid kod-app.yaml: %w", err)
+		}
+		if localBytes == nil {
+			return result, fmt.Errorf("kod-package-local.yaml is missing from .kodapp")
+		}
+		if err := yaml.Unmarshal(localBytes, &local); err != nil {
+			return result, fmt.Errorf("invalid kod-package-local.yaml: %w", err)
+		}
+		if err := ValidateKodAppMetadataAgainstPackage(&metadata, &pkg); err != nil {
+			return result, err
+		}
+		if err := ValidateKodPackageLocalAgainstPackage(&local, &pkg); err != nil {
+			return result, err
+		}
 	}
 	required := []string{
 		expectedTop + "/kod-app.yaml",
 		expectedTop + "/kod-values.yaml",
 		expectedTop + "/kod-package.yaml",
 		expectedTop + "/charts/",
-		expectedTop + "/charts/" + manifest.Package.Name + "-" + manifest.Package.Version,
+		expectedTop + "/charts/" + pkg.Name + "-" + pkg.Version,
+	}
+	if !legacyMode {
+		required = append(required, expectedTop+"/kod-package-local.yaml")
 	}
 	for _, req := range required {
 		trimmedReq := strings.TrimSuffix(req, "/")
 		if !seen[req] && !seen[trimmedReq] && !seen[trimmedReq+"/"] {
-			return "", types.KodAppManifest{}, fmt.Errorf(".kodapp is missing required entry %q", req)
+			return result, fmt.Errorf(".kodapp is missing required entry %q", req)
 		}
 	}
 
-	// Second pass: extract entries safely into targetDir.
 	file, tr, err = openArchive()
 	if err != nil {
-		return "", types.KodAppManifest{}, err
+		return result, err
 	}
 	defer file.Close()
 	appRoot := filepath.Join(absTargetDir, expectedTop)
@@ -423,20 +525,20 @@ func ExtractKodApp(kodappPath, targetDir string) (string, types.KodAppManifest, 
 			break
 		}
 		if nextErr != nil {
-			return "", types.KodAppManifest{}, fmt.Errorf("failed to extract .kodapp archive: %w", nextErr)
+			return result, fmt.Errorf("failed to extract .kodapp archive: %w", nextErr)
 		}
 		destPath := filepath.Join(absTargetDir, filepath.FromSlash(header.Name))
 		if destPath != absTargetDir && !strings.HasPrefix(destPath, absTargetDir+string(filepath.Separator)) {
-			return "", types.KodAppManifest{}, fmt.Errorf(".tar entry %q escapes extraction directory", header.Name)
+			return result, fmt.Errorf(".tar entry %q escapes extraction directory", header.Name)
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(destPath, 0o755); err != nil {
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 		case tar.TypeReg, tar.TypeRegA:
 			if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 			mode := os.FileMode(header.Mode) & 0o777
 			if mode == 0 {
@@ -444,32 +546,75 @@ func ExtractKodApp(kodappPath, targetDir string) (string, types.KodAppManifest, 
 			}
 			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 			if err != nil {
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 			_, copyErr := io.Copy(out, tr)
 			closeErr := out.Close()
 			if copyErr != nil {
-				return "", types.KodAppManifest{}, copyErr
+				return result, copyErr
 			}
 			if closeErr != nil {
-				return "", types.KodAppManifest{}, closeErr
+				return result, closeErr
 			}
 		case tar.TypeSymlink:
 			if err := validateKodAppSymlink(header.Name, header.Linkname); err != nil {
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 			if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 			if err := os.Symlink(filepath.FromSlash(header.Linkname), destPath); err != nil {
-				return "", types.KodAppManifest{}, err
+				return result, err
 			}
 		}
 	}
 	if _, err := os.Stat(appRoot); err != nil {
-		return "", types.KodAppManifest{}, fmt.Errorf("extracted .kodapp root folder missing: %w", err)
+		return result, fmt.Errorf("extracted .kodapp root folder missing: %w", err)
 	}
-	return appRoot, manifest, nil
+	result = ExtractedKodApp{RootFolder: appRoot, Metadata: metadata, Package: pkg, Local: local, Legacy: legacyMode}
+	return result, nil
+}
+
+func deriveLegacyKodPackageLocal(pkg types.Package, legacy types.KodAppManifest) (types.KodPackageLocal, error) {
+	local := types.KodPackageLocal{
+		Format:        types.KodPackageLocalFormat,
+		FormatVersion: types.KodPackageLocalFormatVersion,
+		Arch:          pkg.Arch,
+		Type:          pkg.Type,
+		Name:          pkg.Name,
+		Version:       pkg.Version,
+		Sources:       append([]string(nil), pkg.Sources...),
+		Containers:    make([]types.KodPackageLocalContainer, len(pkg.Containers)),
+	}
+	used := make([]bool, len(legacy.Containers))
+	for idx, ctr := range pkg.Containers {
+		found := false
+		for midx, mapping := range legacy.Containers {
+			if used[midx] {
+				continue
+			}
+			original := types.ContainerImage{Registry: mapping.Original.Registry, Repository: mapping.Original.Repository, Tag: mapping.Original.Tag, Digest: mapping.Original.Digest}
+			if original == ctr {
+				local.Containers[idx] = types.KodPackageLocalContainer{
+					Registry:   ctr.Registry,
+					Repository: ctr.Repository,
+					Tag:        ctr.Tag,
+					Digest:     ctr.Digest,
+					Local:      mapping.Populated,
+				}
+				used[midx] = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			return local, fmt.Errorf("legacy kod-app.yaml has no mapping for container %d (%s)", idx+1, ctr.Repository)
+		}
+	}
+	if err := ValidateKodPackageLocalAgainstPackage(&local, &pkg); err != nil {
+		return local, err
+	}
+	return local, nil
 }
 
 // HashBytes returns a sha256 digest string for tests and validation helpers.

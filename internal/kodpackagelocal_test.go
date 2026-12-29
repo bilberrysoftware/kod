@@ -72,7 +72,7 @@ func loadSampleKodAppMetadata(t *testing.T) types.KodAppMetadata {
 
 func TestSampleKodPackageLocalMirrorsKodPackage(t *testing.T) {
 	gotLocal := yamlTopLevelKeys(t, filepath.Join("..", "examples", "kod-package-local.yaml"))
-	wantLocal := []string{"containers", "format", "formatVersion", "name", "sources", "type", "version"}
+	wantLocal := []string{"arch", "containers", "format", "formatVersion", "name", "sources", "type", "version"}
 	if !reflect.DeepEqual(gotLocal, wantLocal) {
 		t.Fatalf("kod-package-local top-level keys = %#v, want %#v", gotLocal, wantLocal)
 	}
@@ -104,6 +104,8 @@ func TestKodPackageLocalValidationRejectsBadFields(t *testing.T) {
 		{"bad format", func(m *types.KodPackageLocal) { m.Format = "other" }},
 		{"bad formatVersion", func(m *types.KodPackageLocal) { m.FormatVersion = "2" }},
 		{"missing format", func(m *types.KodPackageLocal) { m.Format = "" }},
+		{"missing arch", func(m *types.KodPackageLocal) { m.Arch = "" }},
+		{"bad arch", func(m *types.KodPackageLocal) { m.Arch = "pdp11" }},
 		{"missing type", func(m *types.KodPackageLocal) { m.Type = "" }},
 		{"missing name", func(m *types.KodPackageLocal) { m.Name = "" }},
 		{"missing version", func(m *types.KodPackageLocal) { m.Version = "" }},
@@ -135,11 +137,21 @@ func TestKodPackageLocalAgainstPackageRejectsMirrorMismatch(t *testing.T) {
 	if err := ValidateKodPackageLocalAgainstPackage(&local, &pkg); err == nil {
 		t.Fatal("expected name mismatch error")
 	}
+	local = loadSampleKodPackageLocal(t)
+	pkg = loadSampleKodPackage(t)
+	if pkg.Arch == "arm64" {
+		local.Arch = "amd64"
+	} else {
+		local.Arch = "arm64"
+	}
+	if err := ValidateKodPackageLocalAgainstPackage(&local, &pkg); err == nil {
+		t.Fatal("expected arch mismatch error")
+	}
 }
 
 func TestSampleKodAppMetadataIsMinimalAndValid(t *testing.T) {
 	keys := yamlTopLevelKeys(t, filepath.Join("..", "examples", "kod-app.yaml"))
-	wantKeys := []string{"created", "creator", "format", "formatVersion", "package", "registry", "values", "wrapper"}
+	wantKeys := []string{"arch", "created", "creator", "format", "formatVersion", "package", "registry", "values", "wrapper"}
 	if !reflect.DeepEqual(keys, wantKeys) {
 		t.Fatalf("kod-app.yaml top-level keys = %#v, want %#v", keys, wantKeys)
 	}
@@ -189,7 +201,8 @@ func TestKodAppMetadataValidationRejectsBadFields(t *testing.T) {
 		{"wrapper layer mismatch", func(m *types.KodAppMetadata) {
 			m.Wrapper.KodpkgLayerDigest = "sha256:" + "4444444444444444444444444444444444444444444444444444444444444444"
 		}},
-		{"wrapper architecture", func(m *types.KodAppMetadata) { m.Wrapper.Architecture = "pdp11" }},
+		{"bad arch", func(m *types.KodAppMetadata) { m.Arch = "pdp11" }},
+		{"missing arch", func(m *types.KodAppMetadata) { m.Arch = "" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -268,6 +281,7 @@ func TestMetadataDefaultsForLegacyReaders(t *testing.T) {
 		t.Fatalf("legacy kodpkg alias failed: %#v %v", legacyAliasPackage, err)
 	}
 	legacyVersionPackage := types.Package{Format: types.KodpkgFormat, FormatVersion: types.KodpkgLegacyFormatVersion}
+	NormalisePackageMetadata(&legacyVersionPackage)
 	if err := ValidatePackageMetadata(&legacyVersionPackage); err != nil {
 		t.Fatalf("legacy 0.2.0 package formatVersion should remain readable: %v", err)
 	}
@@ -405,17 +419,49 @@ func TestOCIMetadataDefaultsAndAnnotationsRemainConsistent(t *testing.T) {
 }
 
 func TestExtractKodAppDefaultsLegacyManifestFormat(t *testing.T) {
-	manifest := testKodAppManifest()
-	manifest.Format = ""
-	manifest.FormatVersion = ""
-	headers, contents := requiredKodAppEntries(t, manifest)
+	pkg := testKodPackage()
+	pkg.Format = ""
+	pkg.FormatVersion = ""
+	pkg.Arch = "arm64"
+	local := testKodPackageLocal(testKodPackage())
+	local.Format = ""
+	local.FormatVersion = ""
+	local.Arch = ""
+	metadata := testKodAppMetadata(testKodPackage())
+	metadata.Format = ""
+	metadata.FormatVersion = ""
+	metadata.Arch = ""
+	metadata.Package.FormatVersion = types.KodpkgLegacyFormatVersion
+	headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
 	path := filepath.Join(t.TempDir(), "legacy.kodapp")
 	testKodAppTarEntry(t, path, headers, contents)
-	_, extracted, err := ExtractKodApp(path, t.TempDir())
+	extracted, err := ExtractKodApp(path, t.TempDir())
 	if err != nil {
-		t.Fatalf("legacy kod-app.yaml without format fields should be accepted: %v", err)
+		t.Fatalf("legacy .kodapp without format/arch fields should be accepted: %v", err)
 	}
-	if extracted.Format != types.KodAppFormat || extracted.FormatVersion != types.KodAppFormatVersion {
-		t.Fatalf("legacy kod-app.yaml defaults not applied: %#v", extracted)
+	if extracted.Metadata.Format != types.KodAppFormat || extracted.Metadata.FormatVersion != types.KodAppFormatVersion {
+		t.Fatalf("legacy kod-app.yaml defaults not applied: %#v", extracted.Metadata)
+	}
+	if extracted.Package.Format != types.KodpkgFormat || extracted.Package.FormatVersion != types.KodpkgLegacyFormatVersion {
+		t.Fatalf("legacy kod-package.yaml defaults not applied: %#v", extracted.Package)
+	}
+	if extracted.Local.Format != types.KodPackageLocalFormat || extracted.Local.FormatVersion != types.KodPackageLocalFormatVersion {
+		t.Fatalf("legacy kod-package-local.yaml defaults not applied: %#v", extracted.Local)
+	}
+	if extracted.Package.Arch != "arm64" || extracted.Metadata.Arch != "arm64" || extracted.Local.Arch != "arm64" {
+		t.Fatalf("missing arch should derive from source package: %#v", extracted)
+	}
+}
+
+func TestKodAppMetadataAgainstPackageRejectsArchMismatch(t *testing.T) {
+	pkg := loadSampleKodPackage(t)
+	metadata := loadSampleKodAppMetadata(t)
+	if pkg.Arch == "arm64" {
+		metadata.Arch = "amd64"
+	} else {
+		metadata.Arch = "arm64"
+	}
+	if err := ValidateKodAppMetadataAgainstPackage(&metadata, &pkg); err == nil {
+		t.Fatal("expected arch mismatch error")
 	}
 }
