@@ -136,7 +136,11 @@ if [[ ! -f "${ZOT_TLS_DIR}/ca.crt" || ! -f "${ZOT_TLS_DIR}/ca.key" ]]; then
 fi
 if [[ ! -f "${ZOT_TLS_DIR}/server.key" || ! -f "${ZOT_TLS_DIR}/server.crt" ]]; then
   openssl genrsa -out "${ZOT_TLS_DIR}/server.key" 2048 >/dev/null 2>&1
-  SAN_VALUE="DNS:${ZOT_HOST},IP:${ZOT_BIND_ADDRESS},IP:127.0.0.1"
+  if [[ "${ZOT_BIND_ADDRESS}" == "127.0.0.1" ]]; then
+    SAN_VALUE="DNS:${ZOT_HOST},IP:127.0.0.1"
+  else
+    SAN_VALUE="DNS:${ZOT_HOST},IP:${ZOT_BIND_ADDRESS},IP:127.0.0.1"
+  fi
   cat > "${ZOT_TLS_DIR}/openssl-ext.cnf" <<EOF
 [v3_req]
 subjectAltName = ${SAN_VALUE}
@@ -299,6 +303,21 @@ if [[ -z "${KUBECTL_BIN}" && -x /snap/bin/microk8s.kubectl ]]; then
 fi
 if [[ -z "${KUBECTL_BIN}" ]]; then
   echo "kubectl command not available after MicroK8s installation" >&2
+  exit 1
+fi
+
+echo "==> Waiting for kube-scheduler lease"
+scheduler_ready=0
+for _ in $(seq 1 60); do
+  scheduler_holder="$("${KUBECTL_BIN}" --kubeconfig "${TARGET_HOME}/.kube/config" -n kube-system get lease kube-scheduler -o jsonpath='{.spec.holderIdentity}' 2>/dev/null || true)"
+  if [[ -n "${scheduler_holder}" ]]; then
+    scheduler_ready=1
+    break
+  fi
+  sleep 2
+done
+if [[ "${scheduler_ready}" -ne 1 ]]; then
+  echo "kube-scheduler did not acquire its lease within 120 seconds" >&2
   exit 1
 fi
 

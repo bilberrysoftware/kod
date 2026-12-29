@@ -191,7 +191,15 @@ for i in "${!ordered_files[@]}"; do
     record_result FAIL "copying pull secret ${PULL_SECRET} into ${namespace}"
     continue
   fi
-  if ! "${KUBECTL}" --kubeconfig "${KUBECONFIG}" -n "${namespace}" patch serviceaccount default --type merge \
+  sa_ready=0
+  for _ in $(seq 1 30); do
+    if "${KUBECTL}" --kubeconfig "${KUBECONFIG}" -n "${namespace}" get serviceaccount default >/dev/null 2>&1; then
+      sa_ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "${sa_ready}" -ne 1 ]] || ! "${KUBECTL}" --kubeconfig "${KUBECONFIG}" -n "${namespace}" patch serviceaccount default --type merge \
       -p "{\"imagePullSecrets\":[{\"name\":\"${PULL_SECRET}\"}]}" >/dev/null 2>&1; then
     record_result FAIL "patching default ServiceAccount in ${namespace}"
     continue
@@ -226,10 +234,11 @@ for i in "${!ordered_files[@]}"; do
   while (( SECONDS < deadline )); do
     if "${KUBECTL}" --kubeconfig "${KUBECONFIG}" get pods -n "${namespace}" -o json > "${pods_log}" 2>/dev/null; then
       if jq -e '
-        (.items | length) > 0 and
-        ([.items[] | select(.status.phase != "Running" and .status.phase != "Succeeded")] | length == 0) and
-        ([.items[] | select(.status.phase == "Running") | select(((.status.conditions // []) | map(select(.type == "Ready" and .status == "True")) | length) == 1)] | length ==
-         ([.items[] | select(.status.phase == "Running")] | length))
+        . as $p |
+        ($p.items | length) > 0 and
+        (([$p.items[] | select(.status.phase != "Running" and .status.phase != "Succeeded")] | length) == 0) and
+        (([$p.items[] | select(.status.phase == "Running") | select(((.status.conditions // []) | map(select(.type == "Ready" and .status == "True")) | length) == 1)] | length) ==
+         ([$p.items[] | select(.status.phase == "Running")] | length))
       ' "${pods_log}" >/dev/null 2>&1; then
         ready=1
         break

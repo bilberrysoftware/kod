@@ -47,10 +47,9 @@ func SetChildValue(level *map[string]interface{}, subPath string, value string) 
 		// TODO value type check (and catch below error)
 		fmt.Println("DEBUG SetChildValue: type of child el:", reflect.TypeOf(levelVal), "subPath:", subPath)
 		if reflect.TypeOf(levelVal) == reflect.TypeOf(map[string]string{}) {
-			// create map[string]interface{}
+			// create map[string]interface{} and copy this child element's contents over
 			newChildEl := map[string]interface{}{}
-			// copy existing elements over
-			for k, v := range levelEl {
+			for k, v := range levelVal.(map[string]string) {
 				newChildEl[k] = v
 			}
 			// replace original with this
@@ -83,10 +82,9 @@ func SetChildValueBoolean(level *map[string]interface{}, subPath string, value b
 		// TODO value type check (and catch below error)
 		fmt.Println("DEBUG SetChildValueBoolean: type of child el:", reflect.TypeOf(levelVal), "subPath:", subPath)
 		if reflect.TypeOf(levelVal) == reflect.TypeOf(map[string]string{}) {
-			// create map[string]interface{}
+			// create map[string]interface{} and copy this child element's contents over
 			newChildEl := map[string]interface{}{}
-			// copy existing elements over
-			for k, v := range levelEl {
+			for k, v := range levelVal.(map[string]string) {
 				newChildEl[k] = v
 			}
 			// replace original with this
