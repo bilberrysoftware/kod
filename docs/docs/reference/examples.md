@@ -155,3 +155,19 @@ kod oci push -p /tmp/kod-demo-1.0.0.kodoci --plain-http 127.0.0.1:5000/kod/demo:
 kod oci pull registry.example.com/kod/demo:1.0.0
 kod oci pull registry.example.com/kod/demo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -o ./demo.kodoci
 ```
+
+## Hiding internal registry hostnames when packaging
+
+Use the repeatable `-H` / `--hide-registries` regex option to remove an internal
+mirror hostname from packaged container references and archive paths, so an image
+such as `myinternalregistry.local/docker.io/MYNAME:TAG` is packaged as
+`docker.io/MYNAME:TAG`. Patterns are anchored regexes; repeat the flag for
+multiple patterns, or use `.*` to hide all matched registries. Repository, tag
+and digest values are preserved, including when the registry name appears as a
+separate tag value.
+
+```sh
+kod package -c ./charts/redis -H 'myinternalregistry.local'
+kod package -c ./charts/redis -H 'internal1.local' -H 'internal2.local'
+kod package -c ./charts/redis --hide-registries '.*'
+```

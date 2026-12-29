@@ -1,6 +1,9 @@
 package cmd
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestHideRegistriesFlagRegistration(t *testing.T) {
 	flag := packageCmd.Flags().Lookup("hide-registries")
@@ -42,5 +45,31 @@ func TestOCIFlagRegistered(t *testing.T) {
 	}
 	if flag.DefValue != "false" {
 		t.Fatalf("expected --oci default false, got %q", flag.DefValue)
+	}
+}
+
+func TestHideRegistriesRepeatableFlagParsing(t *testing.T) {
+	flag := packageCmd.Flags().Lookup("hide-registries")
+	if flag == nil {
+		t.Fatal("expected --hide-registries flag")
+	}
+	originalValues := append([]string(nil), hideRegistries...)
+	originalChanged := flag.Changed
+	defer func() {
+		hideRegistries = originalValues
+		flag.Changed = originalChanged
+	}()
+	hideRegistries = nil
+	flag.Changed = false
+	if err := packageCmd.Flags().Parse([]string{"-H", `internal\.local`, "--hide-registries", ".*"}); err != nil {
+		t.Fatalf("repeated hide-registries flags failed to parse: %v", err)
+	}
+	want := []string{`internal\.local`, ".*"}
+	if !reflect.DeepEqual(hideRegistries, want) {
+		t.Fatalf("repeated hide-registries values = %#v, want %#v", hideRegistries, want)
+	}
+	regexps, errs := compileHideRegistryRegexps(hideRegistries)
+	if len(errs) != 0 || len(regexps) != 2 {
+		t.Fatalf("expected both patterns to compile, got regexps=%d errs=%v", len(regexps), errs)
 	}
 }

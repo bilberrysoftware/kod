@@ -41,6 +41,8 @@ Examples:
   kod package -r https://ot-container-kit.github.io/helm-charts/ -c redis-operator  # Packages from a remote HTTPS based Helm chart repository
   kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop                   # Packages from a remote OCI based registry
   kod package -c ./charts/my-local-chart --oci                                      # Also writes a local OCI wrapper (.kodoci)
+  kod package -c ./charts/my-local-chart -H 'myinternalregistry.local'              # Hide matching registry hostname in packaged output
+  kod package -c ./charts/my-local-chart -H 'internal.local' -H '.*'                 # Repeatable regex entries; .* hides all registries
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 
@@ -281,6 +283,12 @@ Examples:
 		//tempPath := filepath.Join(os.TempDir(), folderName)
 		tempPath := folderName // already created for us by above call
 
+		hideMatchedRegistriesInContainers(containerList.Containers, registryRegexp)
+		if err := rewriteHintsFilesForHiddenRegistries(filepath.Join(tempPath, "charts"), registryRegexp); err != nil {
+			fmt.Println("Error rewriting hints files for hidden registries:", err)
+			os.Exit(1)
+		}
+
 		// TODO ensure we only mention each container image once in containers
 		// Some things like Kafka, kube-prometheus-stack use the same container image with different runtime settings, and refer to it multiple times in the same chart
 
@@ -316,21 +324,13 @@ Examples:
 			}
 
 			sourceRegistry := ctr.Registry
-
-			// Now perform replacement
-			outputRegistry := ""
-			anyRegMatches := false
-			for _, re := range registryRegexp {
-				anyRegMatches = anyRegMatches || re.MatchString(ctr.Registry)
+			if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
+				ctr.Registry = "" // hide registry hostname from package YAML and archive path
 			}
-			if !anyRegMatches {
-				outputRegistry = ctr.Registry
-			} else {
-				ctr.Registry = "" // This hides the original ctr.Registry values from the containers list in the package YAML (but not from the Hints)
-			}
+			containerList.Containers[ctrIdx] = ctr
 
 			cf := ctrFolder
-			if "" != outputRegistry {
+			if "" != ctr.Registry {
 				cf = filepath.Join(ctrFolder, ctr.Registry)
 			}
 			ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
@@ -687,7 +687,7 @@ func init() {
 	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local helm chart to package, or the repository path if a remote chart (See -r)")
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
-	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Any container registries to hide in the container path when packaged")
+	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
 }
 
