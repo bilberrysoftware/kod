@@ -68,7 +68,8 @@ first.
     - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, S03 tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
 - [X] Done 29 Dec 2026 — Error if container image being copied matches an existing one but has a different Digest value
     - Pre-copy destination digest check in populate/deploy (and cached package archive check) names both references/digests, refuses overwrite and allows identical digests; `.kodoci` wrapper digest validation remains with the OCI/ORAS path
-- [ ] Check for different versions of the same container image being used, and output a warning to CLI
+- [X] Done 29 Dec 2026 — Check for different versions of the same container image being used, and output a warning to CLI
+    - Warns on package image resolution when one registry/repository has multiple distinct tags/digests; lists repository and versions, exits 0; ignores identical duplicates and different repositories; oci wrapper commands remain outside
 - [ ] Allow specification of target architecture, or all in the same - default to current platform arch and allow --arch=all and --arch=arm64 etc?
     - If specified, place name of target architecture in the archive file name
     - Add specification of container architecture for deployment, if supported by skopeo (i.e. from 'all' archs archive)

@@ -39,7 +39,9 @@ var packageCmd = &cobra.Command{
 and all of its constituent container images.
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
-rejected by default; pass --allow-latest-tag to allow them explicitly.
+rejected by default; pass --allow-latest-tag to allow them explicitly. If a package
+uses multiple tags or digests of the same container image repository, Kod prints a
+warning and continues.
 
 Examples:
   kod package -c ./charts/my-local-chart-folder                                     # Packages from a local unzipped Helm chart folder
@@ -641,6 +643,9 @@ Examples:
 			// TODO if there's an error, delete the folder so it downloads on the next execution
 		}
 
+		for _, versionWarning := range internal.DetectContainerVersionWarnings(containerList.Containers) {
+			fmt.Println(versionWarning.Message())
+		}
 		containerList.Containers = internal.DeduplicateContainerImages(containerList.Containers)
 		if err := internal.SynchroniseHintsWithContainers(filepath.Join(tempPath, "charts"), containerList.Containers); err != nil {
 			fmt.Println("Error synchronising hints files with packaged containers:", err)

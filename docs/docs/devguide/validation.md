@@ -114,6 +114,24 @@ registries or delete existing images.
 Error: container image conflict: source "docker.io/example/app:1.0.0" has digest sha256:... but existing destination "registry.example/kod/containers/docker.io/example/app:1.0.0" has digest sha256:...; refusing to overwrite the existing image
 ```
 
+## Multiple container versions warning
+
+During `kod package` image resolution, Kod groups the package's container images
+by registry/repository identity. If one repository appears with more than one
+distinct tag or digest, Kod prints a warning listing the shared repository and the
+differing versions/references, then continues with exit code 0. Repeated identical
+images (same tag and digest) and different repositories or registries do not
+produce a warning. Kod does not merge, rewrite or block packages because of the
+warning.
+
+```text
+WARNING: multiple versions of container image repository "docker.io/library/busybox" were found: 1.37.0@sha256:..., 1.38.0@sha256:...; review whether a single version is intended
+```
+
+This warning applies to chart/package image resolution only. `kod populate` and
+`kod deploy` consume already-resolved package metadata, and the `kod oci` wrapper
+commands do not resolve container image versions, so they are outside this check.
+
 ## Ordering and side effects
 
 The preflight order is:
