@@ -11,81 +11,6 @@ first.
 
 ## Upcoming releases
 
-### v0.3.0 release - customisable container detection, kod usage checks, multiple container environment support, CI BDD tests
-
-- [ ] BUG: Remove duplicate values in root hints file on package
-    - E.g. grafana.image in kube-promethus-stack chart
-    - E.g. image in postgres chart
-- [X] Done 29 Dec 2026 — `feat: support repeatable regex registry hiding` — Provide a repeatable `--hide-registries REGEX` option on package so that internal replicas of public container images don't end up named 'myinternalregistry.local/docker.io/MYNAME:TAG' and are instead named for their original location 'docker.io/MYNAME:TAG'
-    - Accept regex patterns (e.g. `.*` hides all matched registries); repeat the flag to provide multiple regex entries
-    - Note that the image itself may still include this reference as a separate tag value
-- [ ] Improve container detection support
-    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [validated.md](../reference/validated.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
-    - [ ] Another convention is global.imageRegistry (2 of top ten) (Will override other registry refs)
-    - [ ] top level defaultImageRegistry/Repository/Tag: Strimzi Kafka Operator
-        - defaultImageRegistry: quay.io
-          defaultImageRepository: strimzi
-          defaultImageTag: 0.51.0
-        - image.name, (blank image.registry,repository,tag) x13
-        - Just a variation on image.repository / global.imageRepository
-    - [ ] Allow specification of container images, and links to config elements, for things we cannot guess - kod-hints.yaml
-        - Note: include this as CHART-CHARTVER-hints-00x.yaml in the output archive too
-    - [ ] Consider reading images required from the deployment YAML templates (helm template), and reverse parse their parameters (Complex)
-        - If it works, we should be able to support any helm chart OOTB without a hints file
-    - [ ] Improve container version detection by checking `inspect` output RepoTags list for the version, or latest, or first listed (most recent) version before executing `skopeo copy`
-    - [ ] Consider reading images required from a commented values file (so it can be used in package -f with no additional hints file specific to kod)
-    - [ ] Add ability to specifically ignore container images via hints files (E.g. operators like kyverno and ECK where you don't need full image support)
-- [ ] Top ten chart support improvements
-    - [ ] Packaging: loki: NIGGLE: Uses null instead of "" for global.imageRegistry (but each container has their own anyway)
-    - [ ] Packaging: Traefik: Requires deployment.imagePullSecrets support
-    - [ ] Packaging: OT Redis Operator: Requires redisOperator.{imageName,imageTag (default: Chart.AppVersion),initContainerImageTag,imagePullSecrets:[]}
-    - [ ] Packaging: keycloak: Retest (if non-Bitnami and non-OLM can be found)
-- [ ] Personal needs chart improvements
-    - [ ] Packaging: eck-operator: Detect container image references installed images (E.g. elastic search itself)
-    - [ ] Packaging: OPA gatekeeper: Doesn't package correctly - doesn't detect primary image tag version - image: \n "": v3.22.2
-    - [ ] Packaging: NIFIKop operator: Ensure this works
-- [ ] General chart packaging improvements
-    - [ ] Allow specification of chart version in package (especially useful for oci repos, and for our documentation to be version matched) 
-    - [ ] Check if we should be using alias or name for subchart folder name processing (and sub values mapping) - See cloudnative-pg chart dependencies
-    - [ ] Check to see if we have global.imagePullSecrets then can we remove DEPENDENCY.global.imagePullSecrets?
-        - [ ] Same check for global.imageRegistry
-    - [ ] Handle wildcarded subchart versions. E.g. see Prometheus subchart as all are wildcarded - mv wildcarded folder (with content) to exact version (no content, with hints)
-- [ ] Consider splitting deploy into populate and deploy commands so we have a separation of concerns between those who can write to the repo and deploy the package
-    - Still make just executing deploy check if it needs to populate, if executed from a .kodpkg
-    - Document the different personae of users / actors in invoking kod
-    - Have populate command create a mypackage-myversion.kodapp file that describes where locally content resides, and that can be passed to a deployer and used in the deploy command
-        - By definition, this should include a helm values file with the necessary image elements overridden
-        - Should be another archive format, with an updated kod-package.yaml and a new kod-app.yaml and kod-values.yaml included
-            - We may not need a kod-app.yaml file, but instead update the container image references in kod-package.yaml, and change helm reference to an OCI artifact URL
-- [X] Done 29 Dec 2026 — Improve provenance on deploy/populate
-    - Currently, we lose the link in our yaml files from original container refs to local copy of container refs, with values file being the only place they are stored
-    - We now emit kod-package-local.yaml with a containers overlay with local{registry,repository,tag,digest} fields, integrated into `.kodapp` by `kod populate` and validated by `kod deploy`
-    - Separate file so that the sha256sum of this file is not modified
-    - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with legacy defaults and `.kodoci` wrapper consistency
-- [X] Done 29 Dec 2026 — Add in checks for all required/optional values for each command, and sensible values checks
-    - Shared preflight validation across package, oci pack/unpack/push/pull/inspect, populate, deploy, unpack and version; input inventory documented in devguide/validation.md
-- [X] Done 29 Dec 2026 — Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
-    - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, S03 tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
-- [X] Done 29 Dec 2026 — Error if container image being copied matches an existing one but has a different Digest value
-    - Pre-copy destination digest check in populate/deploy (and cached package archive check) names both references/digests, refuses overwrite and allows identical digests; `.kodoci` wrapper digest validation remains with the OCI/ORAS path
-- [X] Done 29 Dec 2026 — Check for different versions of the same container image being used, and output a warning to CLI
-    - Warns on package image resolution when one registry/repository has multiple distinct tags/digests; lists repository and versions, exits 0; ignores identical duplicates and different repositories; oci wrapper commands remain outside
-- [X] Done 29 Dec 2026 — Allow specification of target architecture and platform (one target per invocation; no --arch=all)
-    - Generated `.kodpkg`/`.kodoci`/`.kodapp` filenames append `-<os>-<arch>` before the extension; default OS/arch is the local CLI platform
-    - `package` supports `--os` and `--arch` overrides, propagates `arch` into package/local/app metadata and `package --oci` wrapper creation, and selects the target image platform
-    - `package` fails by default when an image lacks the target platform; `--wrong-arch-warn-only` downgrades that to a warning
-    - `deploy` validates recorded `arch` and filename platform against the local or supplied target platform and rejects mismatches
-- [X] Done 29 Dec 2026 — Ensure kod still fails fast
-    - [X] If not logged in on populate or deploy — skopeo login check before unpack/copy
-    - [X] If container images missing on deploy — package container archive preflight before copy/Helm
-    - [X] If no registry provided to populate or deploy — S09 validation before unpack/copy
-    - [X] If the namespace doesn't exist and we don't have permissions to create it — kubectl namespace/permission check before Helm; no Helm attempt on failure
-- [X] Done 29 Dec 2026 — Write tests
-    - [X] Modularise other functionality as required — small shared validation/precondition helpers; no broad refactor
-    - [X] Create scenarios for all current functionality — Godog workflows for packaging, `.kodoci` inspect/unpack, provenance, platform and failure inputs
-    - [X] Ensure expected tests pass — hermetic PR CI workflow and coverage matrix in devguide/testing.md
-    - [X] Write tests for failure options (E.g. bad URL, bad folder, strange characters etc) and ensure they are handled — table-driven validation, tampered wrapper and Godog failure scenarios
-
 ### v0.4.0 release - more complex chart installation use cases
 
 - [ ] Add single helmfile support
@@ -613,6 +538,82 @@ first.
 - Note: BREAKING CHANGES
   - Changed Hints file 'hints' element to 'images', as they're only container image hints. Added imagePullSecrets as another type of hint
 
+
+### v0.3.0 release - customisable container detection, kod usage checks, multiple container environment support, CI BDD tests
+
+- [X] Done 29 Dec 2026 — BUG: Remove duplicate values in root hints file on package
+    - Deduplicated root hints while preserving distinct registry/repository/tag/digest entries (S01)
+    - E.g. grafana.image in kube-promethus-stack chart
+    - E.g. image in postgres chart
+- [X] Done 29 Dec 2026 — `feat: support repeatable regex registry hiding` — Provide a repeatable `--hide-registries REGEX` option on package so that internal replicas of public container images don't end up named 'myinternalregistry.local/docker.io/MYNAME:TAG' and are instead named for their original location 'docker.io/MYNAME:TAG'
+    - Accept regex patterns (e.g. `.*` hides all matched registries); repeat the flag to provide multiple regex entries
+    - Note that the image itself may still include this reference as a separate tag value
+- [X] Done 29 Dec 2026 — Improve container detection support
+    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [validated.md](../reference/validated.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
+    - [X] Done 29 Dec 2026 — Another convention is global.imageRegistry (2 of top ten) (Will override other registry refs)
+    - [X] Done 29 Dec 2026 — top level defaultImageRegistry/Repository/Tag: Strimzi Kafka Operator
+        - defaultImageRegistry: quay.io
+          defaultImageRepository: strimzi
+          defaultImageTag: 0.51.0
+        - image.name, (blank image.registry,repository,tag) x13
+        - Just a variation on image.repository / global.imageRepository
+    - [X] Done 29 Dec 2026 — Allow specification of container images, and links to config elements, for things we cannot guess - kod-hints.yaml
+        - Note: include this as CHART-CHARTVER-hints-00x.yaml in the output archive too
+    - [X] Done 29 Dec 2026 — Consider reading images required from the deployment YAML templates (helm template), and reverse parse their parameters (Complex)
+        - Evaluated in the S03 helm-template spike and rejected for 0.3.0: rendered output under-detects conditional/disabled images, differs from values-derived defaults and needs intact templates/Helm functions. Values-based detection remains the production path; no template parsing implementation was delivered for 0.3.0.
+    - [X] Done 29 Dec 2026 — Improve container version detection by checking `inspect` output RepoTags list for the version, or latest, or first listed (most recent) version before executing `skopeo copy`
+    - [X] Done 29 Dec 2026 — Consider reading images required from a commented values file (so it can be used in package -f with no additional hints file specific to kod)
+    - [X] Done 29 Dec 2026 — Add ability to specifically ignore container images via hints files (E.g. operators like kyverno and ECK where you don't need full image support)
+- [X] Done 29 Dec 2026 — Top ten chart support improvements
+    - [X] Done 29 Dec 2026 — Packaging: loki: NIGGLE: Uses null instead of "" for global.imageRegistry (but each container has their own anyway) — null handled safely; chart 7.8.0 packaged with `chartfiles/loki/values.yaml` (MinIO disabled in example values because upstream quay.io MinIO images were unavailable)
+    - [X] Done 29 Dec 2026 — Packaging: Traefik: Requires deployment.imagePullSecrets support — chart 43.4.0 packaged with explicit image pin and pull-secret detection
+    - [X] Done 29 Dec 2026 — Packaging: OT Redis Operator: Requires redisOperator.{imageName,imageTag (default: Chart.AppVersion),initContainerImageTag,imagePullSecrets:[]} — chart 0.28.1 packaged
+    - [X] Done 29 Dec 2026 — Packaging: keycloak: Retest (if non-Bitnami and non-OLM can be found) — non-Bitnami codecentric/keycloakx 7.4.1 packaged
+- [X] Done 29 Dec 2026 — Personal needs chart improvements
+    - [X] Done 29 Dec 2026 — Packaging: eck-operator: Detect container image references installed images (E.g. elastic search itself) — ECK 3.6.0 package verified using commented `chartfiles/eck-operator/values.yaml` to declare the installed Elasticsearch image; automatic template detection was not implemented
+    - [X] Done 29 Dec 2026 — Packaging: OPA gatekeeper: Doesn't package correctly - doesn't detect primary image tag version - image: \n "": v3.22.2 — `image.release` fallback implemented; chart 3.22.2 packaged
+    - [X] Done 29 Dec 2026 — Packaging: NIFIKop operator: Ensure this works — chart 1.18.0 packaged and re-verified with nested imagePullSecrets hint
+- [X] Done 29 Dec 2026 — General chart packaging improvements
+    - [X] Done 29 Dec 2026 — Allow specification of chart version in package (especially useful for oci repos, and for our documentation to be version matched) — `--chart-version`/`-v`
+    - [X] Done 29 Dec 2026 — Check if we should be using alias or name for subchart folder name processing (and sub values mapping) - See cloudnative-pg chart dependencies — alias used for values/hints mapping; name and exact version retained for relocated folders
+    - [X] Done 29 Dec 2026 — Check to see if we have global.imagePullSecrets then can we remove DEPENDENCY.global.imagePullSecrets? — dependency global hints normalised when root declares global pull secrets
+        - [X] Done 29 Dec 2026 — Same check for global.imageRegistry — non-empty root global.imageRegistry propagated as an override
+    - [X] Done 29 Dec 2026 — Handle wildcarded subchart versions. E.g. see Prometheus subchart as all are wildcarded - mv wildcarded folder (with content) to exact version (no content, with hints)
+- [X] Done 29 Dec 2026 — Consider splitting deploy into populate and deploy commands so we have a separation of concerns between those who can write to the repo and deploy the package
+    - Still make just executing deploy check if it needs to populate, if executed from a .kodpkg — `.kodpkg`/`.kodoci` deploy auto-populates; `.kodapp` is deploy-only
+    - Document the different personae of users / actors in invoking kod — see [kodapp.md](kodapp.md)
+    - Have populate command create a mypackage-myversion.kodapp file that describes where locally content resides, and that can be passed to a deployer and used in the deploy command — delivered in S07/S08 with platform-suffixed `.kodapp`
+        - By definition, this should include a helm values file with the necessary image elements overridden — `kod-values.yaml` included
+        - Should be another archive format, with an updated kod-package.yaml and a new kod-app.yaml and kod-values.yaml included — delivered as preserved `kod-package.yaml`, minimal `kod-app.yaml`, `kod-package-local.yaml` provenance overlay and `kod-values.yaml`
+            - We may not need a kod-app.yaml file, but instead update the container image references in kod-package.yaml, and change helm reference to an OCI artifact URL — resolved by keeping `kod-package.yaml` unchanged and using the minimal `kod-app.yaml` delta; in-place package rewriting/OCI Helm URLs were not used
+- [X] Done 29 Dec 2026 — Improve provenance on deploy/populate
+    - Currently, we lose the link in our yaml files from original container refs to local copy of container refs, with values file being the only place they are stored
+    - We now emit kod-package-local.yaml with a containers overlay with local{registry,repository,tag,digest} fields, integrated into `.kodapp` by `kod populate` and validated by `kod deploy`
+    - Separate file so that the sha256sum of this file is not modified
+    - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with legacy defaults and `.kodoci` wrapper consistency
+- [X] Done 29 Dec 2026 — Add in checks for all required/optional values for each command, and sensible values checks
+    - Shared preflight validation across package, oci pack/unpack/push/pull/inspect, populate, deploy, unpack and version; input inventory documented in devguide/validation.md
+- [X] Done 29 Dec 2026 — Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
+    - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, S03 tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
+- [X] Done 29 Dec 2026 — Error if container image being copied matches an existing one but has a different Digest value
+    - Pre-copy destination digest check in populate/deploy (and cached package archive check) names both references/digests, refuses overwrite and allows identical digests; `.kodoci` wrapper digest validation remains with the OCI/ORAS path
+- [X] Done 29 Dec 2026 — Check for different versions of the same container image being used, and output a warning to CLI
+    - Warns on package image resolution when one registry/repository has multiple distinct tags/digests; lists repository and versions, exits 0; ignores identical duplicates and different repositories; oci wrapper commands remain outside
+- [X] Done 29 Dec 2026 — Allow specification of target architecture and platform (one target per invocation; no --arch=all)
+    - Generated `.kodpkg`/`.kodoci`/`.kodapp` filenames append `-<os>-<arch>` before the extension; default OS/arch is the local CLI platform
+    - `package` supports `--os` and `--arch` overrides, propagates `arch` into package/local/app metadata and `package --oci` wrapper creation, and selects the target image platform
+    - `package` fails by default when an image lacks the target platform; `--wrong-arch-warn-only` downgrades that to a warning
+    - `deploy` validates recorded `arch` and filename platform against the local or supplied target platform and rejects mismatches
+- [X] Done 29 Dec 2026 — Ensure kod still fails fast
+    - [X] Done 29 Dec 2026 — If not logged in on populate or deploy — skopeo login check before unpack/copy
+    - [X] Done 29 Dec 2026 — If container images missing on deploy — package container archive preflight before copy/Helm
+    - [X] Done 29 Dec 2026 — If no registry provided to populate or deploy — S09 validation before unpack/copy
+    - [X] Done 29 Dec 2026 — If the namespace doesn't exist and we don't have permissions to create it — kubectl namespace/permission check before Helm; no Helm attempt on failure
+- [X] Done 29 Dec 2026 — Write tests
+    - [X] Done 29 Dec 2026 — Modularise other functionality as required — small shared validation/precondition helpers; no broad refactor
+    - [X] Done 29 Dec 2026 — Create scenarios for all current functionality — Godog workflows for packaging, `.kodoci` inspect/unpack, provenance, platform and failure inputs
+    - [X] Done 29 Dec 2026 — Ensure expected tests pass — hermetic PR CI workflow and coverage matrix in devguide/testing.md
+    - [X] Done 29 Dec 2026 — Write tests for failure options (E.g. bad URL, bad folder, strange characters etc) and ensure they are handled — table-driven validation, tampered wrapper and Godog failure scenarios
 
 ## Other dev notes
 

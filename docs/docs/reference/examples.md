@@ -14,6 +14,10 @@ export REGISTRY=https://myserver.com:8083
 
 We further assume you have skopeo logged into this registry before running kod.
 
+Generated archives use a `-<os>-<arch>` platform suffix (the examples below use `-linux-amd64`);
+commands that accept `-o` append the suffix automatically if it is missing. Container images using
+the `latest` tag are rejected by default; pass `--allow-latest-tag` only when that is intended.
+
 ## Package a chart directly from an OCI registry (preferred)
 
 ```shell
@@ -40,7 +44,7 @@ kod package -c https://github.com/cloudnative-pg/charts/releases/download/cloudn
 ## Packaging from a cloned Helm Chart repo
 
 This example shows how to clone a Git repo containing a helm chart folder, and using that to create
-a cod package. We use Bitnami's repository and their Redis chart as an example, as it's small.
+a kod package. We use Bitnami's repository and their Redis chart as an example, as it's small.
 
 ```shell
 git clone https://github.com/bitnami/charts.git
@@ -65,7 +69,7 @@ Note that we need --no-digests on deploy here as the packaging time and deploy t
 
 ```sh
 kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack -f chartfiles/kube-prometheus-stack/values.yaml
-kod deploy  -p /tmp/kod-kube-prometheus-stack-84.4.0.kodpkg -n monitoring -d kps -s zot --create-secret --no-digests -r $REGISTRY
+kod deploy  -p /tmp/kod-kube-prometheus-stack-84.4.0-linux-amd64.kodpkg -n monitoring -d kps -s zot --create-secret --no-digests -r $REGISTRY
 ```
 
 Note that the above does work, but there's a bug inside grafana-sc-dashboard container in the grafana pod which causes it to restart regularly:-
@@ -79,7 +83,7 @@ Note that the above does work, but there's a bug inside grafana-sc-dashboard con
 
 ```sh
 kod package -r oci://ghcr.io/argoproj/argo-helm/argo-cd
-kod deploy -p /tmp/kod-argo-cd-9.5.2.kodpkg -n cd -d myargo -s zot --create-secret -r $REGISTRY
+kod deploy -p /tmp/kod-argo-cd-9.5.2-linux-amd64.kodpkg -n cd -d myargo -s zot --create-secret -r $REGISTRY
 ```
 
 ### cert-manager
@@ -89,7 +93,7 @@ how that chart works without extra configuration. (The `-f` option, below)
 
 ```sh
 kod package -r https://charts.jetstack.io -c cert-manager -f chartfiles/cert-manager/values.yaml
-kod deploy -p /tmp/kod-cert-manager-v1.20.2.kodpkg -n cert-manager -d mycm -s zot --create-secret -r $REGISTRY
+kod deploy -p /tmp/kod-cert-manager-v1.20.2-linux-amd64.kodpkg -n cert-manager -d mycm -s zot --create-secret -r $REGISTRY
 ```
 
 ### Postgres Standalone
@@ -98,7 +102,7 @@ Note: Not the Bitnami chart repo. Consider using the cloudnative-pg postgres ope
 
 ```sh
 kod package -r https://raw.githubusercontent.com/hansehe/postgres-helm/master/helm/charts/postgres -c postgres
-kod deploy -p /tmp/kod-postgres-0.1.0.kodpkg -n pg -s zot --create-secret -d mypg -r $REGISTRY 
+kod deploy -p /tmp/kod-postgres-0.1.0-linux-amd64.kodpkg -n pg -s zot --create-secret -d mypg -r $REGISTRY
 ``` 
 
 ### Postgres Operator
@@ -107,7 +111,7 @@ aka the cloudnative-pg operator chart.
 
 ```sh
 kod package -c https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz
-kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -s zot -d mycnpg -r $REGISTRY
+kod deploy -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg -s zot -d mycnpg -r $REGISTRY
 ```
 
 ### Prometheus
@@ -120,7 +124,7 @@ Note that we need --no-digests on deploy here as the packaging time and deploy t
 
 ```sh
 kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfiles/prometheus/values.yaml
-kod deploy -p /tmp/kod-prometheus-29.4.0.kodpkg -n prometheus -d myprom -s zot --create-secret --no-digests -r $REGISTRY
+kod deploy -p /tmp/kod-prometheus-29.4.0-linux-amd64.kodpkg -n prometheus -d myprom -s zot --create-secret --no-digests -r $REGISTRY
 ```
 
 ### Loki
@@ -131,7 +135,7 @@ vanilla offline cluster. Use the minimal single-binary filesystem example values
 
 ```sh
 kod package -r https://grafana.github.io/helm-charts -c loki --chart-version 7.8.0 -f chartfiles/loki/values.yaml
-kod deploy -p /tmp/kod-loki-7.8.0.kodpkg -n logging -d myloki -s zot --create-secret -r $REGISTRY
+kod deploy -p /tmp/kod-loki-7.8.0-linux-amd64.kodpkg -n logging -d myloki -s zot --create-secret -r $REGISTRY
 ```
 
 ### Traefik (packaging)
@@ -185,7 +189,7 @@ kod package -r https://open-policy-agent.github.io/gatekeeper/charts -c gatekeep
 
 ```sh
 kod package -r oci://ghcr.io/konpyutaika/helm-charts/nifikop --chart-version 1.18.0
-kod deploy -p /tmp/kod-nifikop-1.18.0.kodpkg -s zot -d nifi -r $REGISTRY
+kod deploy -p /tmp/kod-nifikop-1.18.0-linux-amd64.kodpkg -s zot -d nifi -r $REGISTRY
 ```
 
 
@@ -203,7 +207,7 @@ and log an issue saying what you want to work on, and we'll help you contribute 
 ```sh
 # Populate operator: copy images to the target registry and write a portable .kodapp
 # The generated filename receives the package platform suffix, e.g. cloudnative-pg-linux-amd64.kodapp
-kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
+kod populate -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
 
 # Deploy-only operator: no registry write credentials needed (use the generated platform-suffixed name)
 kod deploy -p ./cloudnative-pg-linux-amd64.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
@@ -220,25 +224,26 @@ The optional OCI wrapper is local-first: create it, inspect it, move it through 
 # Package with an optional OCI wrapper
 kod package -c ./charts/demo --oci
 
-# Wrap an existing .kodpkg locally
-kod oci pack -p /tmp/kod-demo-1.0.0.kodpkg --arch amd64
+# Wrap an existing .kodpkg locally (output receives -<os>-<arch> before the extension)
+kod oci pack -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg --arch amd64
 
 # Validate, inspect and unpack locally for security inspection
-kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci
-kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci --json
-kod oci unpack -p /tmp/kod-demo-1.0.0.kodoci -o ./inspected
-tar -tJf ./inspected/kod-demo-1.0.0.kodpkg
+kod oci inspect -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci
+kod oci inspect -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci --json
+kod oci unpack -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci -o ./inspected
+tar -tJf ./inspected/kod-demo-1.0.0-linux-amd64.kodpkg
 
 # deploy and unpack auto-detect .kodoci wrappers directly
-kod unpack -p /tmp/kod-demo-1.0.0.kodoci
-kod deploy -p /tmp/kod-demo-1.0.0.kodoci -n default -d demo -s zot -r https://registry.example.com:5000
+kod unpack -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci
+kod deploy -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci -n default -d demo -s zot -r https://registry.example.com:5000
 
 # Push after inspection (ORAS CLI v1.5.0+ required)
-kod oci push -p /tmp/kod-demo-1.0.0.kodoci registry.example.com/kod/demo:1.0.0
-kod oci push -p /tmp/kod-demo-1.0.0.kodoci --plain-http 127.0.0.1:5000/kod/demo:1.0.0
+kod oci push -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci registry.example.com/kod/demo:1.0.0
+kod oci push -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci --plain-http 127.0.0.1:5000/kod/demo:1.0.0
 
-# Pull by tag or digest; default file is kod-<name>-<version>.kodoci
+# Pull by tag or digest; default file is kod-<name>-<version>-<os>-<arch>.kodoci
 kod oci pull registry.example.com/kod/demo:1.0.0
+# -o base paths also receive -<os>-<arch>, producing ./demo-linux-amd64.kodoci
 kod oci pull registry.example.com/kod/demo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -o ./demo.kodoci
 ```
 

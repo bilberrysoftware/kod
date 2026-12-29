@@ -1,35 +1,40 @@
-# Validates Charts
+# Validated Charts
 
-Below is the validation progress and the tested, or expected (with ?) working versions of kod that support them.
+Below is the validation progress and the tested working versions of kod that support them.
 
-As of today and kod v0.2.0:-
+As of kod v0.3.0:
 
-- 5 of the top 10 work
-  - (1 is marked as withdrawn by the author)
-- 2 of the additional `personal needs` charts work
+- 9 of the top 10 charts package successfully (ingress-nginx is retired by its owner)
+- 5 of those are deploy-verified
+- 4 additional `personal needs` charts package successfully; 3 are deploy-verified
+
+Packaging verification means `kod package` produced a package and container discovery/archives were checked.
+Deployment verification means the deployed chart was tested with kod's generated values and containers.
+The S04/S05 0.3.0 chart work (Traefik, OT Redis Operator, Loki, keycloakx, OPA Gatekeeper, plus ECK and
+NiFiKop package re-verification) is **packaging verification** and does not add deployment claims.
 
 | Source              | Chart                 | Package since | Deploy since | Notes                                                                                                                                                 | Links                                                                                                                                                                                                                             |
-|---------------------|-----------------------|---------------|--------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Artifact.io top ten | kube-prometheus-stack | 0.2.0         | 0.2.0       | 3.7GiB download, 1GiB kodpkg. Requires custom values file (use package -f chartfiles/kube-prometheus-stack/values.yaml or see [examples](examples.md)) for node-exporter to work.                                                               | [OCI](oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack) - [GitHub]                                                                                                                                                    |
-| Artifact.io top ten | argo-cd               | 0.2.0         | 0.2.0        | 1GiB download, 262MiB kodpkg.                                                                                                                         | [OCI](oci://ghcr.io/argoproj/argo-helm/argo-cd) - [Helmfile info](https://github.com/argoproj/argo-helm/blob/main/README.md) - [GitHub](https://github.com/argoproj/argo-helm/tree/main/charts/argo-cd)                                                                                          | 
-| Artifact.io top ten | cert-manager          | 0.2.0         | 0.2.0        | 271MiB download, 54MiB kodpkg. Requires package -f chartfiles/cert-manager/values.yaml                                                                    | [Helm](https://charts.jetstack.io/cert-manager) - [GitHub]                                                                                                                                                                           |
-| Artifact.io top ten | postgresql            | 0.2.0         | 0.2.0        | 403MiB download, 92MiB kodpkg. Cluster. Non-Bitnami alternative used.                                                                                 | [Helm](https://raw.githubusercontent.com/hansehe/postgres-helm/master/helm/charts/postgres/postgres) - [GitHub](https://github.com/hansehe/postgres-helm/tree/master/helm/postgres)                                                  |
-| Artifact.io top ten | traefik               | 0.3.0         | ?            | Package verified with chart 43.4.0 plus chartfiles/traefik/values.yaml (explicit image pin); deployment.imagePullSecrets support added.                | [Helm](https://traefik.github.io/charts) - [GitHub](https://github.com/traefik/traefik-helm-chart)                                                                                                                                   |
-| Artifact.io top ten | redis                 | 0.3.0         | ?            | Non-Bitnami: OT Redis Operator chart redis-operator 0.28.1 package verified; imageName/imageTag/initContainerImageTag and imagePullSecrets supported. | [Helm](https://ot-container-kit.github.io/helm-charts/redis-operator) - [GitHub](https://github.com/OT-CONTAINER-KIT/redis-operator)                                                                                                |
+|---------------------|-----------------------|---------------|--------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Artifact.io top ten | kube-prometheus-stack | 0.2.0         | 0.2.0        | 3.7GiB download, 1GiB kodpkg. Requires custom values file (use `package -f chartfiles/kube-prometheus-stack/values.yaml` or see [examples](examples.md)) for node-exporter to work.                                                               | [OCI](oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack) - [GitHub]                                                                                                                                                    |
+| Artifact.io top ten | argo-cd               | 0.2.0         | 0.2.0        | 1GiB download, 262MiB kodpkg.                                                                                                                         | [OCI](oci://ghcr.io/argoproj/argo-helm/argo-cd) - [Helmfile info](https://github.com/argoproj/argo-helm/blob/main/README.md) - [GitHub](https://github.com/argoproj/argo-helm/tree/main/charts/argo-cd)                                                                                          |
+| Artifact.io top ten | cert-manager          | 0.2.0         | 0.2.0        | 271MiB download, 54MiB kodpkg. Requires `package -f chartfiles/cert-manager/values.yaml`                                                                    | [Helm](https://charts.jetstack.io/cert-manager) - [GitHub]                                                                                                                                                                           |
+| Artifact.io top ten | postgresql            | 0.2.0         | 0.2.0        | 403MiB download, 92MiB kodpkg. Standalone postgres chart. Non-Bitnami alternative used.                                                                                 | [Helm](https://raw.githubusercontent.com/hansehe/postgres-helm/master/helm/charts/postgres/postgres) - [GitHub](https://github.com/hansehe/postgres-helm/tree/master/helm/postgres)                                                  |
+| Artifact.io top ten | traefik               | 0.3.0         | ?            | Package verified with chart 43.4.0 plus `chartfiles/traefik/values.yaml` (explicit image pin); `deployment.imagePullSecrets` support added. Deployment not verified in 0.3.0. | [Helm](https://traefik.github.io/charts) - [GitHub](https://github.com/traefik/traefik-helm-chart)                                                                                                                                   |
+| Artifact.io top ten | redis                 | 0.3.0         | ?            | Non-Bitnami OT Redis Operator chart `redis-operator` 0.28.1 package verified; `imageName`/`imageTag`/`initContainerImageTag` and `redisOperator.imagePullSecrets` supported. Deployment not verified in 0.3.0. | [Helm](https://ot-container-kit.github.io/helm-charts/redis-operator) - [GitHub](https://github.com/OT-CONTAINER-KIT/redis-operator)                                                                                                |
 | Artifact.io top ten | ingress-nginx         | N/A           | N/A          | Retired by owner.                                                                                                                                     | [Retired 24 Mar 2026](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)                                                                                                                                            |
-| Artifact.io top ten | loki                  | 0.2.0         | 0.3.0?       | Package re-verified with chart 7.8.0 and chartfiles/loki/values.yaml. Uses null instead of "" for global.imageRegistry; null is handled safely. Upstream quay.io MinIO images were unavailable at package time (MinIO disabled in example values).         | [Helm](https://grafana.github.io/helm-charts) - [GitHub](https://github.com/grafana/helm-charts/tree/main/charts/loki)                                                                                                               |
-| Artifact.io top ten | keycloak              | 0.3.0         | ?            | Non-Bitnami, non-OLM chart codecentric/keycloakx 7.4.1 package verified (numeric dbchecker image tag handled safely).                                                                                                             | [Helm](https://codecentric.github.io/helm-charts) - [GitHub](https://github.com/codecentric/helm-charts)                                                                                                                          |
-| Artifact.io top ten | prometheus            | 0.2.0         | 0.2.0       | 719MiB download, 224MiB kodpkg. Requires package -f chartfiles/prometheus/values.yaml | [OCI](oci://ghcr.io/prometheus-community/charts/prometheus) - [Helm](https://prometheus-community.github.io/helm-charts/prometheus) - [GitHub]                                                                                          |
-| Personal Needs      | istio                 | ?             | ?            | Support aimed at 0.4.0. base, istiod, gateway                                                                                                         | [Helm-base](https://istio-release.storage.googleapis.com/charts/base) - [Helm-istiod](https://istio-release.storage.googleapis.com/charts/istiod) - [Helm-gateway](https://istio-release.storage.googleapis.com/charts/gateway) - [GitHub] |
-| Personal Needs      | kiali                 | ?             | ?            | Support aimed at 0.4.0.                                                                                                                               | [Helm](https://kiali.org/helm-charts/kiali-server) - [GitHub]                                                                                                                                                                        |
-| Personal Needs      | kafka operator        | ?             | ?            | Strimzi                                                                                                                                               | [OCI](oci://quay.io/strimzi-helm/strimzi-kafka-operator) - [GitHub]                                                                                                                                                                  |
-| Personal Needs      | NiFiKop operator      | 0.2.0         | 0.2.0        | Chart 1.18.0 package re-verified in 0.3.0 (28MiB kodpkg); nested imagePullSecrets hint retained.                                                       | [OCI](oci://ghcr.io/konpyutaika/helm-charts/nifikop) - [GitHub](https://github.com/konpyutaika/nifikop)                                                                                                                              |
-| Personal Needs      | elastic cloud Operator | 0.2.0         | 0.2.0        | ECK operator 3.6.0 package re-verified; chartfiles/eck-operator/values.yaml declares the installed Elasticsearch image for packaging.                  | [Helm](https://helm.elastic.co/eck-operator) - [GitHub](https://github.com/elastic/cloud-on-k8s)                                                                                                                                       |
-| Personal Needs      | RabbitMQ Operator     | ?             | ?            | ?                                                                                                                                                     | No non-Bitnami public chart                                                                                                                                                                                                       |
-| Personal Needs      | OPA Gatekeeper        | 0.3.0         | ?            | gatekeeper chart 3.22.2 package verified; primary image.image.release tag path handled.                                                               | [Helm](https://open-policy-agent.github.io/gatekeeper/charts) - [GitHub](https://github.com/open-policy-agent/gatekeeper)                                                                                                             |
-| Personal Needs      | Kyverno Operator     | 0.3.0?         | 0.3.0?        | 1.2GiB download, 286MiB kodpkg. Note that this references legacy Bitnami charts as subchart dependencies. Doesn't detect primary image tag name path | [GitHub](https://github.com/kyverno/kyverno) - [Docs](https://kyverno.io/docs/installation/installation/) |
-| Personal Needs      | Postgres Operator    | 0.1.0         | 0.1.0        | cloudnative-pg operator                                                                                                                               | [TGZ](https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz) - [GitHub](https://github.com/cloudnative-pg/charts)                                                              |
-| Personal Needs      | MongoDB Operator      | ?             | ?            | Non-Bitnami                                                                                                                                           | [Helm](https://mongodb.github.io/helm-charts/community-operator) - [GitHub]                                                                                                                                                          |
+| Artifact.io top ten | loki                  | 0.3.0         | ?            | Package verified with chart 7.8.0 and `chartfiles/loki/values.yaml`. Uses null instead of "" for `global.imageRegistry`; null is handled safely. Upstream quay.io MinIO images were unavailable at package time (MinIO disabled in example values). Deployment not verified in 0.3.0. | [Helm](https://grafana.github.io/helm-charts) - [GitHub](https://github.com/grafana/helm-charts/tree/main/charts/loki)                                                                                                               |
+| Artifact.io top ten | keycloak              | 0.3.0         | ?            | Non-Bitnami, non-OLM chart `codecentric/keycloakx` 7.4.1 package verified (numeric `dbchecker.image.tag` handled safely). Deployment not verified in 0.3.0. | [Helm](https://codecentric.github.io/helm-charts) - [GitHub](https://github.com/codecentric/helm-charts)                                                                                                                          |
+| Artifact.io top ten | prometheus            | 0.2.0         | 0.2.0        | 719MiB download, 224MiB kodpkg. Requires `package -f chartfiles/prometheus/values.yaml` | [OCI](oci://ghcr.io/prometheus-community/charts/prometheus) - [Helm](https://prometheus-community.github.io/helm-charts/prometheus) - [GitHub]                                                                                          |
+| Personal Needs      | istio                 | ?             | ?            | Support aimed at v0.4.0 via helmfile: base, istiod, gateway                                                                                            | [Helm-base](https://istio-release.storage.googleapis.com/charts/base) - [Helm-istiod](https://istio-release.storage.googleapis.com/charts/istiod) - [Helm-gateway](https://istio-release.storage.googleapis.com/charts/gateway) - [GitHub] |
+| Personal Needs      | kiali                 | ?             | ?            | Support aimed at v0.4.0 via helmfile.                                                                                                                 | [Helm](https://kiali.org/helm-charts/kiali-server) - [GitHub]                                                                                                                                                                        |
+| Personal Needs      | kafka operator        | ?             | ?            | Strimzi detection convention is covered in packaging tests; full chart package/deploy not yet verified.                                               | [OCI](oci://quay.io/strimzi-helm/strimzi-kafka-operator) - [GitHub]                                                                                                                                                                  |
+| Personal Needs      | NiFiKop operator      | 0.2.0         | 0.2.0        | Chart 1.18.0 package re-verified in 0.3.0 (29MiB kodpkg); nested `image.imagePullSecrets` hint retained. Deployment verified in 0.2.0.                | [OCI](oci://ghcr.io/konpyutaika/helm-charts/nifikop) - [GitHub](https://github.com/konpyutaika/nifikop)                                                                                                                              |
+| Personal Needs      | elastic cloud Operator | 0.2.0        | 0.2.0        | ECK operator 3.6.0 package re-verified in 0.3.0; `chartfiles/eck-operator/values.yaml` declares the installed Elasticsearch image for packaging. Deployment verified in 0.2.0 (not re-verified in 0.3.0). | [Helm](https://helm.elastic.co/eck-operator) - [GitHub](https://github.com/elastic/cloud-on-k8s)                                                                                                                                       |
+| Personal Needs      | RabbitMQ Operator     | ?             | ?            | No non-Bitnami public chart.                                                                                                                          | No non-Bitnami public chart                                                                                                                                                                                                       |
+| Personal Needs      | OPA Gatekeeper        | 0.3.0         | ?            | Chart 3.22.2 package verified; primary image `image.release` tag path handled. Deployment not verified in 0.3.0.                                       | [Helm](https://open-policy-agent.github.io/gatekeeper/charts) - [GitHub](https://github.com/open-policy-agent/gatekeeper)                                                                                                             |
+| Personal Needs      | Kyverno Operator      | ?             | ?            | Not verified in 0.3.0; previously known to have image/pull-secret detection issues.                                                                    | [GitHub](https://github.com/kyverno/kyverno) - [Docs](https://kyverno.io/docs/installation/installation/)                                                                                                                          |
+| Personal Needs      | Postgres Operator     | 0.1.0         | 0.1.0        | cloudnative-pg operator.                                                                                                                              | [TGZ](https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz) - [GitHub](https://github.com/cloudnative-pg/charts)                                                              |
+| Personal Needs      | MongoDB Operator      | ?             | ?            | Non-Bitnami chart not yet verified.                                                                                                                   | [Helm](https://mongodb.github.io/helm-charts/community-operator) - [GitHub]                                                                                                                                                          |
 
 ## Container detection regression baseline
 
@@ -75,7 +80,7 @@ paths should add a row here and a matching fixture/test before changing shared l
 
 The current definition of 'deployed with kod' is that all containers were from the local registry and all jobs 
 completed successfully and all other pods/containers remain in the running state. There has been no functionality
-validation of the installed container instances as of v0.2.0 as this is application specific.
+validation of the installed container instances as of v0.3.0 as this is application specific.
 
 Once a chart works with kod, we shall use it and its latest version to revalidate kod on a regular basis. We'd only drop
 support for a chart if the author did something drastic that prevented us from continuing support, such as close sourcing
@@ -83,39 +88,19 @@ version tags or other information necessary for validation.
 
 ## Future validated charts planned
 
-We plan on trying to include testing, and hints files where needed, for 
-[the top ten monthly most viewed charts on Artifact Hub](https://artifacthub.io/stats). This includes at the
-time of writing:-
+The top-ten monthly most viewed charts on [Artifact Hub](https://artifacthub.io/stats) were reviewed for
+v0.3.0 (ingress-nginx is retired). The next validation steps are:
 
-- kube-prometheus-stack
-- argo-cd
-- cert-manager
-- postgresql
-- traefik
-- redis
-- ingress-nginx
-- loki
-- keycloak
-- prometheus
+- deployment re-verification for charts package-verified in 0.3.0 (Traefik, OT Redis Operator, Loki,
+  keycloakx, OPA Gatekeeper) rather than claiming deployment support from packaging checks alone
+- v0.4.0 helmfile support for multi-chart workflows such as Istio (base, istiod, gateway) and Kiali
+- further personal-needs operator work (Strimzi Kafka Operator packaging, RabbitMQ if a non-Bitnami chart becomes
+  available, MongoDB non-Bitnami chart)
+- keeping ECK and NiFiKop package/deploy verification current as charts change
 
-See [the Examples page](examples.md) for the commands to deploy the above charts once they have been validated 
-against kod.
-
-This list is obviously subject to change. See our [Features planning](../devguide/planning.md) page for 
-details on release scheduling of new features, tests, and examples.
-
-We also plan on supporting the most common Kubernetes Operators we use, for our own nefarious needs. 
-These include in no particular order:-
-
-- Istio helm charts (istio-base, istiod, istio gateway (ingress and egress))
-- Kiali Operator
-- Kafka Operator (Strimzi)
-- Elastic Cloud for Kubernetes Operator (ECK Operator)
-- RabbitMQ Operator (Because RabbitMQ is awesome and I will die on this hill!)
-- Open Policy Agent (OPA)
-
-We aim to provide built-in hints file support where needed, and [Working Examples](examples.md) for all
-of the above eventually.
+See [the Examples page](examples.md) for tested commands and [Features planning](../devguide/planning.md)
+for release scheduling. Chart-specific custom hints and commented values examples are available under
+`chartfiles/`; built-in per-chart hint libraries are not shipped inside the binary yet.
 
 ## A note on Bitnami Charts
 
@@ -129,11 +114,11 @@ docker.io/bitnamilegacy/redis and hasn't been updated in 8 months. The only tags
 are latest and a tag which is a sha256 hash of something. You therefore cannot identify the version from
 the tag, and all the references in the Bitnami helm charts are now wrong - so they won't install without help.
 
-As a workaround we fallback in kod to the 'latest' tag which works fine, but only links to the most recent version.
-For specific named versions you'll have to use the (COMING SOON)
-feature of `kod deploy -f <myvalues.yaml>` to override, manually, the broken Bitnami references to the tags
-Broadcom give you when you purchase a subscription. We've not tested this so don't even know if it's possible.
-It might be the case that they've hidden the versions underneath tooling like kapp/imgpkg in Carvel Tools.
+Kod v0.3.0 rejects container images tagged `latest` by default; pass `--allow-latest-tag` explicitly if you
+intend to override the broken Bitnami references in a values file. For specific named versions you can use
+`kod package -f <myvalues.yaml>` for packaging-time values or the supported `kod deploy -f <myvalues.yaml>`
+override, manually replacing the broken Bitnami references with tags Broadcom provides. We have not validated
+this workflow with Bitnami charts.
 
 In summary, if you want to use opensource charts and opensource container images, avoid the Bitnami charts as they
 will now rapidly bitrot and diverge from the opensource image versions as time goes on.
@@ -148,7 +133,8 @@ and let us know if it works. Any issues raised on our project asking us to fix i
 result in them being closed as kod is working 'as designed'. Please reproduce any issues on equivalent opensource charts
 and report those issues instead, as we can test and validate those.
 
-The following Bitnami charts work with kod, but only against the 'latest' container version tag:-
+The following Bitnami charts were previously usable only with the `latest` container tag; they remain
+unsupported in v0.3.0 (where `latest` is rejected unless `--allow-latest-tag` is used):-
 
 - bitnami/mongodb
 - bitnami/postgresql
@@ -158,10 +144,13 @@ The following Bitnami charts work with kod, but only against the 'latest' contai
 
 The package command supports the `-f my/custom/values.yaml` option. This means you can manually replace
 the values that specify the container registry, repository (name), and version (tag) references yourself
-by adding them to a custom values file and passing this to the package command.
+by adding them to a custom values file and passing this to the package command. Package-time `-f` values are
+included in the package and applied before generated image overrides. Deployment-time `kod deploy -f` values
+are also supported for runtime overrides.
 
 If you don't know the location of the container references, run `kod package` against the chart once, and all
 of the relevant references will be listed in the `/tmp/kod-package-MYCHART-CHARTVERSION/charts/MYCHART-CHARTVERSION-hints.yaml` file. You can then create the values file and run package again with the `-f` option pointing to your new values file.
+Custom hints can also be supplied with a chart-local `kod-hints.yaml` (see [methods](../devguide/methods.md)).
 
 ## Using specific chart versions
 
@@ -178,34 +167,21 @@ kod package -c ./charts/cert-manager --chart-version v1.22.0
 For remote repositories the version is passed to `helm pull --version`; for
 local charts the `Chart.yaml` version is checked and a mismatch fails packaging.
 
-## Working with a hints file, embedded within the kod binary
+## Hints files and custom hints
 
-HINTS FILE FEATURE COMING SOON!
+A hints file is normally generated by `kod package` after discovery of container-image-related values in a
+Helm chart's `values.yaml`. It is embedded in every package as
+`charts/CHARTNAME-CHARTVER-hints.yaml` so `kod deploy` does not need a separate hints file.
 
-A hints file is normally generated by the packaging command after discovery of container image relevant values
-in a Helm chart's values.yaml file. It's also possible to create your own hints file manually to supplement
-the images found by the automatic search in kod. This means that any helm chart can be supported by kod for
-automatic container image discovery.
+For charts that Kod cannot detect automatically, add a chart-local `kod-hints.yaml` next to the chart's
+`values.yaml` (see [methods](../devguide/methods.md) and `chartfiles/README.md`). Custom hints can declare
+`images`, `imagePullSecrets` and `ignoreImages`, are merged with automatic discovery without replacing it,
+and are copied into the package as `charts/CHARTNAME-CHARTVER-hints-00x.yaml`. Numbered `kod-hints-*.yaml`
+files beside the chart are also supported. Commented-out YAML image declarations in a `kod package -f`
+values file are scanned using the same detection rules, so a separate hints file is not always required.
 
-The kod project will maintain a library of the most common hints file for the top most popular helm charts,
-where required. The below helm charts also work with a hints file that we are supplying OOTB:-
-
-Support for hints files to be added in the upcoming v0.2.0 release.
-
-For examples of hint files that are built into the `kod` command itself, see the 
-[hint files folder on GitHub](https://github.com/bilberrysoftware/kod/tree/main/hintfiles).
-
-Note that the hints file used during `kod package` is always deployed within the package for
-completeness, and so you don't have to have the exact, latest version of `kod` to perform a deployment.
-
-## Known to work through an external hints file
-
-HINTS FILE FEATURE COMING SOON!
-
-The below helm charts have been reported to be used successfully. Where available publicly, we provide a 
-link to the hints file that has been used:-
-
-TODO support for hints files to be added in the upcoming v0.2.0 release
+The project maintains chart-specific examples in `chartfiles/`; built-in per-chart hint libraries are not
+shipped inside the `kod` binary yet.
 
 ## Known to not work
 
@@ -217,16 +193,15 @@ If the chart is not yet tested as working it's because we've identified, for exa
 mechanism in a chart that we haven't added support for yet. This effectively means we plan on supporting those
 chart in a future version of kod.
 
-## Helm features not supported
+## Helm features
 
-We currently only use the below commands:-
-- `helm upgrade --install` to install a helm chart via the `kod deploy` command
+Kod uses Helm for chart retrieval during `kod package` (`helm repo add`, `helm repo update`, and `helm pull`
+for HTTPS and OCI chart repositories, including `--chart-version`/`-v`), and for installation during
+`kod deploy` (`helm upgrade --install` with generated `-f` values files, `--create-namespace`, optional
+`--wait`, and deploy-time `-f` overrides). Other Helm options can be used by unpacking the package or via
+`kod deploy -f` values overrides.
 
-We plan on using the below helm features:-
+## Helmfile features
 
-- `helm repo add`, `helm repo update`, and `helm pull` - to save a helm chart to a .tgz file via the `kod package` command
-
-## Helmfile features not supported
-
-TODO support for helmfiles to be added in the upcoming v0.4.0 release
+Helmfile support is not yet implemented; it is planned for v0.4.0.
 

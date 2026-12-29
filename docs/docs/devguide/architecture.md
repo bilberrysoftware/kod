@@ -3,16 +3,16 @@
 This file describes guiding principles and the architectural decisions that fall out of them. This gives some
 indication of the future direction of travel, and the kinds of features we seek to add and will never have.
 
-kod packages helm charts and helmfiles and the container images they reference for offline deployment, 
-using other tools to get the job done.
-In particular, we wrap two ways of describing a K8s application, both orientated around Helm:-
+kod packages Helm charts and the container images they reference for offline deployment, using other tools
+to get the job done. [helmfile](https://helmfile.readthedocs.io/en/latest/) support (wrapping multiple Helm
+charts across namespaces) is planned for v0.4.0.
 
-- [Helm](https://helm.sh/) - the de-facto standard way to describe a K8s application
-- COMING SOON: [helmfile](https://helmfile.readthedocs.io/en/latest/) - A way to wrap multiple Helm charts for deployment to different namespaces, with settings overrides. This wraps helm too.
+The current supported description format is [Helm](https://helm.sh/), the de-facto standard way to describe a
+K8s application.
 
 ## Unix philosophy of one tool for one job
 
-We want kod to be the best and easiest way to package Helm Chart and helmfiles and get them installed on
+We want kod to be the best and easiest way to package Helm charts (and, from v0.4.0, helmfiles) and get them installed on
 an air-gapped or edge environment. All functionality should make this the aim, and we do nothing beyond this.
 
 In particular, this means that we intend to:-
@@ -34,9 +34,9 @@ Helm has become the de-facto standard for describing, packaging, and distributin
 We intend to fully get behind this package standard, warts and all, to encourage the community to coalesce around
 a single application description format.
 
-We do also support helmfile. Isn't that a contradiction? No it isn't because helmfile itself too just wraps
-Helm rather than trying to replace how it works. Kod being able to wrap an individual Helm chart and a group of
-Helm charts via a single Helmfile solves most of the limitations of using Helm on its own.
+We plan to support helmfile in v0.4.0. This is not a contradiction because helmfile itself wraps Helm rather than
+replacing how it works. Kod wrapping an individual Helm chart and, later, a group of Helm charts via a single
+Helmfile addresses the limitations of using Helm on its own.
 
 Note also that this implies we don't support the following scenarios:-
 
@@ -57,8 +57,8 @@ Note also that this implies we don't support the following scenarios:-
 You should be able to package any Helm chart of helmfile and still have access to all command options of those tools.
 
 kod will not restrict you from that flexibility. kod will provide options like `unpack` which unpacks a kod package so you
-can execute your helm commands on them directly, and options like `deploy --list-commands` to output what deploy helm command lines it would execute,
-allowing you to take them and add in your own flags and additional options, if necessary.
+can execute your helm commands on them directly, and `kod deploy` logs the Helm command it executes, and `--no-install` prepares the values and registry copies
+so you can run Helm yourself with additional options if necessary.
 
 As an example, kod provides pass-through support for these flags on deploy:-
 
@@ -66,13 +66,13 @@ As an example, kod provides pass-through support for these flags on deploy:-
 - `-d MYDEPLOYMENTNAME` to specify the helm deployment name
 - `-f VALUES1.yaml -f VALUES2.yaml ...` to specify additional override helm values files
   - Note that kod prepends its own to this list, to specify the new private registry location of the copied container images it has deployed for you
-- COMING SOON: `--wait` to instruct Helm and helmfile to wait for the installation to complete and become healthy before succeeding
+- `--wait` to instruct Helm to wait for the installation to complete and become healthy before succeeding
 
 If you need more options than this, you can do the following:-
 
 ```shell
-kod unpack -c kod-mychart-myversion.tgz
-kod deploy --no-install --list-commands -c /tmp/kod-mychart-myversion/ -r https://myregistry:8080/ -n mynamespace
+kod unpack -p /tmp/kod-mychart-myversion-linux-amd64.kodpkg
+kod deploy --no-install -p /tmp/kod-mychart-myversion-linux-amd64.kodpkg -r https://myregistry:8080/ -n mynamespace
 ```
 
 The above two commands will:-
@@ -83,7 +83,7 @@ The above two commands will:-
   - These container the pointer to the local container registry container image URLs and tags
 - Output the full list of helm upgrade --install commands with pointers to our own values files and options
 
-You can then simply modify these commands to add any additional options you wish, then execute them yourself. This
+You can then add any additional options you wish and execute them yourself. This
 gives you access to all the helm command options without kod hiding or restricting what you can accomplish.
 
 The above approach is also a great way to plug in security inspections and automated tooling to inspect the packaged
@@ -98,7 +98,7 @@ a helm flag (like `-f` to point to one or more custom values files) then we adop
 
 ## OCI and Zot
 
-Note: OCI format and registry support is COMING SOON IN v0.6.0 for container images and other deployment assets.
+OCI chart URLs (`oci://`) and the optional `.kodoci` OCI wrapper for `.kodpkg` files are available now. Broader OCI registry/deployment-asset workflows remain planned.
 
 The OCI packaging format is moving beyond wrapping container images, and to describing generic deployable artifacts.
 The Zot registry is building built from the ground up to support the OCI format. We've been really happy
@@ -236,10 +236,9 @@ and the operator CRDs provided just a high level consumer API rather
 than replicating a Helm values file low-level API and making the complexity arguably worse, exposing it all
 to a K8s app developer. This would make the Operator pattern more useful.
 
-COMING SOON: the `package` command in kod will support including your own values files in the package alongside
-the ones we generate that override the image locations. This allows you to effectively specify, for example,
-a default working MongoDB configuration via its Helm chart, leaving deployers with simpler high-level overrides 
-in Helm such as the number of MongoDB instances they wish to run.
+The `package -f` option supports including your own values files in the package alongside the ones Kod generates
+that override image locations. This lets you specify, for example, a default working MongoDB configuration via its
+Helm chart while leaving deployers with simpler high-level overrides in Helm such as the number of MongoDB instances.
 
 ## In summary
 
