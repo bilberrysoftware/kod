@@ -121,6 +121,14 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 				}
 			}
 			vImageTag := vImage["tag"] // TODO change this to be more dynamic in future versions
+			vImageTagKey := "tag"
+			if imageValueAsString(vImageTag) == "" {
+				// Some charts use a sibling release field (for example OPA Gatekeeper)
+				if releaseTag := vImage["release"]; releaseTag != nil && imageValueAsString(releaseTag) != "" {
+					vImageTag = releaseTag
+					vImageTagKey = "release"
+				}
+			}
 			vImageTagStr := ""
 			if vImageTag == nil {
 				// Get Tag from the last part of the repository (now that we've removed digest
@@ -132,7 +140,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 				}
 			} else {
 				vImageTagStr = imageValueAsString(vImageTag)
-				hint.TagPath = "tag"
+				hint.TagPath = vImageTagKey
 			}
 			// Last catch all for tag
 			if vImageTagStr == "" {

@@ -1,0 +1,5 @@
+# elasticsearch:
+#   image:
+#     registry: docker.elastic.co
+#     repository: elasticsearch/elasticsearch
+#     tag: "9.6.0"

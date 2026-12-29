@@ -14,7 +14,9 @@ Use a chart values file with `kod package -f`:
 | cert-manager | `chartfiles/cert-manager/values.yaml` | Enables CRD installation |
 | loki | `chartfiles/loki/values.yaml` | Minimal single-binary filesystem/test-schema configuration because the chart's default SimpleScalable mode expects object storage |
 | traefik | `chartfiles/traefik/values.yaml` | Pins the default Traefik image explicitly because Traefik 43.4.0 derives image defaults inside templates |
+| eck-operator | `chartfiles/eck-operator/values.yaml` | Commented values file declaring the installed Elasticsearch image for offline packaging (ignored by Helm) |
 | traefik | `chartfiles/traefik/values.yaml` | Pins the default Traefik image explicitly because Traefik 43.4.0 derives image defaults inside templates |
+| eck-operator | `chartfiles/eck-operator/values.yaml` | Commented values file declaring the installed Elasticsearch image for offline packaging (ignored by Helm) |
 
 Example:
 

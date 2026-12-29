@@ -133,6 +133,7 @@ We apply the following logic when looking for container versions:-
 
 - We look for a `tag` element, as described in container image search
 - We look for `CONTAINERNAME:TAG` in the `repository` element, as described in container image search
+- If `tag` is missing/empty and the image section has a sibling `release` field (for example OPA Gatekeeper), `release` is used as the tag path and tag value
 - We fallback to the Chart.yaml's `appVersion` element
 - We fallback again to the `latest` tag
 - We fallback again to the `master` tag

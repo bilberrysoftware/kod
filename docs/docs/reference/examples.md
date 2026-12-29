@@ -162,11 +162,30 @@ which is now handled without a type conversion panic.
 kod package -r https://codecentric.github.io/helm-charts -c keycloakx --chart-version 7.4.1
 ```
 
+### ECK Operator (packaging)
+
+ECK operator 3.6.0 packages the operator image automatically. Use `chartfiles/eck-operator/values.yaml`
+(a commented values file) to declare the installed Elasticsearch image for packaging without changing
+the chart defaults.
+
+```sh
+kod package -r https://helm.elastic.co -c eck-operator --chart-version 3.6.0 -f chartfiles/eck-operator/values.yaml
+```
+
+### OPA Gatekeeper (packaging)
+
+Gatekeeper chart 3.22.2 uses `image.repository` with `image.release` for the primary image tag; this
+is detected and mapped to the `release` tag path.
+
+```sh
+kod package -r https://open-policy-agent.github.io/gatekeeper/charts -c gatekeeper --chart-version 3.22.2
+```
+
 ### NiFiKop operator
 
 ```sh
-kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop
-kod deploy -p /tmp/kod-nifikop-1.17.0.kodpkg -s zot -d nifi -r $REGISTRY
+kod package -r oci://ghcr.io/konpyutaika/helm-charts/nifikop --chart-version 1.18.0
+kod deploy -p /tmp/kod-nifikop-1.18.0.kodpkg -s zot -d nifi -r $REGISTRY
 ```
 
 
