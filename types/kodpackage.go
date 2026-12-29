@@ -65,6 +65,9 @@ type HintsFile struct {
 	ChartRef         HelmChartReference   `yaml:"chartRef"`
 	ImagePullSecrets []SecretHint         `yaml:"imagePullSecrets,omitempty"`
 	Images           []ContainerImageHint `yaml:"images,omitempty"`
+	// IgnoreImages declares container images that kod should not package or override.
+	// Empty fields in an ignore entry act as wildcards; registry and/or repository must be set.
+	IgnoreImages []ContainerImage `yaml:"ignoreImages,omitempty"`
 }
 
 /*

@@ -121,6 +121,10 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		fmt.Println("Error fetching present working directory", err)
 		os.Exit(1)
 	}
+	commentedHints := types.HintsFile{
+		ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version},
+	}
+	commentedContainers := []types.ContainerImage{}
 	for valuesIdx, extraValuesPath := range valuesFiles {
 		newValuesMap := make(map[string]interface{})
 		valuesPath := filepath.Join(wd, extraValuesPath)
@@ -138,6 +142,16 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		err = yaml.Unmarshal(valuesYaml, &newValuesMap)
 		if err != nil {
 			fmt.Println(valuesPath, "could not be parsed. Skipping", err)
+		}
+		if isRootPackage {
+			parsedHints, parsedContainers, parseErr := ParseCommentedValuesImageHints(chartDef, valuesYaml)
+			if parseErr != nil {
+				fmt.Println("Error reading commented image hints from values file:", valuesPath, "error:", parseErr)
+				os.Exit(1)
+			}
+			commentedHints.Images = append(commentedHints.Images, parsedHints.Images...)
+			commentedHints.ImagePullSecrets = append(commentedHints.ImagePullSecrets, parsedHints.ImagePullSecrets...)
+			commentedContainers = append(commentedContainers, parsedContainers...)
 		}
 		valuesMap = MergeMaps(valuesMap, newValuesMap)
 
@@ -190,6 +204,18 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		os.Exit(1)
 	}
 	// End Option 3.
+
+	// Add image declarations found in commented -f values files, reusing the same methods.
+	if len(commentedHints.Images) > 0 || len(commentedContainers) > 0 {
+		hints.Images = append(hints.Images, commentedHints.Images...)
+		hints.ImagePullSecrets = append(hints.ImagePullSecrets, commentedHints.ImagePullSecrets...)
+		resultToPopulate.Containers = append(resultToPopulate.Containers, commentedContainers...)
+	}
+
+	// Apply a non-empty global.imageRegistry override to the discovered images.
+	if globalRegistry := FindGlobalImageRegistryOverride(valuesMap); globalRegistry != "" {
+		ApplyGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+	}
 
 	// Now search for ImagePullSecrets
 	fmt.Println("Searching for imagePullSecrets...")
@@ -380,6 +406,25 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		// include subcharts in hints file
 		FlattenHintsToParent(&hints, resultToPopulate, "")
 	}
+	customHints, customHintFiles, customHintErr := LoadCustomHintsFiles(chartFolder, chartDef)
+	if customHintErr != nil {
+		fmt.Println("Error loading custom hints files:", customHintErr)
+		os.Exit(1)
+	}
+	if len(customHintFiles) > 0 {
+		fmt.Println(" - Found custom hints files for chart:", chartAndVersion, "count:", len(customHintFiles))
+		if err := CopyCustomHintsFilesToPackage(rootPackageFolder, chartAndVersion, customHintFiles); err != nil {
+			fmt.Println("Error copying custom hints files to package:", err)
+			os.Exit(1)
+		}
+	}
+	if len(customHints.Images) > 0 || len(customHints.ImagePullSecrets) > 0 || len(customHints.IgnoreImages) > 0 {
+		MergeCustomHints(&hints, &resultToPopulate.Containers, customHints)
+	}
+	if len(customHints.IgnoreImages) > 0 {
+		hints.Images = FilterIgnoredContainerImageHints(hints.Images, customHints.IgnoreImages)
+		FilterIgnoredImagesInResult(resultToPopulate, customHints.IgnoreImages)
+	}
 	hints.Images = DeduplicateContainerImageHints(hints.Images)
 	hintsFileName := filepath.Join(rootPackageFolder, "charts", chartAndVersion+"-hints.yaml")
 	_, err = os.Stat(hintsFileName)
@@ -437,6 +482,11 @@ func FlattenHintsToParent(rootHints *types.HintsFile, result *types.HelmChartPro
 				SecretArrayPath: parentPath + "." + secretHint.SecretArrayPath,
 				PackagedSecrets: secretHint.PackagedSecrets,
 			})
+		}
+		for _, ignore := range result.HintsFile.IgnoreImages {
+			if !containsContainerImage(rootHints.IgnoreImages, ignore) {
+				rootHints.IgnoreImages = append(rootHints.IgnoreImages, ignore)
+			}
 		}
 	}
 }

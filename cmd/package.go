@@ -347,6 +347,8 @@ Examples:
 
 				imageUnversionedPath := "docker://" + sourceRegistry + "/" + ctr.Repository
 				imagePath := imageUnversionedPath
+				requestedTag := ctr.Tag
+				inspectedTag := ctr.Tag
 				if ctr.Tag != "" {
 					imagePath += ":" + ctr.Tag
 				}
@@ -385,6 +387,7 @@ Examples:
 								ctr.Repository, ctr.Tag, "v"+ctr.Tag)
 							ctr.Tag = "v" + ctr.Tag
 						}
+						inspectedTag = ctr.Tag
 						warnings = append(warnings, types.ComplianceWarning{
 							Type:      types.ReferencedTypeHelmChart,
 							Reference: chartDef.Name + ":" + chartDef.Version,
@@ -414,6 +417,7 @@ Examples:
 							Detail: skopeoInspectOutput.String(),
 						})
 						ctr.Tag = "latest"
+						inspectedTag = "latest"
 						ctrFile = filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 					}
 				}
@@ -437,6 +441,7 @@ Examples:
 							Detail: skopeoInspectOutput.String(),
 						})
 						ctr.Tag = "master"
+						inspectedTag = "master"
 						ctrFile = filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 					}
 				}
@@ -461,6 +466,39 @@ Examples:
 					if err != nil {
 						fmt.Println("Error unmarshaling inspect result:", ctrFile, "error:", err)
 						os.Exit(1)
+					}
+					// Choose the requested version, latest, or first listed (most recent) tag
+					// from the registry's RepoTags, then inspect that tag for its digest before copy.
+					selectedTag := internal.SelectContainerTagFromRepoTags(requestedTag, inspectData.RepoTags)
+					if selectedTag != "" && selectedTag != inspectedTag {
+						selectedImagePath := imageUnversionedPath + ":" + selectedTag
+						selectedInspectOutput := internal.SaveOutput{NoEchoToStdOut: true}
+						selectedInspectExec := exec.Command("skopeo", "inspect", selectedImagePath)
+						fmt.Println("Executing", selectedInspectExec.String())
+						selectedInspectExec.Stdin = os.Stdin
+						selectedInspectExec.Stdout = &selectedInspectOutput
+						selectedInspectExec.Stderr = os.Stderr
+						if selectedErr := selectedInspectExec.Run(); selectedErr != nil {
+							fmt.Println("WARNING: Could not inspect selected tag", selectedTag, "at url:", selectedImagePath, "error:", selectedErr, "details:", selectedInspectOutput.String())
+						} else {
+							selectedInspectData := types.SkopeoInspectResult{}
+							if selectedErr := yaml.Unmarshal(selectedInspectOutput.SavedOutput, &selectedInspectData); selectedErr != nil {
+								fmt.Println("WARNING: Could not unmarshal inspect result for selected tag", selectedTag, "error:", selectedErr)
+							} else {
+								if requestedTag != "" && selectedTag != requestedTag {
+									warnings = append(warnings, types.ComplianceWarning{
+										Type:      types.ReferencedTypeHelmChart,
+										Reference: chartDef.Name + ":" + chartDef.Version,
+										Message: fmt.Sprintf("You are incorrectly using a container tag version for '%s' of '%s' when it should be '%s'. Please fix this.",
+											ctr.Repository, requestedTag, selectedTag),
+										Detail: selectedInspectOutput.String(),
+									})
+								}
+								inspectData = selectedInspectData
+								ctr.Tag = selectedTag
+								inspectedTag = selectedTag
+							}
+						}
 					}
 					// If Digest already set, validate the digest is the SAME
 					if "" != ctr.Digest && "" != inspectData.Digest {

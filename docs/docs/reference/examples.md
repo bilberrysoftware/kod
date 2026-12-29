@@ -112,6 +112,17 @@ kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfile
 kod deploy -p /tmp/kod-prometheus-29.4.0.kodpkg -n prometheus -d myprom -s zot --create-secret --no-digests -r $REGISTRY
 ```
 
+### Loki
+
+The chart's default SimpleScalable values require object storage that is not available in a
+vanilla offline cluster. Use the minimal single-binary filesystem example values file under
+`chartfiles/loki/values.yaml` when packaging.
+
+```sh
+kod package -r oci://ghcr.io/grafana-community/helm-charts/loki -f chartfiles/loki/values.yaml
+kod deploy -p /tmp/kod-loki-7.8.0.kodpkg -n logging -d myloki -s zot --create-secret -r $REGISTRY
+```
+
 ### NiFiKop operator
 
 ```sh

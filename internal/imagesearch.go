@@ -227,6 +227,7 @@ func FindContainerImagesByGlobalRegistryAndComponentName(chartDef types.HelmChar
 	vImageRegistryStr := ""
 	vImageRepositoryStr := ""
 	repositoryField := "imageNamespace"
+	registryField := "imageRegistry"
 	if vImageRegistry != nil {
 		vImageRegistryStr = strings.TrimSpace(vImageRegistry.(string))
 	}
@@ -240,14 +241,41 @@ func FindContainerImagesByGlobalRegistryAndComponentName(chartDef types.HelmChar
 			vImageRepositoryStr = strings.TrimSpace(vImageRepository.(string))
 		}
 	}
+	// Also support the Strimzi convention of top-level defaultImageRegistry,
+	// defaultImageRepository and defaultImageTag with component image.name values.
+	if vImageRegistryStr == "" {
+		if defaultRegistry := vImage["defaultImageRegistry"]; defaultRegistry != nil {
+			if value, ok := defaultRegistry.(string); ok {
+				vImageRegistryStr = strings.TrimSpace(value)
+				if vImageRegistryStr != "" {
+					registryField = "defaultImageRegistry"
+				}
+			}
+		}
+	}
+	if vImageRepositoryStr == "" {
+		if defaultRepository := vImage["defaultImageRepository"]; defaultRepository != nil {
+			if value, ok := defaultRepository.(string); ok {
+				vImageRepositoryStr = strings.TrimSpace(value)
+				if vImageRepositoryStr != "" {
+					repositoryField = "defaultImageRepository"
+				}
+			}
+		}
+	}
 	if vImageRegistryStr == "" || vImageRepositoryStr == "" {
 		// Not a valid match, return
 		fmt.Println(" - Evaluation looking for top level imageRegistry AND (imageRepository OR imageNamespace) is negative. Skipping container search for this discovery method.")
 		return nil
 	}
+	tagChartDef := chartDef
+	if defaultTag := vImage["defaultImageTag"]; defaultTag != nil {
+		if value, ok := defaultTag.(string); ok && strings.TrimSpace(value) != "" {
+			tagChartDef.AppVersion = strings.TrimSpace(value)
+		}
+	}
 	// Then search for COMPONENT.image.name
-	// TODO look for non blank overrides, COMPONENT.image.tag and COMPONENT.image.digest, or default to Chart.AppVersion
-	return FindContainerImageByComponentNameSearchGivenPath(chartDef, parentPath, valuesMap, "imageRegistry", vImageRegistryStr, repositoryField, vImageRepositoryStr, containers, hints)
+	return FindContainerImageByComponentNameSearchGivenPath(tagChartDef, parentPath, valuesMap, registryField, vImageRegistryStr, repositoryField, vImageRepositoryStr, containers, hints)
 }
 
 /*
