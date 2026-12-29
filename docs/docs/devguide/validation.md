@@ -189,6 +189,36 @@ This warning applies to chart/package image resolution only. `kod populate` and
 `kod deploy` consume already-resolved package metadata, and the `kod oci` wrapper
 commands do not resolve container image versions, so they are outside this check.
 
+## Runtime preconditions for populate and deploy
+
+Beyond input validation, Kod checks runtime preconditions before copying images or
+installing a chart:
+
+- **Registry login:** `populate` and `.kodpkg`/`.kodoci` `deploy` run
+  `skopeo login --get-login <registry>` before unpacking or copying. A missing or
+  expired login fails with the registry and a `skopeo login` hint; no image copy
+  is attempted.
+- **Missing package images:** before any copy, every container listed in
+  `kod-package.yaml` must have its packaged archive under `containers/`. A missing
+  archive fails with the image reference and expected path; `populate` and
+  `.kodpkg`/`.kodoci` `deploy` do not partially copy or invoke Helm. `.kodapp`
+  local overlay and metadata references are validated during extraction.
+- **Target registry:** `-r/--registry` is required for `populate` and for
+  `.kodpkg`/`.kodoci` `deploy`; S09 validation rejects a missing registry before
+  unpacking or copying. `.kodapp` deploy remains registry-optional because images
+  are already populated.
+- **Namespace permission:** when a deploy will install with Helm (not
+  `--no-install`), Kod runs `kubectl get namespace <namespace>` and, if it does not
+  exist, `kubectl auth can-i create namespaces`. If the namespace is missing and
+  the account cannot create it, deploy fails before unpack/copy/Helm with an
+  actionable message. If creation is allowed, Helm's existing `--create-namespace`
+  behaviour creates it. `--no-install` skips this cluster check.
+
+These checks fail non-zero without side effects (no partial registry copy or Helm
+attempt). `kod oci push`/`pull` retain their existing ORAS availability and
+registry error propagation; ORAS authentication failures are outside this
+precondition layer.
+
 ## Ordering and side effects
 
 The preflight order is:

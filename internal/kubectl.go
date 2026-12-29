@@ -1,11 +1,13 @@
 package internal
 
 import (
+	"bytes"
 	"fmt"
 	"kod/types"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -92,4 +94,40 @@ func NamespaceExists(namespace string) (bool, error) {
 	}
 
 	return false, nil
+}
+
+// EnsureNamespaceExistsOrCreatable verifies that the target namespace exists,
+// or that the current account has permission to create namespaces (so Helm's
+// --create-namespace can proceed). It fails before any Helm install attempt with
+// a clear error when the namespace is missing and cannot be created.
+func EnsureNamespaceExistsOrCreatable(namespace string) error {
+	if _, err := exec.LookPath("kubectl"); err != nil {
+		return fmt.Errorf("kubectl is required to verify namespace %q exists before installing: %w", namespace, err)
+	}
+	getCmd := exec.Command("kubectl", "get", "namespace", namespace)
+	var getOut, authOut SaveOutput
+	getOut.NoEchoToStdOut = true
+	authOut.NoEchoToStdOut = true
+	var getErr, authErr bytes.Buffer
+	getCmd.Stdout = &getOut
+	getCmd.Stderr = &getErr
+	if err := getCmd.Run(); err == nil {
+		return nil
+	} else {
+		authCmd := exec.Command("kubectl", "auth", "can-i", "create", "namespaces")
+		authCmd.Stdout = &authOut
+		authCmd.Stderr = &authErr
+		authRunErr := authCmd.Run()
+		answer := strings.ToLower(strings.TrimSpace(authOut.String()))
+		if authRunErr == nil && answer == "yes" {
+			return nil
+		}
+		getDetail := strings.TrimSpace(strings.TrimSpace(getErr.String()) + " " + strings.TrimSpace(getOut.String()))
+		authDetail := strings.TrimSpace(strings.TrimSpace(authOut.String()) + " " + strings.TrimSpace(authErr.String()))
+		if authDetail == "" {
+			authDetail = "no answer"
+		}
+		return fmt.Errorf("namespace %q does not exist or is not accessible and the current account cannot create namespaces (kubectl get namespace: %v %s; kubectl auth can-i create namespaces: %v %s); create the namespace first or grant permission",
+			namespace, err, getDetail, authRunErr, authDetail)
+	}
 }

@@ -75,11 +75,11 @@ first.
     - `package` supports `--os` and `--arch` overrides, propagates `arch` into package/local/app metadata and `package --oci` wrapper creation, and selects the target image platform
     - `package` fails by default when an image lacks the target platform; `--wrong-arch-warn-only` downgrades that to a warning
     - `deploy` validates recorded `arch` and filename platform against the local or supplied target platform and rejects mismatches
-- [ ] Ensure kod still fails fast
-    - [ ] If not logged in on populate or deploy
-    - [ ] If container images missing on deploy
-    - [ ] If no registry provided to populate or deploy
-    - [ ] If the namespace doesn't exist and we don't have permissions to create it
+- [X] Done 29 Dec 2026 — Ensure kod still fails fast
+    - [X] If not logged in on populate or deploy — skopeo login check before unpack/copy
+    - [X] If container images missing on deploy — package container archive preflight before copy/Helm
+    - [X] If no registry provided to populate or deploy — S09 validation before unpack/copy
+    - [X] If the namespace doesn't exist and we don't have permissions to create it — kubectl namespace/permission check before Helm; no Helm attempt on failure
 - [ ] Write tests
     - [ ] Modularise other functionality as required
     - [ ] Create scenarios for all current functionality

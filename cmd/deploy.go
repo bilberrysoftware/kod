@@ -53,7 +53,9 @@ rejected by default for .kodpkg/.kodoci copies and .kodapp local overlays; pass
 --allow-latest-tag to allow them explicitly. .kodpkg/.kodoci copies also refuse to
 overwrite an existing destination tag with a different digest. The package target
 platform defaults to the local CLI platform; use --os/--arch to validate against
-another deployment target, and mismatches fail clearly.
+another deployment target, and mismatches fail clearly. Kod checks skopeo login,
+package container archives and namespace existence/create permission before copying
+or installing.
 
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'
@@ -105,20 +107,22 @@ Examples:
 			if strings.HasSuffix(registryUrl, "/") {
 				registryUrl = registryUrl[:len(registryUrl)-1]
 			}
-			// Check that skopeo is logged in already
-			skopeoLoginExec := exec.Command("skopeo", "login", "--get-login", registryUrl)
-			var skopeoLoginOutput internal.SaveOutput
-			skopeoLoginOutput.NoEchoToStdOut = true
-			skopeoLoginExec.Stdin = os.Stdin
-			skopeoLoginExec.Stdout = &skopeoLoginOutput
-			skopeoLoginExec.Stderr = os.Stderr
-			err = skopeoLoginExec.Run()
-			if err != nil {
-				fmt.Println("Error executing skopeo login check against target registry:", err, "details:", skopeoLoginOutput.String())
-				fmt.Println("You must be logged in to your container registry to be able to upload container images. Exiting.")
+			loginUser, loginErr := checkSkopeoLogin(registryUrl)
+			if loginErr != nil {
+				fmt.Println("Error:", loginErr)
 				os.Exit(1)
 			}
-			fmt.Println("Skopeo login successful as user:", strings.TrimSpace(skopeoLoginOutput.String()), "to registry:", registryUrl)
+			if loginUser != "" {
+				fmt.Println("Skopeo login successful as user:", loginUser, "to registry:", registryUrl)
+			} else {
+				fmt.Println("Skopeo login check passed for registry:", registryUrl)
+			}
+		}
+		if !skipInstall {
+			if nsErr := internal.EnsureNamespaceExistsOrCreatable(targetNamespace); nsErr != nil {
+				fmt.Println("Error:", nsErr)
+				os.Exit(1)
+			}
 		}
 
 		var tmpFolder string
@@ -217,6 +221,10 @@ Examples:
 				os.Exit(1)
 			}
 			if err := validateContainerTagList(kodPackage.Containers, !noDigests, deployAllowLatestTag); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			if err := validateRequiredContainerArchives(tmpFolder, kodPackage.Containers); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}

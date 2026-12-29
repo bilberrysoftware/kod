@@ -94,6 +94,10 @@ done
 exit 0
 `
 
+const fakeKubectlScript = `#!/bin/sh
+exit 0
+`
+
 const fakeSkopeoScript = `#!/bin/sh
 printf '%s\n' "$@" >> "$SKOPEO_LOG"
 if [ "$1" = "login" ]; then
@@ -175,6 +179,7 @@ func TestPopulateAndDeployFromKodappIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	installFakeCommand(t, binDir, "helm", fakeHelmScript)
+	installFakeCommand(t, binDir, "kubectl", fakeKubectlScript)
 	installFakeCommand(t, binDir, "skopeo", fakeSkopeoScript)
 	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
 	t.Setenv("TMPDIR", t.TempDir())
@@ -258,6 +263,7 @@ func TestPopulateAndDeployFromKodappIntegration(t *testing.T) {
 	// Deploy from .kodapp must not need skopeo login; remove skopeo from PATH.
 	helmOnlyBin := filepath.Join(t.TempDir(), "helmbin")
 	installFakeCommand(t, helmOnlyBin, "helm", fakeHelmScript)
+	installFakeCommand(t, helmOnlyBin, "kubectl", fakeKubectlScript)
 	t.Setenv("PATH", helmOnlyBin+":/usr/bin:/bin")
 	restoreDeploy := saveDeployGlobals()
 	defer restoreDeploy()
@@ -306,6 +312,7 @@ func TestDeployKodpkgAutoPopulateStillWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	installFakeCommand(t, binDir, "helm", fakeHelmScript)
+	installFakeCommand(t, binDir, "kubectl", fakeKubectlScript)
 	installFakeCommand(t, binDir, "skopeo", fakeSkopeoScript)
 	t.Setenv("PATH", binDir+":/usr/bin:/bin")
 	t.Setenv("TMPDIR", t.TempDir())
@@ -422,6 +429,7 @@ func TestDeployKodociAutoDetectStillWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	installFakeCommand(t, binDir, "helm", fakeHelmScript)
+	installFakeCommand(t, binDir, "kubectl", fakeKubectlScript)
 	installFakeCommand(t, binDir, "skopeo", fakeSkopeoScript)
 	t.Setenv("PATH", binDir+":/usr/bin:/bin:"+filepath.Dir(mustLookPath(t, "oras")))
 	t.Setenv("TMPDIR", t.TempDir())

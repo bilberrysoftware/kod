@@ -103,11 +103,6 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 
 	regPath := normaliseRegistryHost(registryUrl)
 	for _, ctr := range kodPackage.Containers {
-		paths := []string{tmpFolder, "containers"}
-		paths = append(paths, strings.Split(ctr.Registry, "/")...)
-		paths = append(paths, strings.Split(ctr.Repository, "/")...)
-		ctrFolder := filepath.Join(paths...)
-
 		fmt.Println("Processing container with repository", ctr.Repository, "and tag", ctr.Tag)
 
 		repoPath := populatedRepositoryPath(ctr, projectFolder)
@@ -145,7 +140,7 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 			}
 		}
 
-		ctrPath := filepath.Join(ctrFolder, ctr.Tag+".tar")
+		ctrPath := containerArchivePath(tmpFolder, ctr)
 		if _, err := os.Stat(ctrPath); err != nil {
 			if strict {
 				return containerFileMap, fallbackTagPaths, fmt.Errorf("container archive is missing: %s", ctrPath)

@@ -41,8 +41,9 @@ to allow them explicitly. Before copying each image, Kod refuses to overwrite a
 destination tag that already exists with a different digest. Generated .kodapp
 filenames include the package target platform as -<os>-<arch> before the extension.
 
-The populate role needs skopeo and registry write credentials only; it does not
-require Helm, kubectl or cluster access. The resulting .kodapp can be passed to
+Kod checks skopeo login before copying and verifies all required package container
+archives exist before any copy. The populate role needs skopeo and registry write
+credentials only; it does not require Helm, kubectl or cluster access. The resulting .kodapp can be passed to
 a deploy-only role using 'kod deploy -p <file.kodapp>' without registry write
 credentials.
 
@@ -63,6 +64,10 @@ Examples:
 		}
 		if !internal.CommandExists("skopeo") {
 			fmt.Println("skopeo not installed. Cannot proceed. Exiting.")
+			os.Exit(1)
+		}
+		if _, loginErr := checkSkopeoLogin(populateRegistryUrl); loginErr != nil {
+			fmt.Println("Error:", loginErr)
 			os.Exit(1)
 		}
 		if strings.TrimSpace(populateProjectFolder) == "" {
@@ -114,6 +119,10 @@ Examples:
 
 		kodPackage, hints, err := loadPackageAndHints(tmpFolder)
 		if err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if err := validateRequiredContainerArchives(tmpFolder, kodPackage.Containers); err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
