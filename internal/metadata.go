@@ -12,7 +12,7 @@ func NormalisePackageMetadata(pkg *types.Package) {
 	if pkg == nil {
 		return
 	}
-	if strings.TrimSpace(pkg.Format) == "" {
+	if strings.TrimSpace(pkg.Format) == "" || pkg.Format == "kodpkg" {
 		pkg.Format = types.KodpkgFormat
 	}
 	if strings.TrimSpace(pkg.FormatVersion) == "" {
@@ -106,7 +106,7 @@ func NormaliseKodAppMetadata(meta *types.KodAppMetadata) {
 	if meta == nil {
 		return
 	}
-	if strings.TrimSpace(meta.Format) == "" {
+	if strings.TrimSpace(meta.Format) == "" || meta.Format == "kodapp" {
 		meta.Format = types.KodAppFormat
 	}
 	if strings.TrimSpace(meta.FormatVersion) == "" {
@@ -119,7 +119,7 @@ func NormaliseKodAppManifest(manifest *types.KodAppManifest) {
 	if manifest == nil {
 		return
 	}
-	if strings.TrimSpace(manifest.Format) == "" {
+	if strings.TrimSpace(manifest.Format) == "" || manifest.Format == "kodapp" {
 		manifest.Format = types.KodAppFormat
 	}
 	if strings.TrimSpace(manifest.FormatVersion) == "" {

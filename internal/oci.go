@@ -207,7 +207,7 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 	if folderName != expectedFolder {
 		return kodpkgMetadata{}, "", fmt.Errorf("archive top-level folder %q does not match kod-package.yaml (expected %q)", folderName, expectedFolder)
 	}
-	if strings.TrimSpace(meta.Format) == "" {
+	if strings.TrimSpace(meta.Format) == "" || meta.Format == "kodpkg" {
 		meta.Format = types.KodpkgFormat
 	}
 	if strings.TrimSpace(meta.FormatVersion) == "" {
@@ -394,7 +394,7 @@ func buildOCIAnnotations(meta kodpkgMetadata, arch, archSource, layerDigest stri
 		"org.opencontainers.image.version":                    meta.Version,
 		"org.opencontainers.image.created":                    created,
 		"com.bilberrysoftware.kod.oci.wrapperVersion":         OCIWrapperVersion,
-		"com.bilberrysoftware.kod.kodpkg.format":              types.KodpkgFormat,
+		"com.bilberrysoftware.kod.kodpkg.format":              "kodpkg",
 		"com.bilberrysoftware.kod.kodpkg.formatVersion":       meta.FormatVersion,
 		"com.bilberrysoftware.kod.kodpkg.filename":            filename,
 		"com.bilberrysoftware.kod.kodpkg.digest":              layerDigest,

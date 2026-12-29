@@ -1,4 +1,4 @@
-format: kodpkg
+format: kod-package
 formatVersion: "0.2.0"
 type: helm
 name: demo

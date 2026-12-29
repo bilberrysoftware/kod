@@ -262,6 +262,11 @@ func TestMetadataDefaultsForLegacyReaders(t *testing.T) {
 	if err := ValidatePackageMetadata(&pkg); err != nil || pkg.Format != types.KodpkgFormat || pkg.FormatVersion != types.KodpkgFormatVersion {
 		t.Fatalf("legacy package defaults failed: %#v %v", pkg, err)
 	}
+	legacyAliasPackage := types.Package{Format: "kodpkg", FormatVersion: types.KodpkgFormatVersion}
+	NormalisePackageMetadata(&legacyAliasPackage)
+	if err := ValidatePackageMetadata(&legacyAliasPackage); err != nil || legacyAliasPackage.Format != types.KodpkgFormat {
+		t.Fatalf("legacy kodpkg alias failed: %#v %v", legacyAliasPackage, err)
+	}
 	hints := types.HintsFile{}
 	NormaliseHintsMetadata(&hints)
 	if err := ValidateHintsMetadata(&hints); err != nil || hints.Format != types.KodHintsFormat || hints.FormatVersion != types.KodHintsFormatVersion {
@@ -281,6 +286,11 @@ func TestMetadataDefaultsForLegacyReaders(t *testing.T) {
 	NormaliseKodAppMetadata(&metadata)
 	if metadata.Format != types.KodAppFormat || metadata.FormatVersion != types.KodAppFormatVersion {
 		t.Fatalf("legacy kod-app metadata defaults failed: %#v", metadata)
+	}
+	legacyAliasMetadata := types.KodAppMetadata{Format: "kodapp", FormatVersion: types.KodAppFormatVersion}
+	NormaliseKodAppMetadata(&legacyAliasMetadata)
+	if legacyAliasMetadata.Format != types.KodAppFormat {
+		t.Fatalf("legacy kodapp alias failed: %#v", legacyAliasMetadata)
 	}
 	runtimeManifest := types.KodAppManifest{}
 	NormaliseKodAppManifest(&runtimeManifest)
@@ -380,7 +390,7 @@ func TestOCIMetadataDefaultsAndAnnotationsRemainConsistent(t *testing.T) {
 		t.Fatalf("legacy OCI metadata defaults changed: %#v", meta)
 	}
 	annotations := buildOCIAnnotations(meta, "amd64", "flag", "sha256:"+strings.Repeat("a", 64), 1, "kod-demo-1.0.0.kodpkg", "test", "2026-12-29T16:00:00Z")
-	if annotations["com.bilberrysoftware.kod.kodpkg.format"] != types.KodpkgFormat || annotations["com.bilberrysoftware.kod.kodpkg.formatVersion"] != types.KodpkgFormatVersion {
+	if annotations["com.bilberrysoftware.kod.kodpkg.format"] != "kodpkg" || annotations["com.bilberrysoftware.kod.kodpkg.formatVersion"] != types.KodpkgFormatVersion {
 		t.Fatalf("OCI annotations not consistent with kodpkg format defaults: %#v", annotations)
 	}
 }

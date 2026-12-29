@@ -93,7 +93,7 @@ validation and documentation only.
 Each container repeats the original `registry`, `repository`, `tag` and `digest`
 and adds only `local{registry,repository,tag,digest}`.
 
-The sample pair is `examples/kod-package.yaml` (format `kodpkg` version `0.2.0`)
+The sample pair is `examples/kod-package.yaml` (format `kod-package` version `0.2.0`)
 and `examples/kod-package-local.yaml`:
 
 ```yaml
@@ -130,7 +130,7 @@ the kernel package and local overlay: no duplicate package name/version/type/sou
 and no container mappings. The sample is `examples/kod-app.yaml`:
 
 ```yaml
-format: kodapp
+format: kod-app
 formatVersion: "1"
 created: "2026-12-29T16:00:00Z"
 creator:
@@ -170,10 +170,10 @@ Newly generated Kod YAML metadata files always carry `format` and `formatVersion
 
 | File | `format` | `formatVersion` |
 |------|----------|-----------------|
-| `kod-package.yaml` | `kodpkg` | `0.2.0` |
+| `kod-package.yaml` | `kod-package` | `0.2.0` |
 | `kod-package-local.yaml` | `kod-package-local` | `1` |
 | `CHART-CHARTVER-hints.yaml` (generated chart hints) | `kod-hints` | `1` |
-| `kod-app.yaml` | `kodapp` | `1` |
+| `kod-app.yaml` | `kod-app` | `1` |
 | `kod-compliance-report.yaml` | `kod-compliance-report` | `1` |
 
 Readers default missing `format`/`formatVersion` keys to these values for

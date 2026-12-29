@@ -4,7 +4,7 @@ Copyright © 2026 Kod project Contributors
 package types
 
 const (
-	KodpkgFormat                     = "kodpkg"
+	KodpkgFormat                     = "kod-package"
 	KodpkgFormatVersion              = "0.2.0"
 	KodPackageLocalFormat            = "kod-package-local"
 	KodPackageLocalFormatVersion     = "1"

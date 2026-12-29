@@ -4,7 +4,7 @@ Copyright © 2026 Kod project Contributors
 package types
 
 const (
-	KodAppFormat        = "kodapp"
+	KodAppFormat        = "kod-app"
 	KodAppFormatVersion = "1"
 )
 
