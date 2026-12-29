@@ -108,7 +108,9 @@ Kod can also wrap the `.kodpkg` in a portable `.kodoci` file: an uncompressed ta
 # Create both .kodpkg and .kodoci locally (no network access)
 kod package -c ./cloudnative-pg --oci
 
-# Inspect and scan locally before pushing or transferring
+# Validate and inspect locally before pushing or transferring
+kod oci inspect -p /tmp/kod-cloudnative-pg-0.28.0.kodoci
+kod oci inspect -p /tmp/kod-cloudnative-pg-0.28.0.kodoci --json
 kod oci unpack -p /tmp/kod-cloudnative-pg-0.28.0.kodoci -o ./inspected
 sha256sum /tmp/kod-cloudnative-pg-0.28.0.kodpkg ./inspected/kod-cloudnative-pg-0.28.0.kodpkg
 tar -tJf ./inspected/kod-cloudnative-pg-0.28.0.kodpkg
@@ -121,6 +123,10 @@ kod oci push -p /tmp/kod-cloudnative-pg-0.28.0.kodoci registry.example.com/kod/c
 kod oci pull registry.example.com/kod/cloudnative-pg:0.28.0 -o ./pulled.kodoci
 kod oci unpack -p ./pulled.kodoci -o ./deploy-src
 kod deploy -p ./deploy-src/kod-cloudnative-pg-0.28.0.kodpkg -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
+
+# Deploy and unpack also accept the .kodoci wrapper directly
+kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodoci -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
+kod unpack -p /tmp/kod-cloudnative-pg-0.28.0.kodoci
 ```
 
 For an insecure local registry use `--plain-http` (or `--insecure` to skip TLS verification). Credentials must come from ORAS login or `--registry-config`; do not put credentials in registry references. To wrap an existing `.kodpkg` without repackaging, use `kod oci pack -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg --arch amd64`.

@@ -90,17 +90,19 @@ type OCIPackResult struct {
 }
 
 type OCILayoutInfo struct {
-	Manifest       OCIManifest
-	ManifestDigest string
-	ManifestSize   int64
-	LayerDigest    string
-	LayerSize      int64
-	PackageName    string
-	PackageVersion string
-	Architecture   string
-	LayerTitle     string
-	FormatVersion  string
-	Created        string
+	Manifest           OCIManifest
+	ManifestDigest     string
+	ManifestSize       int64
+	LayerDigest        string
+	LayerSize          int64
+	PackageName        string
+	PackageVersion     string
+	PackageType        string
+	Architecture       string
+	ArchitectureSource string
+	LayerTitle         string
+	FormatVersion      string
+	Created            string
 }
 
 type kodpkgMetadata struct {
@@ -591,7 +593,9 @@ func validateOCIManifestContract(manifest OCIManifest) (OCILayoutInfo, error) {
 	info.LayerSize = layer.Size
 	info.PackageName = manifest.Annotations["com.bilberrysoftware.kod.package.name"]
 	info.PackageVersion = manifest.Annotations["com.bilberrysoftware.kod.package.version"]
+	info.PackageType = manifest.Annotations["com.bilberrysoftware.kod.package.type"]
 	info.Architecture = manifest.Annotations["com.bilberrysoftware.kod.package.architecture"]
+	info.ArchitectureSource = manifest.Annotations["com.bilberrysoftware.kod.package.architectureSource"]
 	info.LayerTitle = title
 	info.FormatVersion = manifest.Annotations["com.bilberrysoftware.kod.kodpkg.formatVersion"]
 	info.Created = manifest.Annotations["org.opencontainers.image.created"]

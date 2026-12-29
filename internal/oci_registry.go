@@ -53,6 +53,83 @@ type OCIPullResult struct {
 var ociTagPattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
 var orasDigestPattern = regexp.MustCompile(`(?m)^Digest:\s+(sha256:[0-9a-f]{64})\s*$`)
 
+type OCIInspectPackage struct {
+	Name               string `json:"name"`
+	Version            string `json:"version"`
+	Type               string `json:"type"`
+	Architecture       string `json:"architecture"`
+	ArchitectureSource string `json:"architectureSource"`
+}
+
+type OCIInspectFormat struct {
+	Kodpkg              string `json:"kodpkg"`
+	KodpkgFormatVersion string `json:"kodpkgFormatVersion"`
+	WrapperVersion      string `json:"wrapperVersion"`
+}
+
+type OCIInspectLayer struct {
+	MediaType string `json:"mediaType"`
+	Digest    string `json:"digest"`
+	Size      int64  `json:"size"`
+	Title     string `json:"title"`
+}
+
+type OCIInspectManifest struct {
+	MediaType    string `json:"mediaType"`
+	Digest       string `json:"digest"`
+	Size         int64  `json:"size"`
+	ArtifactType string `json:"artifactType"`
+}
+
+type OCIInspectResult struct {
+	Valid     bool               `json:"valid"`
+	Package   OCIInspectPackage  `json:"package"`
+	Format    OCIInspectFormat   `json:"format"`
+	Layer     OCIInspectLayer    `json:"layer"`
+	Manifest  OCIInspectManifest `json:"manifest"`
+	LayoutTag string             `json:"layoutTag"`
+	Created   string             `json:"created"`
+}
+
+func InspectOCIKodoci(kodociPath string) (OCIInspectResult, error) {
+	var result OCIInspectResult
+	summary, err := ValidateOCIKodoci(kodociPath)
+	if err != nil {
+		return result, err
+	}
+	layer := summary.Info.Manifest.Layers[0]
+	result = OCIInspectResult{
+		Valid: true,
+		Package: OCIInspectPackage{
+			Name:               summary.Info.PackageName,
+			Version:            summary.Info.PackageVersion,
+			Type:               summary.Info.PackageType,
+			Architecture:       summary.Info.Architecture,
+			ArchitectureSource: summary.Info.ArchitectureSource,
+		},
+		Format: OCIInspectFormat{
+			Kodpkg:              summary.Info.Manifest.Annotations["com.bilberrysoftware.kod.kodpkg.format"],
+			KodpkgFormatVersion: summary.Info.FormatVersion,
+			WrapperVersion:      summary.Info.Manifest.Annotations["com.bilberrysoftware.kod.oci.wrapperVersion"],
+		},
+		Layer: OCIInspectLayer{
+			MediaType: layer.MediaType,
+			Digest:    summary.Info.LayerDigest,
+			Size:      summary.Info.LayerSize,
+			Title:     summary.Info.LayerTitle,
+		},
+		Manifest: OCIInspectManifest{
+			MediaType:    summary.Info.Manifest.MediaType,
+			Digest:       summary.ManifestDigest,
+			Size:         summary.Info.ManifestSize,
+			ArtifactType: summary.Info.Manifest.ArtifactType,
+		},
+		LayoutTag: summary.LayoutTag,
+		Created:   summary.Info.Created,
+	}
+	return result, nil
+}
+
 func readOCIKodociSummary(kodociPath string) (OCIKodociSummary, error) {
 	var summary OCIKodociSummary
 	file, err := os.Open(kodociPath)

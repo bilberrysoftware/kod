@@ -137,9 +137,15 @@ kod package -c ./charts/demo --oci
 # Wrap an existing .kodpkg locally
 kod oci pack -p /tmp/kod-demo-1.0.0.kodpkg --arch amd64
 
-# Validate and unpack locally for security inspection
+# Validate, inspect and unpack locally for security inspection
+kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci
+kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci --json
 kod oci unpack -p /tmp/kod-demo-1.0.0.kodoci -o ./inspected
 tar -tJf ./inspected/kod-demo-1.0.0.kodpkg
+
+# deploy and unpack auto-detect .kodoci wrappers directly
+kod unpack -p /tmp/kod-demo-1.0.0.kodoci
+kod deploy -p /tmp/kod-demo-1.0.0.kodoci -n default -d demo -s zot -r https://registry.example.com:5000
 
 # Push after inspection (ORAS CLI v1.5.0+ required)
 kod oci push -p /tmp/kod-demo-1.0.0.kodoci registry.example.com/kod/demo:1.0.0

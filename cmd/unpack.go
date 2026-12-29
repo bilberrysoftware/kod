@@ -19,6 +19,8 @@ var unpackCmd = &cobra.Command{
 	Use:   "unpack",
 	Short: "Unpacks a kodpkg to a temp folder and returns its location",
 	Long: `Unpacks a kodpkg to a temporary folder. This allows for inspection before installation. 
+.kodoci files are accepted too: their validated inner .kodpkg is extracted temporarily and
+then unpacked through the existing path.
 
 Unpack always recreates the temporary folder, even if it already exists. 
 This is useful if you think the deploy command has not completely unpacked the package before installation.`,
@@ -27,7 +29,14 @@ This is useful if you think the deploy command has not completely unpacked the p
 
 		// TODO sanity check parameter values
 
-		tmpFolder, err := internal.DoUnpack(context.Background(), packagePath, true)
+		resolvedPackagePath, cleanupInput, err := resolveKodpkgInput(packagePath)
+		if err != nil {
+			fmt.Println("Error preparing package input:", err)
+			os.Exit(1)
+		}
+		defer cleanupInput()
+
+		tmpFolder, err := internal.DoUnpack(context.Background(), resolvedPackagePath, true)
 		if err != nil {
 			fmt.Println("Error performing unpack", err)
 			os.Exit(1)
@@ -49,5 +58,5 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	// unpackCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
-	unpackCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg file to unpack")
+	unpackCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg or .kodoci file to unpack")
 }

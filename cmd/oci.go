@@ -4,6 +4,7 @@ Copyright © 2026 Kod project Contributors
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"kod/internal"
 	"os"
@@ -24,6 +25,8 @@ var ociPullOutputPath string
 var ociPullRegistryConfig string
 var ociPullInsecure bool
 var ociPullPlainHTTP bool
+var ociInspectPackagePath string
+var ociInspectJSON bool
 
 var ociCmd = &cobra.Command{
 	Use:   "oci",
@@ -35,6 +38,7 @@ and authenticate through ORAS login or a Docker-style registry config.
 
 Typical workflow:
   kod package -c ./charts/demo --oci
+  kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci                   # validate offline
   kod oci unpack -p /tmp/kod-demo-1.0.0.kodoci -o ./inspected   # inspect/scan locally
   kod oci push -p /tmp/kod-demo-1.0.0.kodoci registry.example.com/kod/demo:1.0.0
   kod oci pull registry.example.com/kod/demo:1.0.0 -o ./pulled.kodoci
@@ -177,6 +181,54 @@ Examples:
 	},
 }
 
+var ociInspectCmd = &cobra.Command{
+	Use:   "inspect",
+	Short: "Validates a .kodoci file locally and reports its wrapper metadata",
+	Long: `Reads and fully validates a local .kodoci file without network access: OCI layout,
+manifest, annotations, digests and sizes. Reports package name/version/type,
+architecture and source, wrapper and kodpkg format versions, layer digest/size/title,
+manifest digest and layout tag. Use --json for machine-readable output; invalid or
+tampered wrappers fail with exit code 1.
+
+Examples:
+  kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci
+  kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci --json
+`,
+	Run: func(cmd *cobra.Command, args []string) {
+		if ociInspectPackagePath == "" {
+			fmt.Println("Error: -p/--package is required (path to a .kodoci file)")
+			os.Exit(1)
+		}
+		result, err := internal.InspectOCIKodoci(ociInspectPackagePath)
+		if err != nil {
+			fmt.Println("Error inspecting OCI wrapper:", err)
+			os.Exit(1)
+		}
+		if ociInspectJSON {
+			output, err := json.MarshalIndent(result, "", "  ")
+			if err != nil {
+				fmt.Println("Error encoding inspect result:", err)
+				os.Exit(1)
+			}
+			fmt.Println(string(output))
+			return
+		}
+		fmt.Println("Valid OCI wrapper:", ociInspectPackagePath)
+		fmt.Println("Package:", result.Package.Name, result.Package.Version, "("+result.Package.Type+")")
+		fmt.Println("Architecture:", result.Package.Architecture, "(source: "+result.Package.ArchitectureSource+")")
+		fmt.Println("Wrapper version:", result.Format.WrapperVersion)
+		fmt.Println("Kodpkg format:", result.Format.Kodpkg, result.Format.KodpkgFormatVersion)
+		fmt.Println("Layout tag:", result.LayoutTag)
+		fmt.Println("Created:", result.Created)
+		fmt.Println("Layer:", result.Layer.MediaType)
+		fmt.Println("Layer digest:", result.Layer.Digest, "size:", result.Layer.Size)
+		fmt.Println("Layer title:", result.Layer.Title)
+		fmt.Println("Manifest:", result.Manifest.MediaType)
+		fmt.Println("Manifest artifactType:", result.Manifest.ArtifactType)
+		fmt.Println("Manifest digest:", result.Manifest.Digest, "size:", result.Manifest.Size)
+	},
+}
+
 func addOCIRegistryFlags(cmd *cobra.Command, registryConfig *string, insecure *bool, plainHTTP *bool) {
 	cmd.Flags().StringVar(registryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file")
 	cmd.Flags().BoolVar(insecure, "insecure", false, "Allow insecure TLS connections to the registry (skip certificate checks)")
@@ -189,6 +241,7 @@ func init() {
 	ociCmd.AddCommand(ociUnpackCmd)
 	ociCmd.AddCommand(ociPushCmd)
 	ociCmd.AddCommand(ociPullCmd)
+	ociCmd.AddCommand(ociInspectCmd)
 
 	ociPackCmd.Flags().StringVarP(&ociPackPackagePath, "package", "p", "", ".kodpkg file to wrap")
 	ociPackCmd.Flags().StringVarP(&ociPackOutputPath, "output", "o", "", "Output .kodoci path (default: beside input with .kodoci extension)")
@@ -202,4 +255,7 @@ func init() {
 
 	ociPullCmd.Flags().StringVarP(&ociPullOutputPath, "output", "o", "", "Output .kodoci path (default: kod-<name>-<version>.kodoci in current directory)")
 	addOCIRegistryFlags(ociPullCmd, &ociPullRegistryConfig, &ociPullInsecure, &ociPullPlainHTTP)
+
+	ociInspectCmd.Flags().StringVarP(&ociInspectPackagePath, "package", "p", "", ".kodoci file to inspect")
+	ociInspectCmd.Flags().BoolVar(&ociInspectJSON, "json", false, "Output the validation result as JSON")
 }

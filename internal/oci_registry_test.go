@@ -277,3 +277,38 @@ func TestOCIPushPullZotRoundTrip(t *testing.T) {
 		t.Fatal("failed pull left a partial output file")
 	}
 }
+
+func TestInspectOCIKodoci(t *testing.T) {
+	pkg := makeTestKodpkg(t, "demo", "1.0.0", nil)
+	layoutDir := buildTestOCILayoutDir(t, pkg, nil)
+	kodociPath := filepath.Join(t.TempDir(), "kod-demo-1.0.0.kodoci")
+	tarOCILayoutDir(t, layoutDir, kodociPath)
+	result, err := InspectOCIKodoci(kodociPath)
+	if err != nil {
+		t.Fatalf("inspect failed: %v", err)
+	}
+	if !result.Valid || result.Package.Name != "demo" || result.Package.Version != "1.0.0" || result.Package.Architecture != "amd64" {
+		t.Fatalf("unexpected inspect result: %#v", result)
+	}
+	if result.Format.WrapperVersion != OCIWrapperVersion || result.Format.Kodpkg != "kodpkg" || result.Format.KodpkgFormatVersion != "0.2.0" {
+		t.Fatalf("unexpected format details: %#v", result.Format)
+	}
+	if result.Layer.Title != "kod-demo-1.0.0.kodpkg" || result.Layer.Digest == "" || result.Manifest.Digest == "" {
+		t.Fatalf("unexpected layer/manifest details: %#v", result)
+	}
+	badLayout := buildTestOCILayoutDir(t, pkg, func(layoutDir string, manifest *OCIManifest, index *OCIIndex) {
+		layerPath := filepath.Join(layoutDir, "blobs", "sha256", strings.TrimPrefix(manifest.Layers[0].Digest, "sha256:"))
+		data, _ := os.ReadFile(layerPath)
+		_ = os.WriteFile(layerPath, append(data, 'x'), 0o644)
+	})
+	badPath := filepath.Join(t.TempDir(), "bad.kodoci")
+	tarOCILayoutDir(t, badLayout, badPath)
+	if _, err := InspectOCIKodoci(badPath); err == nil {
+		t.Fatal("expected tampered wrapper inspect failure")
+	}
+	traversal := filepath.Join(t.TempDir(), "traversal.kodoci")
+	writeTarWithTraversal(t, traversal)
+	if _, err := InspectOCIKodoci(traversal); err == nil {
+		t.Fatal("expected traversal wrapper inspect failure")
+	}
+}

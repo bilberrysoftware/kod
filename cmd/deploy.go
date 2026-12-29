@@ -46,6 +46,7 @@ Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot -j public_copy  # As above, but use the /public_copy/ project folder for containers instead of /kod/containers/
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -n mynamespace -d mycnpg         # Unpack, copy to registry, deploy to mynamespace
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-install -d mycnpg           # Unpack, copy to registry only (populates helm values files with new container locations)
+  kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodoci -r https://myregistry:8080 -d mycnpg                         # Also accepts .kodoci wrappers (extracts the exact .kodpkg internally)
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		//fmt.Println("deploy called")
@@ -88,13 +89,20 @@ Examples:
 
 		// TODO Check that helm/kubectl is logged into target cluster just prior to deployment (ignore if --no-install is set)
 
-		// unpack archive to a temporary folder
+		// unpack archive to a temporary folder (accepting .kodpkg or optional .kodoci)
 		fmt.Println("Unpacking kod package...")
-		tmpFolder, err := internal.DoUnpack(context.Background(), packagePath, false)
+		resolvedPackagePath, cleanupInput, err := resolveKodpkgInput(packagePath)
+		if err != nil {
+			fmt.Println("Error preparing package input:", err)
+			os.Exit(1)
+		}
+		defer cleanupInput()
+		tmpFolder, err := internal.DoUnpack(context.Background(), resolvedPackagePath, false)
 		if err != nil {
 			fmt.Println("Error performing unpack", err)
 			os.Exit(1)
 		}
+		cleanupInput()
 
 		fmt.Println("Reading kod-package.yaml")
 		kodPackage := types.Package{}
@@ -631,7 +639,7 @@ func init() {
 	deployCmd.Flags().BoolVar(&helmWait, "wait", false, "Pass the --wait parameter to the helm upgrade --install command")
 	deployCmd.Flags().BoolVar(&createSecret, "create-secret", false, "Create the registry secret from the docker logged in info. Uses the first secret named in the -s option as the name")
 	deployCmd.Flags().BoolVar(&noDigests, "no-digests", false, "Use only the tag value and not the SHA256 Digest when generating helm chart values files on deployment")
-	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg file to deploy")
+	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg or .kodoci file to deploy")
 	deployCmd.Flags().StringVarP(&deploymentName, "deployment", "d", "", "Deployment name for helm")
 	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace")
 	deployCmd.Flags().StringVarP(&registryUrl, "registry", "r", "", "The base URL for the container registry to use")
