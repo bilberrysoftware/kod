@@ -6,3 +6,4 @@ the kod CLI.
 - View the [Feature planning page](planning.md) to see our initial plans.
 - See the [Methods page](methods.md) to understand the internal workinds of kod.
 - See the [Architecture page](architecture.md) for a description of our philosophy to design and tool architecture
+- See [Populate and deploy roles](kodapp.md) for the `.kodapp` format, commands and persona separation

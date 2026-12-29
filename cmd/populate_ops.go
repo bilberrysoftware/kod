@@ -1,0 +1,322 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"kod/internal"
+	"kod/types"
+
+	"gopkg.in/yaml.v3"
+)
+
+func normaliseRegistryHost(registryUrl string) string {
+	host := strings.TrimSpace(registryUrl)
+	host = strings.TrimPrefix(host, "http://")
+	host = strings.TrimPrefix(host, "https://")
+	host = strings.TrimPrefix(host, "oci://")
+	return strings.TrimRight(host, "/")
+}
+
+func normaliseProjectPath(project string) string {
+	return strings.Trim(strings.TrimSpace(project), "/")
+}
+
+func validateKodAppDeployFlags(manifest types.KodAppManifest, registryChanged bool, registryUrl string, projectChanged bool, projectFolder string, requestNoDigests bool) error {
+	if registryChanged && normaliseRegistryHost(registryUrl) != manifest.Registry.Host {
+		return fmt.Errorf("-r/--registry %q does not match .kodapp registry %q", registryUrl, manifest.Registry.Host)
+	}
+	if projectChanged && normaliseProjectPath(projectFolder) != manifest.Registry.Project {
+		return fmt.Errorf("-j/--project %q does not match .kodapp project %q", projectFolder, manifest.Registry.Project)
+	}
+	if requestNoDigests && !manifest.Values.NoDigests {
+		return fmt.Errorf("--no-digests conflicts with kod-values.yaml generated with digests; re-run kod populate with --no-digests")
+	}
+	return nil
+}
+
+func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, error) {
+	fmt.Println("Reading kod-package.yaml")
+	kodPackage := types.Package{}
+	packageBytes, err := os.ReadFile(filepath.Join(tmpFolder, "kod-package.yaml"))
+	if err != nil {
+		return kodPackage, types.HintsFile{}, fmt.Errorf("error reading kod-package.yaml: %w", err)
+	}
+	if err := yaml.Unmarshal(packageBytes, &kodPackage); err != nil {
+		return kodPackage, types.HintsFile{}, fmt.Errorf("error parsing kod-package.yaml: %w", err)
+	}
+	hints := types.HintsFile{}
+	hintsBytes, err := os.ReadFile(filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version+"-hints.yaml"))
+	if err != nil {
+		return kodPackage, hints, fmt.Errorf("error reading hints file: %w", err)
+	}
+	if err := yaml.Unmarshal(hintsBytes, &hints); err != nil {
+		return kodPackage, hints, fmt.Errorf("error parsing hints file: %w", err)
+	}
+	return kodPackage, hints, nil
+}
+
+func populatedRepositoryPath(ctr types.ContainerImage, projectFolder string) string {
+	repoPath := ""
+	if strings.HasPrefix(projectFolder, "/") {
+		repoPath += projectFolder[1:]
+	} else {
+		repoPath += projectFolder
+	}
+	if ctr.Registry != "" {
+		repoPath += "/" + ctr.Registry
+	}
+	if !strings.HasSuffix(repoPath, "/") {
+		repoPath += "/"
+	}
+	return repoPath + ctr.Repository
+}
+
+// populateContainersIntoRegistry copies container tars into registryUrl using
+// skopeo and rewrites hints to the populated image references. In strict mode
+// (used by populate), missing archives fail instead of being skipped.
+func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, hints *types.HintsFile, registryUrl, projectFolder string, strict bool) (map[string]string, map[string]string, error) {
+	containerFileMap := make(map[string]string)
+	fallbackTagPaths := make(map[string]string)
+
+	fmt.Println("Loading container images into local registry...")
+	ctrRootFolder := filepath.Join(tmpFolder, "containers")
+	folder, err := os.Stat(ctrRootFolder)
+	if err != nil {
+		return containerFileMap, fallbackTagPaths, fmt.Errorf("containers folder %s does not exist", ctrRootFolder)
+	}
+	if !folder.IsDir() {
+		return containerFileMap, fallbackTagPaths, fmt.Errorf("containers folder %s is not a directory", ctrRootFolder)
+	}
+	fmt.Println("Reading containers within folder", ctrRootFolder)
+
+	regPath := normaliseRegistryHost(registryUrl)
+	for _, ctr := range kodPackage.Containers {
+		paths := []string{tmpFolder, "containers"}
+		paths = append(paths, strings.Split(ctr.Registry, "/")...)
+		paths = append(paths, strings.Split(ctr.Repository, "/")...)
+		ctrFolder := filepath.Join(paths...)
+
+		fmt.Println("Processing container with repository", ctr.Repository, "and tag", ctr.Tag)
+
+		repoPath := populatedRepositoryPath(ctr, projectFolder)
+
+		destPath := regPath + "/" + repoPath
+		finalPath := destPath + ":" + ctr.Tag
+
+		for hIdx, hint := range hints.Images {
+			if hint.PackagedImage.Registry == ctr.Registry &&
+				hint.PackagedImage.Tag == ctr.Tag &&
+				hint.PackagedImage.Repository == ctr.Repository {
+				hint.PackagedImage.Registry = regPath
+				hint.PackagedImage.Repository = repoPath
+				hint.PackagedImage.Tag = ctr.Tag
+				if ctr.Digest != "" {
+					hint.PackagedImage.Digest = ctr.Digest
+				}
+				hints.Images[hIdx] = hint
+				continue
+			}
+			if hint.PackagedImage.Registry == ctr.Registry &&
+				hint.PackagedImage.Repository == ctr.Repository {
+				fmt.Println("")
+				if !internal.ContainerVersionExists(kodPackage.Containers, hint.PackagedImage) {
+					fmt.Println("WARNING Hint has an invalid container tag. Setting to this available container tag. Reg:", hint.PackagedImage.Registry, "Repo:", hint.PackagedImage.Repository, "Tag:", hint.PackagedImage.Tag, "->", ctr.Tag)
+					hint.PackagedImage.Registry = regPath
+					hint.PackagedImage.Repository = repoPath
+					hint.PackagedImage.Tag = ctr.Tag
+					if ctr.Digest != "" {
+						hint.PackagedImage.Digest = ctr.Digest
+					}
+					hints.Images[hIdx] = hint
+					continue
+				}
+			}
+		}
+
+		ctrPath := filepath.Join(ctrFolder, ctr.Tag+".tar")
+		if _, err := os.Stat(ctrPath); err != nil {
+			if strict {
+				return containerFileMap, fallbackTagPaths, fmt.Errorf("container archive is missing: %s", ctrPath)
+			}
+			fmt.Println("WARNING: Container archive doesn't exist. Skipping copy of this archive. Archive path:", ctrPath)
+			continue
+		}
+		containerFileMap[regPath+"/"+repoPath+":"+ctr.Tag] = ctrPath
+		fallbackTagPaths[regPath+"/"+repoPath] = ctr.Tag
+
+		skopeoExec := exec.Command("skopeo", "copy", "docker-archive:"+ctrPath, "docker://"+finalPath, "--retry-times", "5")
+		fmt.Println("Executing", skopeoExec.String())
+		var skopeoOutput internal.SaveOutput
+		skopeoOutput.Prefix = "  \xF0\x9F\x9A\xA2 "
+		skopeoExec.Stdin = os.Stdin
+		skopeoExec.Stdout = &skopeoOutput
+		skopeoExec.Stderr = os.Stderr
+		if err := skopeoExec.Run(); err != nil {
+			fmt.Println("Error running skopeo copy. Try skopeo login", registryUrl, "first?", err, "details:", skopeoOutput.String())
+			return containerFileMap, fallbackTagPaths, fmt.Errorf("error running skopeo copy: %w", err)
+		}
+	}
+	return containerFileMap, fallbackTagPaths, nil
+}
+
+func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.HintsFile, additionalImagePullSecrets []string) {
+	for _, ipsh := range hints.ImagePullSecrets {
+		if "" != ipsh.SecretArrayPath {
+			parts := strings.Split(ipsh.SecretArrayPath, ".")
+			lastLevel := valuesFile
+			for pIdx, part := range parts {
+				if pIdx == len(parts)-1 {
+					var content []types.SecretReference
+					var secretArray []types.SecretReference
+					for _, value := range ipsh.PackagedSecrets {
+						secretArray = append(secretArray, value)
+					}
+					for _, value := range additionalImagePullSecrets {
+						secretArray = append(secretArray, types.SecretReference{Name: value})
+					}
+					for _, secret := range secretArray {
+						content = append(content, secret)
+					}
+					lastLevel[part] = content
+				} else {
+					nested, ok := hintNestedMap(lastLevel, part)
+					if !ok {
+						fmt.Println("DEBUG: intermediate level has value that isn't interface. Skipping secret hint:", ipsh, "part:", part, "parts:", parts)
+						break
+					}
+					lastLevel = nested
+				}
+			}
+		}
+		if "" != ipsh.SecretNamePath {
+			if "" != ipsh.EnabledFlagPath {
+				internal.SetRelativeMapValueBoolean(&valuesFile, "", ipsh.EnabledFlagPath, true)
+			}
+			var secretArray []types.SecretReference
+			for _, value := range ipsh.PackagedSecrets {
+				secretArray = append(secretArray, value)
+			}
+			for _, value := range additionalImagePullSecrets {
+				secretArray = append(secretArray, types.SecretReference{Name: value})
+			}
+			if len(secretArray) > 0 {
+				internal.SetRelativeMapValue(&valuesFile, "", ipsh.SecretNamePath, secretArray[0].Name)
+			}
+		}
+	}
+}
+
+func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool) map[string]interface{} {
+	valuesFile := map[string]interface{}{}
+	for _, hint := range hints.Images {
+		parts := strings.Split(hint.ParentPath, ".")
+		lastLevel := valuesFile
+		for pIdx, part := range parts {
+			if pIdx == len(parts)-1 {
+				content := hintLeafContentMap(lastLevel, part)
+				slashIdx := strings.LastIndex(hint.RepositoryPath, "/")
+				absolutePaths := slashIdx != -1
+				if absolutePaths {
+					nsPath := hint.RepositoryPath[:slashIdx]
+					namePath := hint.RepositoryPath[slashIdx+1:]
+					nsValue := ""
+					nameValue := hint.PackagedImage.Repository
+					actualSlashIdx := strings.LastIndex(hint.PackagedImage.Repository, "/")
+					if actualSlashIdx != -1 {
+						nsValue = hint.PackagedImage.Repository[:actualSlashIdx]
+						nameValue = hint.PackagedImage.Repository[actualSlashIdx+1:]
+					}
+					internal.SetRelativeMapValue(&valuesFile, hint.ParentPath, hint.RegistryPath, hint.PackagedImage.Registry)
+					internal.SetRelativeMapValue(&valuesFile, hint.ParentPath, nsPath, nsValue)
+					internal.SetRelativeMapValue(&valuesFile, hint.ParentPath, namePath, nameValue)
+				} else {
+					content[hint.RepositoryPath] = hint.PackagedImage.Repository
+					if hint.RegistryPath == hint.RepositoryPath+"./" {
+						if strings.HasSuffix(hint.PackagedImage.Registry, "/") {
+							content[hint.RepositoryPath] = hint.PackagedImage.Registry + content[hint.RepositoryPath]
+						} else {
+							content[hint.RepositoryPath] = hint.PackagedImage.Registry + "/" + content[hint.RepositoryPath]
+						}
+					} else {
+						content[hint.RegistryPath] = hint.PackagedImage.Registry
+					}
+					if hint.TagPath == hint.RepositoryPath+".:" {
+						if hint.DigestPath != hint.RepositoryPath+".@" {
+							content[hint.RepositoryPath] = content[hint.RepositoryPath] + ":" + hint.PackagedImage.Tag
+						}
+					} else {
+						content[hint.TagPath] = hint.PackagedImage.Tag
+					}
+					if !noDigests && hint.DigestPath != "" {
+						if hint.DigestPath == hint.RepositoryPath+".@" {
+							content[hint.RepositoryPath] = content[hint.RepositoryPath] + "@" + hint.PackagedImage.Digest
+						} else {
+							content[hint.DigestPath] = hint.PackagedImage.Digest
+						}
+					}
+				}
+
+				finalVersion := hint.PackagedImage.Tag
+				ctrId := hint.PackagedImage.Registry + "/" + hint.PackagedImage.Repository
+				ctrTarFile := containerFileMap[ctrId+":"+hint.PackagedImage.Tag]
+				if ctrTarFile == "" {
+					fmt.Println(fmt.Sprintf("WARNING: Version '%s' in helm chart for container '%s' isn't available in archive. Attempting fallback version", hint.PackagedImage.Tag, ctrId))
+					fallback := fallbackTagPaths[ctrId]
+					if fallback == "" {
+						fmt.Println(" - WARNING: No valid fallback tag value detected for container:", ctrId)
+					} else {
+						fmt.Println(" - Found valid fallback tag:", fallback)
+						finalVersion = fallback
+					}
+				}
+
+				if absolutePaths {
+					if hint.TagPath != "" {
+						internal.SetRelativeMapValue(&valuesFile, hint.ParentPath, hint.TagPath, finalVersion)
+					}
+					if hint.DigestPath != "" {
+						internal.SetRelativeMapValue(&valuesFile, hint.ParentPath, hint.DigestPath, hint.PackagedImage.Digest)
+					}
+				} else {
+					content[hint.TagPath] = finalVersion
+					lastLevel[part] = content
+				}
+			} else {
+				if nil == lastLevel[part] {
+					newIface := map[string]interface{}{}
+					lastLevel[part] = newIface
+				}
+				lastLevel = lastLevel[part].(map[string]interface{})
+			}
+		}
+	}
+	applyPullSecretOverrides(valuesFile, hints, additionalImagePullSecrets)
+	return valuesFile
+}
+
+func loadValuesFile(path string) (map[string]interface{}, error) {
+	valuesFile := map[string]interface{}{}
+	bytes, err := os.ReadFile(path)
+	if err != nil {
+		return valuesFile, err
+	}
+	if len(bytes) == 0 {
+		return valuesFile, nil
+	}
+	if err := yaml.Unmarshal(bytes, &valuesFile); err != nil {
+		return valuesFile, err
+	}
+	return valuesFile, nil
+}
+
+func writeValuesFile(path string, valuesFile map[string]interface{}) error {
+	bytes, err := yaml.Marshal(valuesFile)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, bytes, 0o644)
+}

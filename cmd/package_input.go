@@ -12,9 +12,14 @@ import (
 
 // resolveKodpkgInput accepts either a .kodpkg or an optional .kodoci wrapper.
 // A .kodoci wrapper is validated and safely extracted to a temporary directory;
-// the returned cleanup removes that temporary directory.
+// the returned cleanup removes that temporary directory. A .kodapp is a
+// deployment record and is rejected here.
 func resolveKodpkgInput(inputPath string) (string, func(), error) {
-	if !strings.HasSuffix(strings.ToLower(inputPath), ".kodoci") {
+	lower := strings.ToLower(inputPath)
+	if strings.HasSuffix(lower, ".kodapp") {
+		return "", func() {}, fmt.Errorf(".kodapp is a deployment record; use kod deploy -p <file.kodapp>")
+	}
+	if !strings.HasSuffix(lower, ".kodoci") {
 		return inputPath, func() {}, nil
 	}
 	tempDir, err := os.MkdirTemp("", "kod-kodoci-input-*")

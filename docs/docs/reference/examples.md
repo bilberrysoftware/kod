@@ -198,7 +198,20 @@ Please visit our
 [Issues page](https://github.com/bilberrysoftware/kod/issues) 
 and log an issue saying what you want to work on, and we'll help you contribute an example!
 
+## Populate and deploy-only workflow (`.kodapp`)
+
+```sh
+# Populate operator: copy images to the target registry and write a portable .kodapp
+kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
+
+# Deploy-only operator: no registry write credentials needed
+kod deploy -p ./cloudnative-pg.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
+```
+
+See [Populate and deploy roles](../devguide/kodapp.md) for the `.kodapp` schema, input precedence and auth assumptions.
+
 ## OCI wrapper examples (.kodoci)
+
 
 The optional OCI wrapper is local-first: create it, inspect it, move it through an air gap, then push or pull explicitly. Use `kod oci pack --arch <arch>` for existing archives whose architecture cannot be inferred.
 

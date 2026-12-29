@@ -43,6 +43,24 @@ kod unpack -p /tmp/kod-cloudnative-pg-VERSION.kodpkg
 
 In our testing we used version 0.28.0.
 
+## Optional: separating registry population from deployment
+
+If the person or system deploying to Kubernetes should not have registry write credentials,
+first populate the images into the registry and create a `.kodapp` archive:
+
+```shell
+kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
+```
+
+Then pass the `.kodapp` to the deploy-only environment and run:
+
+```shell
+kod deploy -p ./cloudnative-pg.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
+```
+
+See [Populate and deploy roles](devguide/kodapp.md) for the schema and auth assumptions. The
+single-command `.kodpkg` deploy below remains fully supported.
+
 ## Deploying the package with helm
 
 Now install the package. This copies the containers to your container registry, and the helm chart to your
