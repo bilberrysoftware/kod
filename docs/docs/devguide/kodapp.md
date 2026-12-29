@@ -47,7 +47,8 @@ Helm, kubectl, a kubeconfig or cluster permissions.
 
 1. **`.kodapp`** — deploy-only path. No `-r`, `-j`, `skopeo` login or registry write
    credentials are required. The recorded registry host and project are used from
-   `kod-app.yaml`. If `-r` or `-j` is supplied it must match the `.kodapp`
+   the `.kodapp` metadata (`kodapp.yaml` in the S08 G1 schema; current S07 runtime
+   reads `kod-app.yaml` until WP2 migrates). If `-r` or `-j` is supplied it must match the `.kodapp`
    metadata. `-s` and `--create-secret` remain deploy-time options and produce a
    temporary pull-secret overlay without modifying the `.kodapp`. `--no-digests`
    conflicts with a values file generated with digests unless the app was
@@ -64,54 +65,42 @@ overrides are applied in the existing order after the generated app values file.
 
 ## `.kodapp` layout
 
+The approved S08 G1 schema moves the container mapping into a sidecar overlay and
+keeps `kodapp.yaml` as a minimal metadata delta:
+
 ```text
 kod-app-<name>-<version>/
-├── kod-app.yaml                      # authoritative versioned manifest
-├── kod-package.yaml                  # unchanged source package manifest copy
-├── kod-compliance-report.yaml        # unchanged copy when present
-├── kod-values.yaml                   # generated Helm values with populated images
-└── charts/                           # unchanged chart tree, hints and package values
+├── kodapp.yaml                      # minimal metadata delta (format, provenance, registry, values options)
+├── kod-package.yaml                 # unchanged kernel package manifest copy (canonical identity and containers)
+├── kod-package-local.yaml           # mirror overlay adding local{...} per container (sole container mapping)
+├── kod-compliance-report.yaml       # unchanged copy when present
+├── kod-values.yaml                  # generated Helm values with populated images
+└── charts/                          # unchanged chart tree, hints and package-time values
 ```
 
-`kod-app.yaml` uses `format: kodapp` and `formatVersion: "1"` and records package
-identity/version/source `.kodpkg` digest, registry host/project, container
-original-to-populated mappings and the `values.noDigests` option. Unknown formats
-or unsupported format versions fail before Helm runs.
+The current S07 runtime still emits `kod-app.yaml` with embedded original/populated
+container mappings and does not yet write `kodapp.yaml`/`kod-package-local.yaml`.
+That runtime migration belongs to S08 WP2; this G1 step defines the schema, samples,
+validation and documentation only.
 
 ## Local provenance overlay (`kod-package-local.yaml`)
 
-`kod-package-local.yaml` is a separate package-level overlay that preserves the
-mapping from each original container reference in `kod-package.yaml` to its
-populated local copy using a `local{registry,repository,tag,digest}` object. It is
-also able to record read-only `.kodoci` wrapper metadata (`manifestDigest`,
-`kodpkgLayerDigest`, architecture) when provenance comes from a wrapper. A sample
-is provided at `examples/kod-package-local.yaml`.
+`kod-package-local.yaml` mirrors the kernel shape of `kod-package.yaml`
+(`types.Package`): its top level is exactly `type`, `name`, `version`, `sources`
+and `containers` in the same order. It has no `format`, `formatVersion`, `created`,
+`package`, `wrapper` or `registry` wrapper objects and does not repeat the package
+filename or SHA-256. Each container repeats the original `registry`, `repository`,
+`tag` and `digest` and adds only `local{registry,repository,tag,digest}`.
 
-The overlay is deliberately **not** written into the checksum-protected
-`kod-package.yaml`, `.kodpkg` archive or `.kodoci` OCI manifest/annotations. It is
-kept as a sidecar file so moving or editing it does not alter either immutable
-artefact or their digests.
+The sample pair is `examples/kod-package.yaml` and
+`examples/kod-package-local.yaml`:
 
 ```yaml
-format: kod-package-local
-formatVersion: "1"
-created: "2026-12-29T16:00:00Z"
-package:
-  name: demo
-  version: 1.0.0
-  type: helm
-  sources: [https://example.invalid/demo]
-  formatVersion: "0.2.0"
-  sha256: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-  filename: kod-demo-1.0.0.kodpkg
-wrapper:                                  # optional; present when derived from .kodoci
-  filename: kod-demo-1.0.0.kodoci
-  manifestDigest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
-  kodpkgLayerDigest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-  architecture: amd64
-registry:
-  host: registry.example.com:5000
-  project: kod/containers
+type: helm
+name: demo
+version: 1.0.0
+sources:
+  - https://example.invalid/demo
 containers:
   - registry: docker.io
     repository: example/app
@@ -124,25 +113,53 @@ containers:
       digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
 ```
 
-### Relationship to `.kodapp` container mappings
+The overlay is deliberately **not** written into the checksum-protected
+`kod-package.yaml`, `.kodpkg` archive or `.kodoci` OCI manifest/annotations. It is
+kept as a sidecar file so moving or editing it does not alter either immutable
+artefact or their digests.
 
-S07's `.kodapp` `kod-app.yaml` already records an original-to-populated mapping
-under `containers` using nested `original` and `populated` objects. The two
-formats share the same core relationship but serve different levels:
+## `.kodapp` metadata (`kodapp.yaml`)
 
-- `kod-app.yaml.containers` is the deployment record used by `kod deploy -p
-  <file.kodapp>` and is tied to the `.kodapp` values file and registry metadata.
-- `kod-package-local.yaml` is the package-oriented provenance overlay mirroring
-  `kod-package.yaml` entries with a `local` object and optional `.kodoci` wrapper
-  metadata. It can accompany an immutable `.kodpkg`/unpacked package and is not
-  itself a deployment manifest.
+Package filename, source format version and package SHA-256 (plus optional
+read-only `.kodoci` wrapper metadata) belong in `kodapp.yaml`, not in
+`kod-package-local.yaml`. `kodapp.yaml` is minimised to only the delta missing from
+the kernel package and local overlay: no duplicate package name/version/type/sources
+and no container mappings. The sample is `examples/kodapp.yaml`:
 
-Because the mappings overlap, WP2 should not maintain two independent copies. The
-recommended integration (subject to Adam/Guppy confirmation) is to generate
-`kod-package-local.yaml` as the canonical package-level provenance overlay during
-populate and derive or validate `kod-app.yaml.containers` against it. G1 defines
-the schema, sample and validation only; no `.kodapp`, populate or deploy behaviour
-is changed in this step.
+```yaml
+format: kodapp
+formatVersion: "1"
+created: "2026-12-29T16:00:00Z"
+creator:
+  name: kod
+  version: 0.3.0
+package:
+  filename: kod-demo-1.0.0.kodpkg
+  formatVersion: "0.2.0"
+  sha256: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+wrapper:                                  # optional; present when derived from .kodoci
+  filename: kod-demo-1.0.0.kodoci
+  manifestDigest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  kodpkgLayerDigest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  architecture: amd64
+registry:
+  host: registry.example.com:5000
+  project: kod/containers
+values:
+  file: kod-values.yaml
+  noDigests: false
+```
+
+### Relationship to S07 `.kodapp` container mappings
+
+S07's current `.kodapp` `kod-app.yaml` already records an original-to-populated
+mapping under `containers` using nested `original` and `populated` objects. In the
+reworked G1 schema that mapping is represented solely by `kod-package-local.yaml`:
+`.kodapp` will carry the preserved `kod-package.yaml`, the `kod-package-local.yaml`
+overlay and the minimal `kodapp.yaml` metadata delta, avoiding duplicate container
+mappings or package identity fields. WP2 must migrate `.kodapp` generation and
+consumption together with exact validation between the kernel package and its local
+overlay. G1 does not change S07 `.kodapp`, populate or deploy behaviour.
 
 ## Roles and auth assumptions
 

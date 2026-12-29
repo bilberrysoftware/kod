@@ -3,37 +3,8 @@ Copyright © 2026 Kod project Contributors
 */
 package types
 
-const (
-	KodPackageLocalFormat        = "kod-package-local"
-	KodPackageLocalFormatVersion = "1"
-)
-
-type KodPackageLocalPackage struct {
-	Name          string   `yaml:"name"`
-	Version       string   `yaml:"version"`
-	Type          string   `yaml:"type"`
-	Sources       []string `yaml:"sources,omitempty"`
-	FormatVersion string   `yaml:"formatVersion"`
-	SHA256        string   `yaml:"sha256"`
-	Filename      string   `yaml:"filename"`
-}
-
-// KodPackageLocalWrapper records read-only metadata from a .kodoci wrapper
-// without changing the wrapper manifest or layer bytes.
-type KodPackageLocalWrapper struct {
-	Filename          string `yaml:"filename"`
-	ManifestDigest    string `yaml:"manifestDigest"`
-	KodpkgLayerDigest string `yaml:"kodpkgLayerDigest"`
-	Architecture      string `yaml:"architecture"`
-}
-
-type KodPackageLocalRegistry struct {
-	Host    string `yaml:"host"`
-	Project string `yaml:"project"`
-}
-
-// KodPackageLocalContainer mirrors a kod-package.yaml container entry and adds
-// the populated local reference under local{registry,repository,tag,digest}.
+// KodPackageLocalContainer mirrors a container entry in kod-package.yaml and
+// adds the populated local reference under local{registry,repository,tag,digest}.
 type KodPackageLocalContainer struct {
 	Registry   string         `yaml:"registry,omitempty"`
 	Repository string         `yaml:"repository"`
@@ -42,15 +13,14 @@ type KodPackageLocalContainer struct {
 	Local      ContainerImage `yaml:"local"`
 }
 
-// KodPackageLocalManifest describes kod-package-local.yaml, a separate overlay
-// that preserves original-to-local container references without altering the
-// immutable kod-package.yaml, .kodpkg or .kodoci bytes.
-type KodPackageLocalManifest struct {
-	Format        string                     `yaml:"format"`
-	FormatVersion string                     `yaml:"formatVersion"`
-	Created       string                     `yaml:"created"`
-	Package       KodPackageLocalPackage     `yaml:"package"`
-	Wrapper       *KodPackageLocalWrapper    `yaml:"wrapper,omitempty"`
-	Registry      KodPackageLocalRegistry    `yaml:"registry"`
-	Containers    []KodPackageLocalContainer `yaml:"containers"`
+// KodPackageLocal mirrors the kernel shape of kod-package.yaml (types.Package)
+// with local container references added per container entry. It intentionally
+// carries no format metadata, package file digest or wrapper fields; those live
+// in kodapp.yaml.
+type KodPackageLocal struct {
+	Type       string                     `yaml:"type"`
+	Name       string                     `yaml:"name"`
+	Version    string                     `yaml:"version"`
+	Sources    []string                   `yaml:"sources,omitempty"`
+	Containers []KodPackageLocalContainer `yaml:"containers,omitempty"`
 }
