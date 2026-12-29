@@ -137,7 +137,7 @@ first.
 - [ ] Add support for local .tgz helm chart archives for `package -c`
 - [X] Done on Mon 06 Apr 2026 - Add support for `oci://` URLs for helm chart archives via `package -c`
 - [ ] OCI artifact support
-    - Note: Skopeo doesn't support remote OCI registries, so use regclient instead. See https://regclient.org/ 
+    - Note: Skopeo doesn't support remote OCI registries, so use ORAS instead. See https://oras.land/
     - See https://zotregistry.dev/v2.0.0/articles/workflow/ for an example OCI artifact workflow 
     - [ ] Add a populate command which is basically deploy with --no-install specified 
     - [ ] Store deployed/populated helm charts in a target OCI repository, if the registry supports OCI artifacts
@@ -169,6 +169,26 @@ first.
 - [ ] Ensure build badges are included in the README.md file
 - [ ] Add automated creation of an Issue (bug) if a CD build or integration test fails
 - Anything glaring I've missed...
+
+### v0.9.0 release - Day-two operations, supply-chain trust and interoperability
+
+- [ ] Add first-class instance inventory and day-two commands
+    - Record release name, namespace, package digest and values in use for each deployed instance
+    - Add `kod list` to list deployed instances and `kod remove <instance>` to remove a specific instance
+    - Build on the `.kodapp` populate/deploy record (v0.3.0)
+- [ ] Add configuration replay support (e.g. `--reuse-values`) using the recorded `.kodapp`/instance values
+- [ ] Add in-tool signing and verification
+    - Add `kod sign` and `kod verify` with Sigstore bundle support and cosign/notation interoperability
+    - Verify package and OCI manifest signatures, with a verify-before-deploy policy
+- [ ] Add a machine-readable output contract
+    - Add `--output json`
+    - Define stable exit codes and documented failure semantics for CI/CD automation
+- [ ] Add differential package support (`package --base <pkg>`) for media-only airgaps
+- [ ] Validate Helm values against the chart's `values.schema.json` and warn on unknown keys
+- [ ] Add multi-layer `.kodoci` support (design Option C) so chart, images and hints/values can be separate layers
+- [ ] Consider optional host-side pre/post-deploy hooks in `kod-package.yaml`, with no in-cluster runtime, subject to evidence of demand
+- [ ] Add a consumer-facing reusable GitHub Action and CI examples (`setup-kod`, `kod deploy`)
+- [ ] Publish positioning and comparison documentation ("why not uber-packages" and "Kod vs existing airgap packagers") with fair Zarf counterpoints
 
 ### v1.0.0 full release
 
@@ -567,7 +587,7 @@ first.
   - Alternatively, default to tar where it is available, and use the archives version as a backup alternative (extra file size overhead is minimal)
 - [X] Add examples to the help output of all kod commands. E.g. chart locally, chart on OCI url etc.
 - [X] Apply Linux Foundation standards to repo - code of conduct, contributing, security reporting, etc.
-- [X] Later when we use regclient: BUG: Local deployed image sha256 digest doesn't match one downloaded from source repo - do we need to use the --preserve-digests tag in skopeo copy?
+- [X] Later when we use ORAS: BUG: Local deployed image sha256 digest doesn't match one downloaded from source repo - do we need to use the --preserve-digests tag in skopeo copy?
 - [X] Ensure deploying a chart from a folder with a subchart still works
   - i.e. ensure helm dependency update is called to populate ./charts in the helm chart
   - Tested with downloaded cert-manager as that's relatively small
