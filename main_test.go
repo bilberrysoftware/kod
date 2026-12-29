@@ -21,6 +21,10 @@ type ContainerListResultType struct {
 /* State struct fetched via ContainerListResultKey for HelmChartProcessingResult and ContainerImageList tests */
 var ContainerListResult = ContainerListResultType{}
 
+// runIntegrationScenarios is set by main_integration_test.go when the
+// integration build tag is used. Default PR runs exclude @integration scenarios.
+var runIntegrationScenarios = false
+
 func thereIsANewHelmChartProcessingResult(ctx context.Context) (context.Context, error) {
 	ContainerListResult.ProcessingResult.Children = []types.HelmChartProcessingResult{}
 	ContainerListResult.ProcessingResult.Containers = []types.ContainerImage{}
@@ -74,11 +78,17 @@ func oneOfTheseContainersWith(ctx context.Context, registry, repository, tag, di
 }
 
 func TestFeatures(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	tags := "~@integration"
+	if runIntegrationScenarios {
+		tags = ""
+	}
 	suite := godog.TestSuite{
 		ScenarioInitializer: InitializeScenario,
 		Options: &godog.Options{
 			Format:   "pretty",
 			Paths:    []string{"features"},
+			Tags:     tags,
 			TestingT: t, // Testing instance that will run subtests.
 		},
 	}
@@ -94,4 +104,5 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I process the Helm Chart Processing Result to get a Container List$`, iProcessTheHelmChartProcessingResultToGetAContainerList)
 	ctx.Step(`^one of these containers with Registry \'(.*)\' and Repository \'(.*)' and Tag \'(.*)\' and Digest \'(.*)\'$`, oneOfTheseContainersWith)
 	ctx.Step(`^there should be (\d+) containers in the container list$`, thereShouldBeXContainersInTheContainerList)
+	InitializeWorkflowSteps(ctx)
 }

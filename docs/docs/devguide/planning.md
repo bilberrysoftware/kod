@@ -80,11 +80,11 @@ first.
     - [X] If container images missing on deploy — package container archive preflight before copy/Helm
     - [X] If no registry provided to populate or deploy — S09 validation before unpack/copy
     - [X] If the namespace doesn't exist and we don't have permissions to create it — kubectl namespace/permission check before Helm; no Helm attempt on failure
-- [ ] Write tests
-    - [ ] Modularise other functionality as required
-    - [ ] Create scenarios for all current functionality
-    - [ ] Ensure expected tests pass
-    - [ ] Write tests for failure options (E.g. bad URL, bad folder, strange characters etc) and ensure they are handled
+- [X] Done 29 Dec 2026 — Write tests
+    - [X] Modularise other functionality as required — small shared validation/precondition helpers; no broad refactor
+    - [X] Create scenarios for all current functionality — Godog workflows for packaging, `.kodoci` inspect/unpack, provenance, platform and failure inputs
+    - [X] Ensure expected tests pass — hermetic PR CI workflow and coverage matrix in devguide/testing.md
+    - [X] Write tests for failure options (E.g. bad URL, bad folder, strange characters etc) and ensure they are handled — table-driven validation, tampered wrapper and Godog failure scenarios
 
 ### v0.4.0 release - more complex chart installation use cases
 

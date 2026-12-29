@@ -42,6 +42,7 @@ nav:
       - Architecture: devguide/architecture.md
       - Populate and deploy roles: devguide/kodapp.md
       - Command input validation: devguide/validation.md
+      - Testing and CI: devguide/testing.md
 
 plugins:
   - search

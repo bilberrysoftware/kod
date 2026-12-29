@@ -10,6 +10,9 @@ func TestOCIRegistryCommandsAndFlagsRegistered(t *testing.T) {
 		name  string
 		flags []string
 	}{
+		{"pack", []string{"package", "output", "arch"}},
+		{"unpack", []string{"package", "output"}},
+		{"inspect", []string{"package", "json"}},
 		{"push", []string{"package", "registry-config", "insecure", "plain-http"}},
 		{"pull", []string{"output", "registry-config", "insecure", "plain-http"}},
 	} {
