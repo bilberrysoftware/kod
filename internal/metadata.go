@@ -21,6 +21,8 @@ func NormalisePackageMetadata(pkg *types.Package) {
 	}
 	if strings.TrimSpace(pkg.Arch) == "" {
 		pkg.Arch = runtime.GOARCH
+	} else if normalized, err := normalizeArchitecture(pkg.Arch); err == nil {
+		pkg.Arch = normalized
 	}
 }
 
@@ -108,6 +110,8 @@ func NormaliseKodPackageLocalMetadata(local *types.KodPackageLocal) {
 	}
 	if strings.TrimSpace(local.Arch) == "" {
 		local.Arch = runtime.GOARCH
+	} else if normalized, err := normalizeArchitecture(local.Arch); err == nil {
+		local.Arch = normalized
 	}
 }
 
@@ -124,6 +128,8 @@ func NormaliseKodAppMetadata(meta *types.KodAppMetadata) {
 	}
 	if strings.TrimSpace(meta.Arch) == "" {
 		meta.Arch = runtime.GOARCH
+	} else if normalized, err := normalizeArchitecture(meta.Arch); err == nil {
+		meta.Arch = normalized
 	}
 }
 

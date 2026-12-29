@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -24,6 +25,8 @@ var helmWait = false
 var createSecret = false
 var noDigests = false
 var deployAllowLatestTag = false
+var deployTargetOS string
+var deployTargetArch string
 var deploymentName = ""
 var targetNamespace = ""
 var registryUrl = ""
@@ -48,7 +51,9 @@ no registry write credentials or skopeo login are required; Helm deploys using t
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
 rejected by default for .kodpkg/.kodoci copies and .kodapp local overlays; pass
 --allow-latest-tag to allow them explicitly. .kodpkg/.kodoci copies also refuse to
-overwrite an existing destination tag with a different digest.
+overwrite an existing destination tag with a different digest. The package target
+platform defaults to the local CLI platform; use --os/--arch to validate against
+another deployment target, and mismatches fail clearly.
 
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'
@@ -69,8 +74,17 @@ Examples:
 			ProjectFolder:              projectFolder,
 			ValuesFiles:                valuesFiles,
 			AdditionalImagePullSecrets: additionalImagePullSecrets,
+			TargetOS:                   deployTargetOS,
+			TargetOSSet:                cmd.Flags().Changed("os"),
+			TargetArch:                 deployTargetArch,
+			TargetArchSet:              cmd.Flags().Changed("arch"),
 		}); err != nil {
 			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		targetOS, targetArch, targetErr := internal.ResolveTargetPlatform(deployTargetOS, deployTargetArch, cmd.Flags().Changed("os"), cmd.Flags().Changed("arch"))
+		if targetErr != nil {
+			fmt.Println("Error:", targetErr)
 			os.Exit(1)
 		}
 
@@ -149,6 +163,14 @@ Examples:
 				fmt.Println("Error validating .kodapp local overlay against package:", err)
 				os.Exit(1)
 			}
+			if err := internal.ValidateDeployPlatform(kodPackage.Arch, packagePath, targetOS, targetArch); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			if err := internal.ValidateDeployPlatform(kodPackage.Arch, appResult.Metadata.Package.Filename, targetOS, targetArch); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
 			if err := validateLocalOverlayContainerTags(appResult.Local, !noDigests, deployAllowLatestTag); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
@@ -183,6 +205,14 @@ Examples:
 
 			kodPackage, hints, err = loadPackageAndHints(tmpFolder)
 			if err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			if err := internal.ValidateDeployPlatform(kodPackage.Arch, packagePath, targetOS, targetArch); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			if err := internal.ValidateDeployPlatform(kodPackage.Arch, resolvedPackagePath, targetOS, targetArch); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}
@@ -331,6 +361,8 @@ func init() {
 	deployCmd.Flags().BoolVar(&createSecret, "create-secret", false, "Create the registry secret from the docker logged in info. Uses the first secret named in the -s option as the name")
 	deployCmd.Flags().BoolVar(&noDigests, "no-digests", false, "Use only the tag value and not the SHA256 Digest when generating helm chart values files on deployment")
 	deployCmd.Flags().BoolVar(&deployAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	deployCmd.Flags().StringVar(&deployTargetOS, "os", runtime.GOOS, "Deployment target operating system to validate against the package platform (defaults to the local CLI platform)")
+	deployCmd.Flags().StringVar(&deployTargetArch, "arch", runtime.GOARCH, "Deployment target architecture to validate against the package arch (defaults to the local CLI platform)")
 	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg, .kodoci or .kodapp file to deploy")
 	deployCmd.Flags().StringVarP(&deploymentName, "deployment", "d", "", "Deployment name for helm")
 	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace")

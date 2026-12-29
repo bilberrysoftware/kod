@@ -22,13 +22,18 @@ var (
 )
 
 type packageInputs struct {
-	ChartPath       string
-	ChartRegistry   string
-	ChartVersion    string
-	ChartVersionSet bool
-	ValuesFiles     []string
-	HideRegistries  []string
-	PackageOCI      bool
+	ChartPath         string
+	ChartRegistry     string
+	ChartVersion      string
+	ChartVersionSet   bool
+	ValuesFiles       []string
+	HideRegistries    []string
+	PackageOCI        bool
+	TargetOS          string
+	TargetOSSet       bool
+	TargetArch        string
+	TargetArchSet     bool
+	WrongArchWarnOnly bool
 }
 
 type populateInputs struct {
@@ -46,6 +51,10 @@ type deployInputs struct {
 	ProjectFolder              string
 	ValuesFiles                []string
 	AdditionalImagePullSecrets []string
+	TargetOS                   string
+	TargetOSSet                bool
+	TargetArch                 string
+	TargetArchSet              bool
 }
 
 type ociPackInputs struct {
@@ -413,6 +422,9 @@ func validateHideRegistriesInput(patterns []string) error {
 }
 
 func validatePackageInputs(in packageInputs) error {
+	if _, _, err := internal.ResolveTargetPlatform(in.TargetOS, in.TargetArch, in.TargetOSSet, in.TargetArchSet); err != nil {
+		return err
+	}
 	chartPath := in.ChartPath
 	if strings.TrimSpace(chartPath) == "" {
 		return errors.New("-c/--chart is required (folder path or remote chart path when -r is used)")
@@ -495,6 +507,9 @@ func validatePopulateInputs(in populateInputs) error {
 }
 
 func validateDeployInputs(in deployInputs) error {
+	if _, _, err := internal.ResolveTargetPlatform(in.TargetOS, in.TargetArch, in.TargetOSSet, in.TargetArchSet); err != nil {
+		return err
+	}
 	if strings.TrimSpace(in.PackagePath) == "" {
 		return errors.New("-p/--package is required (path to a .kodpkg, .kodoci or .kodapp file)")
 	}

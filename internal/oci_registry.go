@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -21,6 +22,10 @@ type OCIRegistryOptions struct {
 	RegistryConfig string
 	Insecure       bool
 	PlainHTTP      bool
+	// PlatformFilename appends -<os>-<arch> before the generated .kodoci
+	// extension. Command callers set this for pull; internal callers retain
+	// exact output path behaviour by default.
+	PlatformFilename bool
 }
 
 type OCIKodociSummary struct {
@@ -504,6 +509,25 @@ func PullOCIKodoci(sourceRef, outputPath string, opts OCIRegistryOptions) (OCIPu
 			return result, err
 		}
 		destinationPath = defaultName
+	}
+	if opts.PlatformFilename {
+		platformOS := runtime.GOOS
+		if parsedOS, _, ok := ParsePlatformSuffix(info.LayerTitle); ok {
+			platformOS = parsedOS
+		}
+		platformArch := strings.TrimSpace(info.Architecture)
+		if normalized, normErr := normalizeArchitecture(platformArch); normErr == nil {
+			platformArch = normalized
+		} else {
+			platformArch = runtime.GOARCH
+		}
+		destinationPath = ArchiveFilenameForPlatform(destinationPath, platformOS, platformArch)
+		if stat, statErr := os.Stat(destinationPath); statErr == nil {
+			if stat.IsDir() {
+				return result, fmt.Errorf("output path %q is a directory; specify a .kodoci file path", destinationPath)
+			}
+			return result, fmt.Errorf("output file %q already exists", destinationPath)
+		}
 	}
 	absDestination, err := filepath.Abs(destinationPath)
 	if err != nil {

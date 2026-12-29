@@ -70,11 +70,11 @@ first.
     - Pre-copy destination digest check in populate/deploy (and cached package archive check) names both references/digests, refuses overwrite and allows identical digests; `.kodoci` wrapper digest validation remains with the OCI/ORAS path
 - [X] Done 29 Dec 2026 — Check for different versions of the same container image being used, and output a warning to CLI
     - Warns on package image resolution when one registry/repository has multiple distinct tags/digests; lists repository and versions, exits 0; ignores identical duplicates and different repositories; oci wrapper commands remain outside
-- [ ] Allow specification of target architecture, or all in the same - default to current platform arch and allow --arch=all and --arch=arm64 etc?
-    - If specified, place name of target architecture in the archive file name
-    - Add specification of container architecture for deployment, if supported by skopeo (i.e. from 'all' archs archive)
-        - We should probably not allow '--arch all', to make the point that you should copy the right file to the right arch, and invoke kod multiple times
-    - Add specification of target platform (Windows, Linux, MacOS et al) via --os flag in package
+- [X] Done 29 Dec 2026 — Allow specification of target architecture and platform (one target per invocation; no --arch=all)
+    - Generated `.kodpkg`/`.kodoci`/`.kodapp` filenames append `-<os>-<arch>` before the extension; default OS/arch is the local CLI platform
+    - `package` supports `--os` and `--arch` overrides, propagates `arch` into package/local/app metadata and `package --oci` wrapper creation, and selects the target image platform
+    - `package` fails by default when an image lacks the target platform; `--wrong-arch-warn-only` downgrades that to a warning
+    - `deploy` validates recorded `arch` and filename platform against the local or supplied target platform and rejects mismatches
 - [ ] Ensure kod still fails fast
     - [ ] If not logged in on populate or deploy
     - [ ] If container images missing on deploy

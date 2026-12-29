@@ -50,12 +50,13 @@ first populate the images into the registry and create a `.kodapp` archive:
 
 ```shell
 kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
+# Writes cloudnative-pg-<os>-<arch>.kodapp
 ```
 
 Then pass the `.kodapp` to the deploy-only environment and run:
 
 ```shell
-kod deploy -p ./cloudnative-pg.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
+kod deploy -p ./cloudnative-pg-linux-amd64.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
 ```
 
 See [Populate and deploy roles](devguide/kodapp.md) for the schema and auth assumptions. The
@@ -139,6 +140,7 @@ kod oci push -p /tmp/kod-cloudnative-pg-0.28.0.kodoci registry.example.com/kod/c
 
 # Pull elsewhere (tag or digest), with no implicit unpack or deploy
 kod oci pull registry.example.com/kod/cloudnative-pg:0.28.0 -o ./pulled.kodoci
+# Writes pulled-<os>-<arch>.kodoci
 kod oci unpack -p ./pulled.kodoci -o ./deploy-src
 kod deploy -p ./deploy-src/kod-cloudnative-pg-0.28.0.kodpkg -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
 

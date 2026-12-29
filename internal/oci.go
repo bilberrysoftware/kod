@@ -74,6 +74,10 @@ type OCIPackOptions struct {
 	Architecture       string
 	ArchitectureSource string
 	CreatorVersion     string
+	// PlatformFilename appends -<os>-<arch> before the output extension,
+	// replacing any existing recognised platform suffix. Command callers set
+	// this; internal callers retain exact output path behaviour by default.
+	PlatformFilename bool
 }
 
 type OCIPackResult struct {
@@ -157,6 +161,12 @@ func parseOrasVersion(output string) (int, int, int, string, error) {
 func ValidateOCIArchitecture(arch string) error {
 	_, err := normalizeArchitecture(arch)
 	return err
+}
+
+// NormalizeArchitecture returns the canonical architecture name accepted by
+// OCI wrapper metadata and platform selection.
+func NormalizeArchitecture(arch string) (string, error) {
+	return normalizeArchitecture(arch)
 }
 
 func normalizeArchitecture(arch string) (string, error) {
@@ -789,7 +799,12 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	if err != nil {
 		return result, err
 	}
-	if strings.TrimSpace(outputPath) == "" {
+	if opts.PlatformFilename {
+		if strings.TrimSpace(outputPath) == "" {
+			outputPath = strings.TrimSuffix(absPackagePath, filepath.Ext(absPackagePath)) + ".kodoci"
+		}
+		outputPath = ArchiveFilenameForPlatform(outputPath, PlatformOSFromFilenameOrDefault(absPackagePath), architecture)
+	} else if strings.TrimSpace(outputPath) == "" {
 		outputPath = strings.TrimSuffix(absPackagePath, filepath.Ext(absPackagePath)) + ".kodoci"
 	}
 	absOutputPath, err := filepath.Abs(outputPath)

@@ -53,9 +53,9 @@ var ociPackCmd = &cobra.Command{
 .kodpkg or contacting a registry. Requires the external ORAS CLI v1.5.0 or later.
 
 Examples:
-  kod oci pack -p /tmp/kod-demo-1.0.0.kodpkg                            # Writes /tmp/kod-demo-1.0.0.kodoci
+  kod oci pack -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg               # Writes /tmp/kod-demo-1.0.0-linux-amd64.kodoci
   kod oci pack -p /tmp/legacy.kodpkg --arch amd64                       # Explicit architecture for an imported archive
-  kod oci pack -p /tmp/kod-demo-1.0.0.kodpkg -o ./inspect/demo.kodoci   # Explicit output path
+  kod oci pack -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg -o ./inspect/demo.kodoci   # Explicit base path; platform suffix is applied
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validateOCIPackInputs(ociPackInputs{
@@ -67,7 +67,7 @@ Examples:
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
-		options := internal.OCIPackOptions{CreatorVersion: version}
+		options := internal.OCIPackOptions{CreatorVersion: version, PlatformFilename: true}
 		if ociPackArch != "" {
 			options.Architecture = ociPackArch
 			options.ArchitectureSource = "flag"
@@ -164,7 +164,8 @@ var ociPullCmd = &cobra.Command{
 	Long: `Pulls the exact OCI manifest and blobs for a Kod wrapper from a registry using
 ORAS, verifies the OCI layout and digests, and writes a local .kodoci file. No
 unpack or deploy occurs automatically. The default output filename is
-kod-<name>-<version>.kodoci in the current directory; use -o to override it.
+kod-<name>-<version>-<os>-<arch>.kodoci in the current directory; use -o to override the
+base name (the -<os>-<arch> suffix is applied before .kodoci).
 
 Examples:
   kod oci pull registry.example.com/kod/demo:1.0.0
@@ -186,9 +187,10 @@ Examples:
 			os.Exit(1)
 		}
 		result, err := internal.PullOCIKodoci(args[0], ociPullOutputPath, internal.OCIRegistryOptions{
-			RegistryConfig: ociPullRegistryConfig,
-			Insecure:       ociPullInsecure,
-			PlainHTTP:      ociPullPlainHTTP,
+			RegistryConfig:   ociPullRegistryConfig,
+			Insecure:         ociPullInsecure,
+			PlainHTTP:        ociPullPlainHTTP,
+			PlatformFilename: true,
 		})
 		if err != nil {
 			fmt.Println("Error pulling OCI wrapper:", err)
@@ -275,7 +277,7 @@ func init() {
 	ociPushCmd.Flags().StringVarP(&ociPushPackagePath, "package", "p", "", ".kodoci file to push")
 	addOCIRegistryFlags(ociPushCmd, &ociPushRegistryConfig, &ociPushInsecure, &ociPushPlainHTTP)
 
-	ociPullCmd.Flags().StringVarP(&ociPullOutputPath, "output", "o", "", "Output .kodoci path (default: kod-<name>-<version>.kodoci in current directory)")
+	ociPullCmd.Flags().StringVarP(&ociPullOutputPath, "output", "o", "", "Output .kodoci path; -<os>-<arch> is appended before .kodoci (default: kod-<name>-<version>-<os>-<arch>.kodoci in current directory)")
 	addOCIRegistryFlags(ociPullCmd, &ociPullRegistryConfig, &ociPullInsecure, &ociPullPlainHTTP)
 
 	ociInspectCmd.Flags().StringVarP(&ociInspectPackagePath, "package", "p", "", ".kodoci file to inspect")

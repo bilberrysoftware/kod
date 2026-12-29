@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -37,7 +38,8 @@ kod-app.yaml metadata delta with top-level arch and package checksums.
 The input .kodpkg/.kodoci is not modified or repackaged. Container images tagged
 'latest' (or with an absent tag) are rejected by default; pass --allow-latest-tag
 to allow them explicitly. Before copying each image, Kod refuses to overwrite a
-destination tag that already exists with a different digest.
+destination tag that already exists with a different digest. Generated .kodapp
+filenames include the package target platform as -<os>-<arch> before the extension.
 
 The populate role needs skopeo and registry write credentials only; it does not
 require Helm, kubectl or cluster access. The resulting .kodapp can be passed to
@@ -119,6 +121,23 @@ Examples:
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		packageArch, archErr := internal.NormalizeArchitecture(kodPackage.Arch)
+		if archErr != nil {
+			fmt.Println("Error: package has invalid architecture:", archErr)
+			os.Exit(1)
+		}
+		if packageArch == "multi" {
+			fmt.Println("Error: package architecture \"multi\" is not a single target architecture")
+			os.Exit(1)
+		}
+		targetOS := runtime.GOOS
+		if suffixOS, suffixArch, ok := internal.ParsePlatformSuffix(filepath.Base(absInput)); ok {
+			if suffixArch != packageArch {
+				fmt.Println("Error: input filename records architecture", suffixArch, "but package metadata arch is", packageArch)
+				os.Exit(1)
+			}
+			targetOS = suffixOS
+		}
 		containerFileMap, fallbackTagPaths, err := populateContainersIntoRegistry(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
 		if err != nil {
 			fmt.Println("Error populating containers:", err)
@@ -167,7 +186,7 @@ Examples:
 		localOverlay := types.KodPackageLocal{
 			Format:        types.KodPackageLocalFormat,
 			FormatVersion: types.KodPackageLocalFormatVersion,
-			Arch:          kodPackage.Arch,
+			Arch:          packageArch,
 			Type:          kodPackage.Type,
 			Name:          kodPackage.Name,
 			Version:       kodPackage.Version,
@@ -205,7 +224,7 @@ Examples:
 		manifest := types.KodAppMetadata{
 			Format:        types.KodAppFormat,
 			FormatVersion: types.KodAppFormatVersion,
-			Arch:          kodPackage.Arch,
+			Arch:          packageArch,
 			Created:       time.Now().UTC().Format(time.RFC3339),
 			Creator:       types.KodAppCreator{Name: "kod", Version: version},
 			Package: types.KodAppMetadataPackage{
@@ -235,6 +254,7 @@ Examples:
 		if outputPath == "" {
 			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+".kodapp")
 		}
+		outputPath = internal.ArchiveFilenameForPlatform(outputPath, targetOS, packageArch)
 		if err := internal.ArchiveKodApp(appRoot, outputPath); err != nil {
 			fmt.Println("Error creating .kodapp archive:", err)
 			os.Exit(1)
@@ -252,7 +272,7 @@ func init() {
 	populateCmd.Flags().StringVarP(&populatePackagePath, "package", "p", "", ".kodpkg or .kodoci file to populate")
 	populateCmd.Flags().StringVarP(&populateRegistryUrl, "registry", "r", "", "Target container registry URL/host for populated images")
 	populateCmd.Flags().StringVarP(&populateProjectFolder, "project", "j", "kod/containers", "Project path within the target registry")
-	populateCmd.Flags().StringVarP(&populateOutputPath, "output", "o", "", "Output .kodapp path (default: beside input as kod-<name>-<version>.kodapp)")
+	populateCmd.Flags().StringVarP(&populateOutputPath, "output", "o", "", "Output .kodapp path; -<os>-<arch> is appended before .kodapp (default: beside input as kod-<name>-<version>-<os>-<arch>.kodapp)")
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
 	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
 }

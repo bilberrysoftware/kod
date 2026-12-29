@@ -22,10 +22,12 @@ unchanged.
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
 | `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images; default rejects them with a pinned-tag suggestion |
-| `package` | `--arch`, `--os`, `--wrong-arch-warn-only` | future | n/a | Reserved for S13 target selection; not registered in 0.3.0 S09 and therefore currently rejected as unknown flags by Cobra |
+| `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
+| `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
+| `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
 | `oci pack` | `-p/--package` | yes | none | Existing regular `.kodpkg` file |
-| `oci pack` | `-o/--output` | no | beside input as `.kodoci` | If provided must end in `.kodoci` and must not be a directory |
-| `oci pack` | `--arch` | no | inferred | If provided must be non-empty and a supported architecture/alias; must agree with package top-level `arch` when present; `--os` is reserved for S13 |
+| `oci pack` | `-o/--output` | no | beside input as `.kodoci` | If provided must end in `.kodoci` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename OS (or local CLI OS) and selected arch |
+| `oci pack` | `--arch` | no | inferred | If provided must be non-empty and a supported architecture/alias; must agree with package top-level `arch` when present; `-<os>-<arch>` is applied to the generated `.kodoci` filename |
 | `oci unpack` | `-p/--package` | yes | none | Existing regular `.kodoci` file |
 | `oci unpack` | `-o/--output` | no | `.` | If it exists it must be a directory, not a file |
 | `oci push` | `-p/--package` | yes | none | Existing regular `.kodoci` file |
@@ -33,7 +35,7 @@ unchanged.
 | `oci push` | `--registry-config` | no | none | If provided must be an existing regular file |
 | `oci push` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS after local wrapper validation |
 | `oci pull` | source argument | yes, exactly one | none | `registry/repo[:tag|@sha256:digest]` reference; tag or digest required, no scheme or credentials |
-| `oci pull` | `-o/--output` | no | `kod-<name>-<version>.kodoci` | If provided must end in `.kodoci`, must not exist, and must not be a directory |
+| `oci pull` | `-o/--output` | no | `kod-<name>-<version>-<os>-<arch>.kodoci` | If provided must end in `.kodoci`, must not exist, and must not be a directory; `-<os>-<arch>` is appended before the extension |
 | `oci pull` | `--registry-config` | no | none | Existing regular file if provided |
 | `oci pull` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS |
 | `oci inspect` | `-p/--package` | yes | none | Existing regular `.kodoci` file; offline |
@@ -41,7 +43,7 @@ unchanged.
 | `populate` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected as already populated |
 | `populate` | `-r/--registry` | yes | none | Host or `http://`/`https://` URL with optional port; no credentials, query, fragment or path |
 | `populate` | `-j/--project` | no | `kod/containers` | If provided must have valid non-empty path segments (no `.`/`..`), no whitespace/control characters or `\\?#@:` |
-| `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>.kodapp` | If provided must end in `.kodapp` and must not be a directory |
+| `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>-<os>-<arch>.kodapp` | If provided must end in `.kodapp` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename platform (or local CLI OS) and package `arch` |
 | `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
 | `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
 | `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
@@ -53,13 +55,68 @@ unchanged.
 | `deploy` | `-s/--imagePullSecrets` | no, repeatable | none | Every entry must be a valid Kubernetes secret name (DNS-1123 subdomain) |
 | `deploy` | `--no-install`, `--cleanup`, `--insecure-no-verify`, `--wait`, `--create-secret`, `--no-digests` | no | `false` | Booleans; `--create-secret` uses the first `-s` name and warns if none is given; `--no-digests` conflicts with `.kodapp` values generated with digests |
 | `deploy` | `--allow-latest-tag` | no | `false` | Bool; allows latest-tag images in `.kodpkg`/`.kodoci` copies and `.kodapp` local overlays; default rejects them |
+| `deploy` | `--os` | no | local CLI OS | Deployment target OS to validate against the recorded package platform; mismatches fail clearly |
+| `deploy` | `--arch` | no | local CLI arch | Deployment target architecture to validate against package `arch` and any filename platform suffix; mismatches fail clearly |
 | `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
 | `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
 
-`--arch/--os` on `package` and `--wrong-arch-warn-only` are planned with S13 target
-architecture support and are not registered in this sprint. `deploy` and `populate`
-do not have `--json`; the only current `--json` option is `oci inspect --json`.
-The `oci` parent command has subcommands only.
+`deploy` and `populate` do not have `--json`; the only current `--json` option is
+`oci inspect --json`. The `oci` parent command has subcommands only.
+
+## Target platform, architecture and archive naming
+
+Kod builds and deploys one target platform per invocation. `kod package` defaults
+to the local CLI `GOOS`/`GOARCH`; `--os` and `--arch` override the target for that
+invocation. `--arch=all` and `--arch=multi` are not supported: run Kod once for each
+target platform. `kod package --oci` propagates the selected `arch` into the
+`.kodoci` wrapper annotation and writes top-level `arch` consistently into
+`kod-package.yaml`, `kod-package-local.yaml` and `kod-app.yaml`.
+
+Every generated `.kodpkg`, `.kodoci` and `.kodapp` filename appends `-<os>-<arch>`
+before the extension, retaining existing prefixes such as `kod-`:
+
+```text
+kod-demo-1.0.0-linux-amd64.kodpkg
+kod-demo-1.0.0-linux-amd64.kodoci
+kod-demo-1.0.0-linux-amd64.kodapp
+```
+
+Explicit `-o` paths in `populate`, `oci pack` and `oci pull` retain their base name
+and receive the same platform suffix rather than duplicating an existing suffix.
+`kod populate` derives the platform from the input package filename suffix (or the
+local CLI OS when absent) and the package's top-level `arch`; the `.kodapp` metadata
+and local overlay keep that same `arch`. Legacy packages and `.kodapp` archives
+without a platform suffix remain readable.
+
+`kod deploy` defaults its target platform to the local CLI platform; `--os`/`--arch`
+select another deployment target. Before copying containers or running Helm, Kod
+validates the `.kodpkg`/`.kodoci`/`.kodapp` top-level `arch` and any platform
+recorded in the archive/package filename against that target and rejects
+mismatches with a clear error. No emulation is attempted and a single-target
+package must not be assumed to contain other platform variants.
+
+During `kod package`, `skopeo inspect`/`copy` use the selected target platform
+overrides. If an image reports a different OS/architecture or its manifest has no
+matching platform, packaging fails by default and names the image and target
+platform. `--wrong-arch-warn-only` downgrades that specific failure to a warning and
+continues, for charts that conditionally reference images for other architectures.
+
+```sh
+# Package once per target platform (example explicit target)
+kod package -c ./charts/demo --os linux --arch arm64
+kod package -c ./charts/demo --oci
+
+# Cross-arch populate/deploy (filenames carry -linux-arm64)
+kod populate -p ./kod-demo-1.0.0-linux-arm64.kodpkg -r https://registry.example:5000
+kod deploy -p ./kod-demo-1.0.0-linux-arm64.kodapp -n demo -d demo --os linux --arch arm64
+
+# Package despite an image unavailable for the requested architecture
+kod package -c ./charts/demo --arch arm64 --wrong-arch-warn-only
+```
+
+The `.kodoci` wrapper is a single-target OCI wrapper around the exact `.kodpkg`;
+`kod oci pack --arch` keeps its shared architecture validation and does not add
+`--arch=all` or multi-variant packaging.
 
 ## No-latest-tag policy
 
@@ -84,8 +141,8 @@ kod package -c ./charts/demo
 
 # Explicit override for packaging, populating or deploying a latest-tag image
 kod package -c ./charts/demo --allow-latest-tag
-kod populate -p ./kod-demo-1.0.0.kodpkg -r https://registry.example:5000 --allow-latest-tag
-kod deploy -p ./kod-demo-1.0.0.kodapp -n demo -d demo --allow-latest-tag
+kod populate -p ./kod-demo-1.0.0-linux-amd64.kodpkg -r https://registry.example:5000 --allow-latest-tag
+kod deploy -p ./kod-demo-1.0.0-linux-amd64.kodapp -n demo -d demo --allow-latest-tag
 ```
 
 The `.kodoci` wrapper commands (`oci pack`, `oci unpack`, `oci push`, `oci pull`,

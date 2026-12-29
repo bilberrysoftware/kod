@@ -202,10 +202,11 @@ and log an issue saying what you want to work on, and we'll help you contribute 
 
 ```sh
 # Populate operator: copy images to the target registry and write a portable .kodapp
+# The generated filename receives the package platform suffix, e.g. cloudnative-pg-linux-amd64.kodapp
 kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
 
-# Deploy-only operator: no registry write credentials needed
-kod deploy -p ./cloudnative-pg.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
+# Deploy-only operator: no registry write credentials needed (use the generated platform-suffixed name)
+kod deploy -p ./cloudnative-pg-linux-amd64.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
 ```
 
 See [Populate and deploy roles](../devguide/kodapp.md) for the `.kodapp` schema, input precedence and auth assumptions.

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -107,12 +108,14 @@ func savePopulateGlobals() func() {
 	oldProject := populateProjectFolder
 	oldOutput := populateOutputPath
 	oldNoDigests := populateNoDigests
+	oldAllowLatest := populateAllowLatestTag
 	return func() {
 		populatePackagePath = oldPackage
 		populateRegistryUrl = oldRegistry
 		populateProjectFolder = oldProject
 		populateOutputPath = oldOutput
 		populateNoDigests = oldNoDigests
+		populateAllowLatestTag = oldAllowLatest
 	}
 }
 
@@ -130,6 +133,9 @@ func saveDeployGlobals() func() {
 	oldHelmWait := helmWait
 	oldCreateSecret := createSecret
 	oldNoDigests := noDigests
+	oldAllowLatest := deployAllowLatestTag
+	oldTargetOS := deployTargetOS
+	oldTargetArch := deployTargetArch
 	return func() {
 		packagePath = oldPackagePath
 		deploymentName = oldDeploymentName
@@ -144,6 +150,9 @@ func saveDeployGlobals() func() {
 		helmWait = oldHelmWait
 		createSecret = oldCreateSecret
 		noDigests = oldNoDigests
+		deployAllowLatestTag = oldAllowLatest
+		deployTargetOS = oldTargetOS
+		deployTargetArch = oldTargetArch
 	}
 }
 
@@ -178,13 +187,14 @@ func TestPopulateAndDeployFromKodappIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	appPath := filepath.Join(work, "kod-demo-1.0.0.kodapp")
+	rawAppPath := filepath.Join(work, "kod-demo-1.0.0.kodapp")
+	appPath := internal.ArchiveFilenameForPlatform(rawAppPath, runtime.GOOS, "amd64")
 	restorePopulate := savePopulateGlobals()
 	defer restorePopulate()
 	populatePackagePath = pkgPath
 	populateRegistryUrl = "https://registry.example"
 	populateProjectFolder = "kod/containers"
-	populateOutputPath = appPath
+	populateOutputPath = rawAppPath
 	populateNoDigests = false
 	populateCmd.Run(populateCmd, nil)
 
@@ -346,13 +356,14 @@ func TestPopulateFromKodociInput(t *testing.T) {
 	t.Setenv("PATH", binDir+":/usr/bin:/bin:"+filepath.Dir(mustLookPath(t, "oras")))
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("SKOPEO_LOG", filepath.Join(t.TempDir(), "skopeo.log"))
-	appPath := filepath.Join(work, "from-kodoci.kodapp")
+	rawAppPath := filepath.Join(work, "from-kodoci.kodapp")
+	appPath := internal.ArchiveFilenameForPlatform(rawAppPath, runtime.GOOS, "amd64")
 	restorePopulate := savePopulateGlobals()
 	defer restorePopulate()
 	populatePackagePath = ociPath
 	populateRegistryUrl = "https://registry.example"
 	populateProjectFolder = "kod/containers"
-	populateOutputPath = appPath
+	populateOutputPath = rawAppPath
 	populateNoDigests = false
 	populateCmd.Run(populateCmd, nil)
 	beforeBytes, err := os.ReadFile(ociPath)
@@ -461,13 +472,14 @@ func TestPopulateNoDigestsOption(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("SKOPEO_LOG", filepath.Join(t.TempDir(), "skopeo.log"))
 	pkgPath := makeCmdTestKodpkg(t, work)
-	appPath := filepath.Join(work, "kod-demo-1.0.0-nodigests.kodapp")
+	rawAppPath := filepath.Join(work, "kod-demo-1.0.0-nodigests.kodapp")
+	appPath := internal.ArchiveFilenameForPlatform(rawAppPath, runtime.GOOS, "amd64")
 	restorePopulate := savePopulateGlobals()
 	defer restorePopulate()
 	populatePackagePath = pkgPath
 	populateRegistryUrl = "https://registry.example"
 	populateProjectFolder = "kod/containers"
-	populateOutputPath = appPath
+	populateOutputPath = rawAppPath
 	populateNoDigests = true
 	populateCmd.Run(populateCmd, nil)
 
@@ -550,13 +562,14 @@ func TestPopulateLegacyKodpkgWithoutArchRemainsReadable(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("SKOPEO_LOG", filepath.Join(t.TempDir(), "skopeo.log"))
 	pkgPath := makeLegacyCmdTestKodpkg(t, work)
-	appPath := filepath.Join(work, "kod-legacy-1.0.0.kodapp")
+	rawAppPath := filepath.Join(work, "kod-legacy-1.0.0.kodapp")
+	appPath := internal.ArchiveFilenameForPlatform(rawAppPath, runtime.GOOS, runtime.GOARCH)
 	restorePopulate := savePopulateGlobals()
 	defer restorePopulate()
 	populatePackagePath = pkgPath
 	populateRegistryUrl = "https://registry.example"
 	populateProjectFolder = "kod/containers"
-	populateOutputPath = appPath
+	populateOutputPath = rawAppPath
 	populateNoDigests = false
 	populateCmd.Run(populateCmd, nil)
 

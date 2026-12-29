@@ -33,8 +33,10 @@ the populated image references, and writes the `.kodapp` atomically. The source
 - `-r/--registry`: required target registry URL or host; credentials come from
   `skopeo login`, never from a URL.
 - `-j/--project`: project path, default `kod/containers`.
-- `-o/--output`: output `.kodapp` path ending in `.kodapp`; default is
-  `kod-<name>-<version>.kodapp` beside the input.
+- `-o/--output`: output `.kodapp` path ending in `.kodapp`; `-<os>-<arch>` is
+  appended before the extension using the input filename platform (or local CLI OS)
+  and package `arch`; default is `kod-<name>-<version>-<os>-<arch>.kodapp` beside the
+  input.
 - `--no-digests`: generate `kod-values.yaml` without digest overrides and record
   `values.noDigests: true`.
 
@@ -155,11 +157,11 @@ creator:
   name: kod
   version: 0.3.0
 package:
-  filename: kod-demo-1.0.0.kodpkg
+  filename: kod-demo-1.0.0-linux-amd64.kodpkg
   formatVersion: "1"
   sha256: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 wrapper:                                  # optional; present when derived from .kodoci
-  filename: kod-demo-1.0.0.kodoci
+  filename: kod-demo-1.0.0-linux-amd64.kodoci
   manifestDigest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
   kodpkgLayerDigest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 registry:
@@ -185,15 +187,22 @@ references), and legacy S07 archives are still accepted both by extraction and b
 ### Architecture metadata
 
 `arch` is a top-level field in `kod-package.yaml`, `kod-package-local.yaml` and
-`kod-app.yaml`. `kod package` writes the current platform architecture from
-`runtime.GOARCH`; target architecture selection is planned for a later sprint.
-`kod populate` derives `arch` for the overlay and minimal app metadata from the
-source package and validates that all three agree. `.kodoci` wrapper architecture
-annotations follow the package `arch`; `kod oci pack` rejects a conflicting explicit
-`--arch` when the package declares a top-level `arch` (legacy packages without
-`arch` keep the existing `--arch`/inference behaviour). Legacy packages and legacy
-`.kodapp` metadata without `arch` default to `runtime.GOARCH` (or to the package
-`arch` when comparing a legacy sidecar against a package that has one).
+`kod-app.yaml`. `kod package` defaults to the local CLI `GOOS`/`GOARCH` and accepts
+one target override per invocation via `--os` and `--arch`; `--arch=all` is not
+supported. Generated `.kodpkg`, `.kodoci` and `.kodapp` filenames append
+`-<os>-<arch>` before the extension (for example
+`kod-demo-1.0.0-linux-amd64.kodapp`). `kod populate` derives the platform from the
+input filename suffix (or local CLI OS) and top-level package `arch`, writes the
+overlay and minimal app metadata with the same `arch`, and validates all three
+agree. `kod package --oci` propagates the selected target architecture into the
+`.kodoci` wrapper annotations. `kod oci pack` rejects a conflicting explicit `--arch`
+when the package declares a top-level `arch` (legacy packages without `arch` keep
+the existing `--arch`/inference behaviour). `kod deploy` defaults its target
+platform to the local CLI platform and accepts `--os`/`--arch`; it rejects package
+metadata or filename platform mismatches clearly. Legacy packages and legacy
+`.kodapp` metadata without `arch` or a filename platform suffix remain readable and
+default to `runtime.GOARCH` (or to the package `arch` when comparing a legacy
+sidecar against a package that has one).
 
 ## Format metadata across generated files
 
@@ -235,12 +244,12 @@ carry `format` or `formatVersion`. Samples are in `examples/`:
 
 ```sh
 # Populate operator (registry write access)
-kod populate -p /tmp/kod-demo-1.0.0.kodpkg -r https://registry.example.com:5000 -o ./demo.kodapp
+kod populate -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg -r https://registry.example.com:5000 -o ./demo.kodapp
 
-# Transfer demo.kodapp to the deployment environment, then deploy-only operator
-kod deploy -p ./demo.kodapp -n mynamespace -d demo -s myregcred --create-secret
+# Transfer demo-linux-amd64.kodapp to the deployment environment, then deploy-only operator
+kod deploy -p ./demo-linux-amd64.kodapp -n mynamespace -d demo -s myregcred --create-secret
 
 # Existing automatic workflow remains available for .kodpkg and .kodoci
-kod deploy -p /tmp/kod-demo-1.0.0.kodpkg -r https://registry.example.com:5000 -n mynamespace -d demo -s myregcred
-kod deploy -p /tmp/kod-demo-1.0.0.kodoci -r https://registry.example.com:5000 -n mynamespace -d demo -s myregcred
+kod deploy -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg -r https://registry.example.com:5000 -n mynamespace -d demo -s myregcred
+kod deploy -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci -r https://registry.example.com:5000 -n mynamespace -d demo -s myregcred
 ```

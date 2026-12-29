@@ -1,0 +1,12 @@
+/*
+Copyright © 2026 Kod project Contributors
+*/
+package cmd
+
+func skopeoInspectPlatformArgs(imagePath, targetOS, targetArch string) []string {
+	return []string{"inspect", "--override-os", targetOS, "--override-arch", targetArch, imagePath}
+}
+
+func skopeoCopyPlatformArgs(srcPath, destPath, targetOS, targetArch string) []string {
+	return []string{"copy", "--override-os", targetOS, "--override-arch", targetArch, "--retry-times", "5", srcPath, destPath}
+}
