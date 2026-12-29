@@ -54,7 +54,11 @@ if ! command -v snap >/dev/null 2>&1; then
 fi
 
 install_oras() {
-  if [[ -x /usr/local/bin/oras ]] && /usr/local/bin/oras version 2>/dev/null | grep -qE "Version:[[:space:]]*${ORAS_VERSION}"; then
+  local installed_version=""
+  if [[ -x /usr/local/bin/oras ]]; then
+    installed_version="$(/usr/local/bin/oras version 2>/dev/null || true)"
+  fi
+  if [[ "${installed_version}" == *"Version:"*"${ORAS_VERSION}"* ]]; then
     echo "ORAS ${ORAS_VERSION} already installed"
     return
   fi
@@ -77,7 +81,11 @@ install_oras() {
 install_oras
 
 install_helm() {
-  if [[ -x /usr/local/bin/helm ]] && /usr/local/bin/helm version --short 2>/dev/null | grep -q "${HELM_VERSION#v}"; then
+  local installed_version=""
+  if [[ -x /usr/local/bin/helm ]]; then
+    installed_version="$(/usr/local/bin/helm version --short 2>/dev/null || true)"
+  fi
+  if [[ "${installed_version}" == *"${HELM_VERSION#v}"* ]]; then
     echo "Helm ${HELM_VERSION} already installed"
     return
   fi
@@ -98,7 +106,11 @@ install_helm() {
 install_helm
 
 install_zot() {
-  if [[ -x /usr/local/bin/zot ]] && /usr/local/bin/zot --version 2>/dev/null | grep -q "${ZOT_VERSION}"; then
+  local installed_version=""
+  if [[ -x /usr/local/bin/zot ]]; then
+    installed_version="$(/usr/local/bin/zot --version 2>&1 || true)"
+  fi
+  if [[ "${installed_version}" == *"${ZOT_VERSION}"* ]]; then
     echo "Zot ${ZOT_VERSION} already installed"
     return
   fi
@@ -128,14 +140,15 @@ install -d -m 0750 -o "${ZOT_SERVICE_USER}" -g "${ZOT_SERVICE_USER}" "${ZOT_DATA
 
 echo "==> Generating shared local CA and server certificate"
 if [[ ! -f "${ZOT_TLS_DIR}/ca.crt" || ! -f "${ZOT_TLS_DIR}/ca.key" ]]; then
-  openssl genrsa -out "${ZOT_TLS_DIR}/ca.key" 4096 >/dev/null 2>&1
-  openssl req -x509 -new -nodes -key "${ZOT_TLS_DIR}/ca.key" -sha256 -days 3650 \
+  # Bilberry cryptographic defaults: ECDSA P-521 (secp521r1), never RSA or Ed25519.
+  openssl ecparam -name secp521r1 -genkey -noout -out "${ZOT_TLS_DIR}/ca.key" >/dev/null 2>&1
+  openssl req -x509 -new -key "${ZOT_TLS_DIR}/ca.key" -sha512 -days 3650 \
     -subj "/CN=Kod Test Zot CA" -out "${ZOT_TLS_DIR}/ca.crt" >/dev/null 2>&1
   chmod 0600 "${ZOT_TLS_DIR}/ca.key"
   chmod 0644 "${ZOT_TLS_DIR}/ca.crt"
 fi
 if [[ ! -f "${ZOT_TLS_DIR}/server.key" || ! -f "${ZOT_TLS_DIR}/server.crt" ]]; then
-  openssl genrsa -out "${ZOT_TLS_DIR}/server.key" 2048 >/dev/null 2>&1
+  openssl ecparam -name secp521r1 -genkey -noout -out "${ZOT_TLS_DIR}/server.key" >/dev/null 2>&1
   if [[ "${ZOT_BIND_ADDRESS}" == "127.0.0.1" ]]; then
     SAN_VALUE="DNS:${ZOT_HOST},IP:127.0.0.1"
   else
@@ -145,15 +158,20 @@ if [[ ! -f "${ZOT_TLS_DIR}/server.key" || ! -f "${ZOT_TLS_DIR}/server.crt" ]]; t
 [v3_req]
 subjectAltName = ${SAN_VALUE}
 extendedKeyUsage = serverAuth
-keyUsage = digitalSignature, keyEncipherment
+keyUsage = critical, digitalSignature
 EOF
   openssl req -new -key "${ZOT_TLS_DIR}/server.key" -subj "/CN=${ZOT_HOST}" \
     -out "${ZOT_TLS_DIR}/server.csr" >/dev/null 2>&1
   openssl x509 -req -in "${ZOT_TLS_DIR}/server.csr" -CA "${ZOT_TLS_DIR}/ca.crt" \
     -CAkey "${ZOT_TLS_DIR}/ca.key" -CAcreateserial -out "${ZOT_TLS_DIR}/server.crt" \
-    -days 825 -sha256 -extfile "${ZOT_TLS_DIR}/openssl-ext.cnf" -extensions v3_req >/dev/null 2>&1
+    -days 825 -sha512 -extfile "${ZOT_TLS_DIR}/openssl-ext.cnf" -extensions v3_req >/dev/null 2>&1
   chmod 0600 "${ZOT_TLS_DIR}/server.key"
   chmod 0644 "${ZOT_TLS_DIR}/server.crt"
+fi
+cert_text="$(openssl x509 -in "${ZOT_TLS_DIR}/server.crt" -noout -text)"
+if [[ "${cert_text}" != *"id-ecPublicKey"* || "${cert_text}" != *"secp521r1"* ]]; then
+  echo "Server certificate is not ECDSA secp521r1; refusing to continue" >&2
+  exit 1
 fi
 chown root:"${ZOT_SERVICE_USER}" "${ZOT_TLS_DIR}"/ca.crt "${ZOT_TLS_DIR}"/server.crt "${ZOT_TLS_DIR}"/server.key
 chmod 0640 "${ZOT_TLS_DIR}"/server.key
@@ -334,8 +352,12 @@ echo "==> Configuring default namespace imagePullSecret"
 echo "==> Verifying user kubeconfig and TLS trust"
 sudo -u "${TARGET_USER}" env HOME="${TARGET_HOME}" KUBECONFIG="${TARGET_HOME}/.kube/config" \
   "${KUBECTL_BIN}" get nodes >/dev/null
-sudo -u "${TARGET_USER}" env HOME="${TARGET_HOME}" \
-  curl -s -o /dev/null -w '%{http_code}\n' --cacert "${ZOT_CA_CERT}" "https://${ZOT_HOST}:${ZOT_PORT}/v2/" | grep -qE '401|200'
+tls_health_code="$(sudo -u "${TARGET_USER}" env HOME="${TARGET_HOME}" \
+  curl -s -o /dev/null -w '%{http_code}' --cacert "${ZOT_CA_CERT}" "https://${ZOT_HOST}:${ZOT_PORT}/v2/" || true)"
+if [[ "${tls_health_code}" != "401" && "${tls_health_code}" != "200" ]]; then
+  echo "TLS trust verification failed for ${TARGET_USER} (HTTP ${tls_health_code})" >&2
+  exit 1
+fi
 
 echo "==> Setup complete"
 echo "Zot:      https://${ZOT_HOST}:${ZOT_PORT} (systemd zot.service, TLS CA ${ZOT_CA_CERT})"

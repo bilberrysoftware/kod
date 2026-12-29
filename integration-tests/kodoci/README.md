@@ -28,8 +28,9 @@ Useful defaults (override via environment):
 - `ZOT_VERSION=2.1.24`, `ORAS_VERSION=1.5.0`, `HELM_VERSION=v3.20.0`
 - `PULL_SECRET=kod-zot-pull`
 
-The script generates a local CA and server certificate with SANs for `ZOT_HOST`
-and the bind/loopback addresses, installs the CA in the OS trust store, writes
+The script generates a local ECDSA P-521 (`secp521r1`) CA and server certificate
+with SANs for `ZOT_HOST` and the bind/loopback addresses, installs the CA in the
+OS trust store, writes
 `/etc/zot/config.json` and `/etc/systemd/system/zot.service`, and adds
 `127.0.0.1 zot.kod.test` to `/etc/hosts` if missing. Zot listens only on the
 loopback bind address by default and uses htpasswd bcrypt authentication.

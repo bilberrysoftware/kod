@@ -192,7 +192,7 @@ for i in "${!ordered_files[@]}"; do
     continue
   fi
   sa_ready=0
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 120); do
     if "${KUBECTL}" --kubeconfig "${KUBECONFIG}" -n "${namespace}" get serviceaccount default >/dev/null 2>&1; then
       sa_ready=1
       break
