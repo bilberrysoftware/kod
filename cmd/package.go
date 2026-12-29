@@ -592,6 +592,12 @@ Examples:
 			// TODO if there's an error, delete the folder so it downloads on the next execution
 		}
 
+		containerList.Containers = internal.DeduplicateContainerImages(containerList.Containers)
+		if err := internal.SynchroniseHintsWithContainers(filepath.Join(tempPath, "charts"), containerList.Containers); err != nil {
+			fmt.Println("Error synchronising hints files with packaged containers:", err)
+			os.Exit(1)
+		}
+
 		// Now write our summary file - done here so container digests are known
 		fmt.Println("Writing kod package file...")
 		pkgDef := types.Package{

@@ -119,7 +119,13 @@ We search for container images in the following ways:-
   - A top-level `imageRegistry` plus `imageRepository` or `imageNamespace`, with component `image.name`, `image.tag` and `image.digest` values (for example cert-manager)
   - The Strimzi convention of top-level `defaultImageRegistry`, `defaultImageRepository` and `defaultImageTag`, with component `image.name` values
   - A non-empty `global.imageRegistry` is applied as an override to the discovered component registries
+- Legacy `imageName`/`imageTag` component sections:-
+  - A values map containing `imageName` is treated as a container image reference
+  - `imageTag` overrides the tag, defaulting to the chart `appVersion` when empty
+  - An optional `initContainerImageTag` adds a second hint using the same `imageName`, defaulting to `imageTag` then `appVersion`
 - We then continue to package with a warning, rather than failing outright, so you can fix yourself later with a values.yaml file
+
+Image pull secret hints are discovered at top-level `imagePullSecrets`, `global.imagePullSecrets`, `deployment.imagePullSecrets`, inside image component sections, and in `imageName` component sections such as `redisOperator.imagePullSecrets`.
 
 ## Container image version matching
 

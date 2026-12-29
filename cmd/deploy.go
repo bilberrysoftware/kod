@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 
@@ -322,8 +321,8 @@ Examples:
 			lastLevel := valuesFile
 			for pIdx, part := range parts {
 				if pIdx == len(parts)-1 {
-					// Write contents below this
-					content := map[string]string{}
+					// Write contents below this, merging when multiple hints share a parent path
+					content := hintLeafContentMap(lastLevel, part)
 
 					// Option 3 for container image tag locations
 					// Note: Option 3 currently only generates references below the root element.
@@ -469,16 +468,12 @@ Examples:
 						lastLevel[part] = content
 						//fmt.Println("DEBUG: last level final content", content, "for part", part)
 					} else {
-						if nil == lastLevel[part] {
-							newIface := map[string]interface{}{}
-							lastLevel[part] = newIface
-						}
-						if reflect.TypeOf(lastLevel[part]) == reflect.TypeOf(map[string]interface{}{}) {
-							lastLevel = lastLevel[part].(map[string]interface{})
-						} else {
+						nested, ok := hintNestedMap(lastLevel, part)
+						if !ok {
 							fmt.Println("DEBUG: intermediate level has value that isn't interface. Skipping secret hint:", ipsh, "part:", part, "parts:", parts)
 							break
 						}
+						lastLevel = nested
 					}
 				}
 			}

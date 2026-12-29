@@ -1,0 +1,7 @@
+# Traefik 43.4.0 derives its default image inside templates when the image
+# values are null. Pin the default Traefik image explicitly so kod can
+# discover and package it; package with --chart-version 43.4.0.
+image:
+  registry: docker.io
+  repository: traefik
+  tag: v3.8.3

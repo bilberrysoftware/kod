@@ -130,8 +130,36 @@ vanilla offline cluster. Use the minimal single-binary filesystem example values
 `chartfiles/loki/values.yaml` when packaging.
 
 ```sh
-kod package -r oci://ghcr.io/grafana-community/helm-charts/loki -f chartfiles/loki/values.yaml
+kod package -r https://grafana.github.io/helm-charts -c loki --chart-version 7.8.0 -f chartfiles/loki/values.yaml
 kod deploy -p /tmp/kod-loki-7.8.0.kodpkg -n logging -d myloki -s zot --create-secret -r $REGISTRY
+```
+
+### Traefik (packaging)
+
+Traefik chart 43.4.0 derives its default image in templates when values are null. Pin the image with
+`chartfiles/traefik/values.yaml` during packaging; `deployment.imagePullSecrets` is detected and written
+to the generated deployment values file.
+
+```sh
+kod package -r https://traefik.github.io/charts -c traefik --chart-version 43.4.0 -f chartfiles/traefik/values.yaml
+```
+
+### OT Redis Operator (packaging)
+
+The OT Redis Operator chart uses `redisOperator.imageName`, `imageTag`, `initContainerImageTag` and
+`imagePullSecrets`. Kod detects both the operator and init-container image tags.
+
+```sh
+kod package -r https://ot-container-kit.github.io/helm-charts -c redis-operator --chart-version 0.28.1
+```
+
+### Keycloakx (packaging)
+
+`codecentric/keycloakx` is a non-Bitnami, non-OLM chart. Chart 7.4.1 includes a numeric `dbchecker.image.tag`
+which is now handled without a type conversion panic.
+
+```sh
+kod package -r https://codecentric.github.io/helm-charts -c keycloakx --chart-version 7.4.1
 ```
 
 ### NiFiKop operator

@@ -5,8 +5,28 @@ import (
 	"kod/types"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 )
+
+func imageValueAsString(value interface{}) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return strings.TrimSpace(typed)
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case float32:
+		return strconv.FormatFloat(float64(typed), 'f', -1, 32)
+	case int:
+		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
+	default:
+		return strings.TrimSpace(fmt.Sprint(typed))
+	}
+}
 
 /*
  * Find a container image reference directly below the given values.yaml element
@@ -27,7 +47,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 	vImageRepository := vImage["repository"] // TODO change this to be more dynamic in future versions
 	vImageRegistryStr := ""
 	if vImageRepository != nil {
-		vImageRepositoryStr := strings.TrimSpace(vImageRepository.(string))
+		vImageRepositoryStr := imageValueAsString(vImageRepository)
 		if vImageRepositoryStr != "" {
 			hint.RepositoryPath = "repository" // TODO change this to be more dynamic in future versions
 
@@ -42,7 +62,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					hint.DigestPath = "repository.@"
 				}
 			} else {
-				vImageDigestStr = vImageDigest.(string)
+				vImageDigestStr = imageValueAsString(vImageDigest)
 				hint.DigestPath = "digest"
 			}
 			if vImageRegistry == nil {
@@ -74,7 +94,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					//hint.RegistryPath = "repository./"
 				}
 			} else {
-				vImageRegistryStr = strings.TrimSpace(vImageRegistry.(string))
+				vImageRegistryStr = imageValueAsString(vImageRegistry)
 				hint.RegistryPath = "registry"
 				// It's possible to have a blank registry but have the registry in the repository flag (See prometheus/pushgateway)
 				if "" == vImageRegistryStr {
@@ -111,7 +131,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					hint.TagPath = "repository.:"
 				}
 			} else {
-				vImageTagStr = strings.TrimSpace(vImageTag.(string))
+				vImageTagStr = imageValueAsString(vImageTag)
 				hint.TagPath = "tag"
 			}
 			// Last catch all for tag

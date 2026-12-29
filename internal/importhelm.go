@@ -212,6 +212,12 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		resultToPopulate.Containers = append(resultToPopulate.Containers, commentedContainers...)
 	}
 
+	// Legacy imageName/imageTag component sections (including initContainerImageTag).
+	if err := FindContainerImagesByImageNameAndTag(chartDef, "", &valuesMap, &resultToPopulate.Containers, &hints); err != nil {
+		fmt.Println("Error finding container images by imageName/imageTag values", err)
+		os.Exit(1)
+	}
+
 	// Apply a non-empty global.imageRegistry override to the discovered images.
 	globalRegistry := FindGlobalImageRegistryOverride(valuesMap)
 	if globalRegistry != "" {
@@ -317,6 +323,13 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 			}
 
 			hints.ImagePullSecrets = append(hints.ImagePullSecrets, ipsh)
+		}
+	}
+
+	if deploymentEl, ok := valuesMap["deployment"].(map[string]interface{}); ok {
+		if ipsEl, ok := deploymentEl["imagePullSecrets"]; ok && ipsEl != nil {
+			fmt.Println(" - Found deployment.imagePullSecrets")
+			AppendImagePullSecretsHint(ipsEl, "deployment.imagePullSecrets", &hints)
 		}
 	}
 
