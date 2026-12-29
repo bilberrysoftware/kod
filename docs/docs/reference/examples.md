@@ -42,6 +42,9 @@ Also read [our note on Bitnami charts](validated.md).
 ## Examples for known working charts
 
 Below are the commands we use in QA and testing for kod for the well known charts.
+Each chart below is covered by the offline container-detection regression baseline
+in [validated.md](validated.md#container-detection-regression-baseline), which records the
+detection method(s) each chart exercises, its fixture version and its expected image set.
 
 ### kube-prometheus-stack
 

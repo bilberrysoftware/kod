@@ -31,6 +31,48 @@ As of today and kod v0.2.0:-
 | Personal Needs      | Postgres Operator    | 0.1.0         | 0.1.0        | cloudnative-pg operator                                                                                                                               | [TGZ](https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz) - [GitHub](https://github.com/cloudnative-pg/charts)                                                              |
 | Personal Needs      | MongoDB Operator      | ?             | ?            | Non-Bitnami                                                                                                                                           | [Helm](https://mongodb.github.io/helm-charts/community-operator) - [GitHub]                                                                                                                                                          |
 
+## Container detection regression baseline
+
+Every chart listed as validated for packaging (see the main table and [examples](examples.md))
+has an offline regression fixture under `internal/testdata/baseline/<chart>/` and is covered
+by `internal/imagesearch_baseline_test.go`. The fixtures contain only the pinned upstream
+`Chart.yaml`, `values.yaml` and bundled subchart values; no templates are needed and the tests
+make no network calls. See
+[`internal/testdata/baseline/README.md`](https://github.com/bilberrysoftware/kod/blob/main/internal/testdata/baseline/README.md)
+for fixture provenance and regeneration notes.
+
+The existing detection routines in `internal/imagesearch.go` are called by
+`internal/importhelm.go` in this order:
+
+- **Option 1** — `FindContainerImagesByImageChildValues` for the top-level `image:` block's
+  `registry`, `repository`, `tag` and `digest` children.
+- **Option 2** — `FindContainerImagesByImageTagSearch` recursively searches for values keys
+  matching `.*[iI]mage$` (for example `image`, `grafana.image`, `server.image`, component
+  `image` blocks and nested `imagePullSecrets`).
+- **Option 3** — `FindContainerImagesByGlobalRegistryAndComponentName` and
+  `FindContainerImageByComponentNameSearchGivenPath` for a top-level `imageRegistry` plus
+  `imageRepository` or `imageNamespace`, and component `image.name`, `image.tag` and
+  `image.digest` values.
+
+Bundled subcharts are processed with the same Option 1/Option 2 pipeline and their hints are
+flattened into the root hints file.
+
+| Chart | Fixture version | Detection path(s) exercised | Baseline test (`internal/imagesearch_baseline_test.go`) | Expected aggregate images / hints | Required `package -f` values file | Example |
+|-------|-----------------|----------------------------|---------------------------------------------------------|-----------------------------------|-----------------------------------|---------|
+| kube-prometheus-stack | 84.4.0 | Option 2 at root (`*.image` blocks); bundled grafana, kube-state-metrics, prometheus-node-exporter and prometheus-windows-exporter subcharts use Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/kube-prometheus-stack` and `TestContainerDetectionBaselineMethodMapping/kube-prometheus-stack` | 19 images / 20 hints | `chartfiles/kube-prometheus-stack/values.yaml` | `kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack -f chartfiles/kube-prometheus-stack/values.yaml` ([details](examples.md#kube-prometheus-stack)) |
+| argo-cd | 9.5.2 | Option 2 at root (global, dex, redis, server and extensions `image` blocks); bundled redis-ha subchart uses Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/argo-cd` and `TestContainerDetectionBaselineMethodMapping/argo-cd` | 10 images / 11 hints | None | `kod package -r oci://ghcr.io/argoproj/argo-helm/argo-cd` ([details](examples.md#argo-cd)) |
+| cert-manager | v1.22.0 | Option 3 at root (`imageRegistry: quay.io`, `imageNamespace: jetstack`, component `image.name`/`tag`); bundled vault-issuer subchart uses Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/cert-manager` and `TestContainerDetectionBaselineMethodMapping/cert-manager` | 6 images / 6 hints | `chartfiles/cert-manager/values.yaml` | `kod package -r https://charts.jetstack.io -c cert-manager -f chartfiles/cert-manager/values.yaml` ([details](examples.md#cert-manager)) |
+| postgres (Postgresql standalone) | 0.1.1 | Option 1 and Option 2 at root (`image.repository` without a tag; tag defaults to `Chart.appVersion`) | `TestContainerDetectionBaselineFullPipeline/postgres` and `TestContainerDetectionBaselineMethodMapping/postgres` | 1 image / 1 hint | None | `kod package -r https://raw.githubusercontent.com/hansehe/postgres-helm/master/helm/charts/postgres -c postgres` ([details](examples.md#postgres-standalone)) |
+| prometheus | 29.4.0 | Option 2 at root (`server.image` and `configmapReload.prometheus.image`); bundled alertmanager, kube-state-metrics, prometheus-node-exporter and prometheus-pushgateway subcharts use Option 1 and Option 2 (including blank `registry: ""` with registry in `repository`) | `TestContainerDetectionBaselineFullPipeline/prometheus` and `TestContainerDetectionBaselineMethodMapping/prometheus` | 8 images / 10 hints | `chartfiles/prometheus/values.yaml` | `kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfiles/prometheus/values.yaml` ([details](examples.md#prometheus)) |
+| cloudnative-pg (Postgres Operator) | 0.28.0 | Option 1 and Option 2 at root (`image.repository`; tag defaults to `Chart.appVersion`); bundled cluster subchart has no detected images | `TestContainerDetectionBaselineFullPipeline/cloudnative-pg` and `TestContainerDetectionBaselineMethodMapping/cloudnative-pg` | 1 image / 1 hint | None | `kod package -c https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz` ([details](examples.md#postgres-operator)) |
+| eck-operator (Elastic Cloud Operator) | 3.6.0 | Option 1 and Option 2 at root (`image.repository`; `tag: null` defaults to `Chart.appVersion`); bundled eck-operator-crds subchart has no detected images | `TestContainerDetectionBaselineFullPipeline/eck-operator` and `TestContainerDetectionBaselineMethodMapping/eck-operator` | 1 image / 1 hint | None | See [validated chart links](https://helm.elastic.co) for the chart source; currently operator image only |
+| loki | 7.8.0 | Option 2 at root (component `image` blocks; `global.imageRegistry: null` leaves Option 3 negative); bundled grafana-agent-operator, minio and rollout-operator subcharts use Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/loki` and `TestContainerDetectionBaselineMethodMapping/loki` | 16 images / 16 hints | Deployment requires `package -f` values (chart default values are not a working configuration; see notes) | See [validated chart links](https://github.com/grafana-community/helm-charts/tree/main/charts/loki) for the chart source |
+| NiFiKop operator | 1.18.0 | Option 1 and Option 2 at root (`image.repository` and `image.tag`); Option 2 also discovers the nested `image.imagePullSecrets` map (`name` and `enabled` flag) | `TestContainerDetectionBaselineFullPipeline/nifikop` and `TestContainerDetectionBaselineMethodMapping/nifikop` | 1 image / 1 hint | None | `kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop` ([details](examples.md#nifikop-operator)) |
+
+The expected aggregate image sets include images discovered in bundled subcharts. Any change
+to container detection must keep these baseline tests green; new charts or new detection
+paths should add a row here and a matching fixture/test before changing shared logic.
+
 The current definition of 'deployed with kod' is that all containers were from the local registry and all jobs 
 completed successfully and all other pods/containers remain in the running state. There has been no functionality
 validation of the installed container instances as of v0.2.0 as this is application specific.

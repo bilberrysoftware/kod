@@ -20,6 +20,7 @@ first.
     - Accept regex patterns (e.g. `.*` hides all matched registries); repeat the flag to provide multiple regex entries
     - Note that the image itself may still include this reference as a separate tag value
 - [ ] Improve container detection support
+    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [validated.md](../reference/validated.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
     - [ ] Another convention is global.imageRegistry (2 of top ten) (Will override other registry refs)
     - [ ] top level defaultImageRegistry/Repository/Tag: Strimzi Kafka Operator
         - defaultImageRegistry: quay.io
