@@ -30,7 +30,12 @@ func SynchroniseHintsWithContainers(chartsDir string, containers []types.Contain
 		if err := yaml.Unmarshal(data, &hints); err != nil {
 			return err
 		}
-		changed := false
+		formatMissing := hints.Format == "" || hints.FormatVersion == ""
+		NormaliseHintsMetadata(&hints)
+		if err := ValidateHintsMetadata(&hints); err != nil {
+			return err
+		}
+		changed := formatMissing
 		for idx := range hints.Images {
 			hint := &hints.Images[idx]
 			repoKey := hint.PackagedImage.Registry + "\x00" + hint.PackagedImage.Repository

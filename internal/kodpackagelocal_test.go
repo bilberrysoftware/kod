@@ -59,20 +59,20 @@ func loadSampleKodPackage(t *testing.T) types.Package {
 
 func loadSampleKodAppMetadata(t *testing.T) types.KodAppMetadata {
 	t.Helper()
-	contents, err := os.ReadFile(filepath.Join("..", "examples", "kodapp.yaml"))
+	contents, err := os.ReadFile(filepath.Join("..", "examples", "kod-app.yaml"))
 	if err != nil {
-		t.Fatalf("failed to read sample kodapp.yaml: %v", err)
+		t.Fatalf("failed to read sample kod-app.yaml: %v", err)
 	}
 	metadata := types.KodAppMetadata{}
 	if err := yaml.Unmarshal(contents, &metadata); err != nil {
-		t.Fatalf("failed to parse sample kodapp.yaml: %v", err)
+		t.Fatalf("failed to parse sample kod-app.yaml: %v", err)
 	}
 	return metadata
 }
 
 func TestSampleKodPackageLocalMirrorsKodPackage(t *testing.T) {
 	gotLocal := yamlTopLevelKeys(t, filepath.Join("..", "examples", "kod-package-local.yaml"))
-	wantLocal := []string{"containers", "name", "sources", "type", "version"}
+	wantLocal := []string{"containers", "format", "formatVersion", "name", "sources", "type", "version"}
 	if !reflect.DeepEqual(gotLocal, wantLocal) {
 		t.Fatalf("kod-package-local top-level keys = %#v, want %#v", gotLocal, wantLocal)
 	}
@@ -82,6 +82,12 @@ func TestSampleKodPackageLocalMirrorsKodPackage(t *testing.T) {
 	}
 	local := loadSampleKodPackageLocal(t)
 	pkg := loadSampleKodPackage(t)
+	if local.Format != types.KodPackageLocalFormat || local.FormatVersion != types.KodPackageLocalFormatVersion {
+		t.Fatalf("unexpected local sample format/version: %#v", local)
+	}
+	if pkg.Format != types.KodpkgFormat || pkg.FormatVersion != types.KodpkgFormatVersion {
+		t.Fatalf("unexpected package sample format/version: %#v", pkg)
+	}
 	if err := ValidateKodPackageLocalAgainstPackage(&local, &pkg); err != nil {
 		t.Fatalf("sample kod-package-local.yaml does not mirror kod-package.yaml: %v", err)
 	}
@@ -95,6 +101,9 @@ func TestKodPackageLocalValidationRejectsBadFields(t *testing.T) {
 		name   string
 		mutate func(*types.KodPackageLocal)
 	}{
+		{"bad format", func(m *types.KodPackageLocal) { m.Format = "other" }},
+		{"bad formatVersion", func(m *types.KodPackageLocal) { m.FormatVersion = "2" }},
+		{"missing format", func(m *types.KodPackageLocal) { m.Format = "" }},
 		{"missing type", func(m *types.KodPackageLocal) { m.Type = "" }},
 		{"missing name", func(m *types.KodPackageLocal) { m.Name = "" }},
 		{"missing version", func(m *types.KodPackageLocal) { m.Version = "" }},
@@ -129,16 +138,16 @@ func TestKodPackageLocalAgainstPackageRejectsMirrorMismatch(t *testing.T) {
 }
 
 func TestSampleKodAppMetadataIsMinimalAndValid(t *testing.T) {
-	keys := yamlTopLevelKeys(t, filepath.Join("..", "examples", "kodapp.yaml"))
+	keys := yamlTopLevelKeys(t, filepath.Join("..", "examples", "kod-app.yaml"))
 	wantKeys := []string{"created", "creator", "format", "formatVersion", "package", "registry", "values", "wrapper"}
 	if !reflect.DeepEqual(keys, wantKeys) {
-		t.Fatalf("kodapp.yaml top-level keys = %#v, want %#v", keys, wantKeys)
+		t.Fatalf("kod-app.yaml top-level keys = %#v, want %#v", keys, wantKeys)
 	}
 	metadata := loadSampleKodAppMetadata(t)
 	if err := ValidateKodAppMetadata(&metadata); err != nil {
-		t.Fatalf("sample kodapp.yaml failed validation: %v", err)
+		t.Fatalf("sample kod-app.yaml failed validation: %v", err)
 	}
-	contents, err := os.ReadFile(filepath.Join("..", "examples", "kodapp.yaml"))
+	contents, err := os.ReadFile(filepath.Join("..", "examples", "kod-app.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,15 +156,15 @@ func TestSampleKodAppMetadataIsMinimalAndValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(contents), "containers:") {
-		t.Fatal("kodapp.yaml must not duplicate container mappings")
+		t.Fatal("kod-app.yaml must not duplicate container mappings")
 	}
 	packageSection, ok := parsed["package"].(map[string]interface{})
 	if !ok {
-		t.Fatalf("sample kodapp.yaml package section missing: %#v", parsed["package"])
+		t.Fatalf("sample kod-app.yaml package section missing: %#v", parsed["package"])
 	}
 	for _, duplicateKey := range []string{"name", "version", "type", "sources"} {
 		if _, exists := packageSection[duplicateKey]; exists {
-			t.Fatalf("kodapp.yaml package must not duplicate kernel field %q", duplicateKey)
+			t.Fatalf("kod-app.yaml package must not duplicate kernel field %q", duplicateKey)
 		}
 	}
 	if metadata.Wrapper == nil || metadata.Wrapper.KodpkgLayerDigest != metadata.Package.SHA256 {
@@ -198,5 +207,196 @@ func TestKodAppMetadataWrapperIsOptional(t *testing.T) {
 	metadata.Wrapper = nil
 	if err := ValidateKodAppMetadata(&metadata); err != nil {
 		t.Fatalf("wrapper should be optional: %v", err)
+	}
+}
+
+func TestSampleGeneratedMetadataFiles(t *testing.T) {
+	hintsBytes, err := os.ReadFile(filepath.Join("..", "examples", "chart-1.0.0-hints.yaml"))
+	if err != nil {
+		t.Fatalf("failed to read sample hints: %v", err)
+	}
+	hints := types.HintsFile{}
+	if err := yaml.Unmarshal(hintsBytes, &hints); err != nil {
+		t.Fatalf("failed to parse sample hints: %v", err)
+	}
+	NormaliseHintsMetadata(&hints)
+	if err := ValidateHintsMetadata(&hints); err != nil {
+		t.Fatalf("sample hints failed validation: %v", err)
+	}
+	if hints.Format != types.KodHintsFormat || hints.FormatVersion != types.KodHintsFormatVersion {
+		t.Fatalf("unexpected sample hints format/version: %#v", hints)
+	}
+	complianceBytes, err := os.ReadFile(filepath.Join("..", "examples", "kod-compliance-report.yaml"))
+	if err != nil {
+		t.Fatalf("failed to read sample compliance report: %v", err)
+	}
+	report := types.ComplianceReport{}
+	if err := yaml.Unmarshal(complianceBytes, &report); err != nil {
+		t.Fatalf("failed to parse sample compliance report: %v", err)
+	}
+	NormaliseComplianceReportMetadata(&report)
+	if err := ValidateComplianceReportMetadata(&report); err != nil {
+		t.Fatalf("sample compliance report failed validation: %v", err)
+	}
+	if report.Format != types.KodComplianceReportFormat || report.FormatVersion != types.KodComplianceReportFormatVersion {
+		t.Fatalf("unexpected sample compliance format/version: %#v", report)
+	}
+	valuesBytes, err := os.ReadFile(filepath.Join("..", "examples", "kod-values.yaml"))
+	if err != nil {
+		t.Fatalf("failed to read sample kod-values: %v", err)
+	}
+	valuesMap := map[string]interface{}{}
+	if err := yaml.Unmarshal(valuesBytes, &valuesMap); err != nil {
+		t.Fatalf("failed to parse sample kod-values: %v", err)
+	}
+	for _, metadataKey := range []string{"format", "formatVersion"} {
+		if _, exists := valuesMap[metadataKey]; exists {
+			t.Fatalf("kod-values.yaml must remain pure Helm values without %q", metadataKey)
+		}
+	}
+}
+
+func TestMetadataDefaultsForLegacyReaders(t *testing.T) {
+	pkg := types.Package{Type: "helm", Name: "demo", Version: "1.0.0"}
+	NormalisePackageMetadata(&pkg)
+	if err := ValidatePackageMetadata(&pkg); err != nil || pkg.Format != types.KodpkgFormat || pkg.FormatVersion != types.KodpkgFormatVersion {
+		t.Fatalf("legacy package defaults failed: %#v %v", pkg, err)
+	}
+	hints := types.HintsFile{}
+	NormaliseHintsMetadata(&hints)
+	if err := ValidateHintsMetadata(&hints); err != nil || hints.Format != types.KodHintsFormat || hints.FormatVersion != types.KodHintsFormatVersion {
+		t.Fatalf("legacy hints defaults failed: %#v %v", hints, err)
+	}
+	report := types.ComplianceReport{}
+	NormaliseComplianceReportMetadata(&report)
+	if err := ValidateComplianceReportMetadata(&report); err != nil || report.Format != types.KodComplianceReportFormat || report.FormatVersion != types.KodComplianceReportFormatVersion {
+		t.Fatalf("legacy compliance defaults failed: %#v %v", report, err)
+	}
+	local := types.KodPackageLocal{Type: "helm", Name: "demo", Version: "1.0.0"}
+	NormaliseKodPackageLocalMetadata(&local)
+	if err := ValidateKodPackageLocal(&local); err != nil || local.Format != types.KodPackageLocalFormat || local.FormatVersion != types.KodPackageLocalFormatVersion {
+		t.Fatalf("legacy local overlay defaults failed: %#v %v", local, err)
+	}
+	metadata := types.KodAppMetadata{}
+	NormaliseKodAppMetadata(&metadata)
+	if metadata.Format != types.KodAppFormat || metadata.FormatVersion != types.KodAppFormatVersion {
+		t.Fatalf("legacy kod-app metadata defaults failed: %#v", metadata)
+	}
+	runtimeManifest := types.KodAppManifest{}
+	NormaliseKodAppManifest(&runtimeManifest)
+	if runtimeManifest.Format != types.KodAppFormat || runtimeManifest.FormatVersion != types.KodAppFormatVersion {
+		t.Fatalf("legacy runtime kod-app defaults failed: %#v", runtimeManifest)
+	}
+}
+
+func TestGeneratedHintsFileIncludesFormatMetadata(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	chartFolder, err := filepath.Abs(filepath.Join("testdata", "charts", "postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := types.HelmChartProcessingResult{}
+	rootFolder, _, err := ProcessChartFolder(nil, "", true, chartFolder, true, &result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hintsBytes, err := os.ReadFile(filepath.Join(rootFolder, "charts", "postgres-1.0.0-hints.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hints := types.HintsFile{}
+	if err := yaml.Unmarshal(hintsBytes, &hints); err != nil {
+		t.Fatal(err)
+	}
+	if hints.Format != types.KodHintsFormat || hints.FormatVersion != types.KodHintsFormatVersion {
+		t.Fatalf("generated hints missing format metadata: %#v", hints)
+	}
+}
+
+func TestLegacyMetadataReadersDefaultFormats(t *testing.T) {
+	// Old files without format/formatVersion must normalise to existing defaults.
+	pkg := types.Package{}
+	if err := yaml.Unmarshal([]byte("type: helm\nname: demo\nversion: 1.0.0\n"), &pkg); err != nil {
+		t.Fatal(err)
+	}
+	NormalisePackageMetadata(&pkg)
+	if err := ValidatePackageMetadata(&pkg); err != nil {
+		t.Fatalf("legacy kod-package failed: %v", err)
+	}
+	hints := types.HintsFile{}
+	if err := yaml.Unmarshal([]byte("chartRef:\n  name: demo\n  version: 1.0.0\nimages: []\n"), &hints); err != nil {
+		t.Fatal(err)
+	}
+	NormaliseHintsMetadata(&hints)
+	if err := ValidateHintsMetadata(&hints); err != nil {
+		t.Fatalf("legacy hints failed: %v", err)
+	}
+	report := types.ComplianceReport{}
+	if err := yaml.Unmarshal([]byte("generatedBy: kod\ngenerated: now\ncomplianceWarnings: []\n"), &report); err != nil {
+		t.Fatal(err)
+	}
+	NormaliseComplianceReportMetadata(&report)
+	if err := ValidateComplianceReportMetadata(&report); err != nil {
+		t.Fatalf("legacy compliance report failed: %v", err)
+	}
+	local := types.KodPackageLocal{}
+	if err := yaml.Unmarshal([]byte("type: helm\nname: demo\nversion: 1.0.0\n"), &local); err != nil {
+		t.Fatal(err)
+	}
+	NormaliseKodPackageLocalMetadata(&local)
+	if err := ValidateKodPackageLocal(&local); err != nil {
+		t.Fatalf("legacy local overlay failed: %v", err)
+	}
+}
+
+func TestMetadataValidationRequiresFormatFields(t *testing.T) {
+	if err := ValidatePackageMetadata(&types.Package{}); err == nil {
+		t.Fatal("expected missing kod-package format fields to fail validation")
+	}
+	if err := ValidateHintsMetadata(&types.HintsFile{}); err == nil {
+		t.Fatal("expected missing kod-hints format fields to fail validation")
+	}
+	if err := ValidateComplianceReportMetadata(&types.ComplianceReport{}); err == nil {
+		t.Fatal("expected missing compliance format fields to fail validation")
+	}
+	if err := ValidateKodPackageLocal(&types.KodPackageLocal{}); err == nil {
+		t.Fatal("expected missing local overlay format fields to fail validation")
+	}
+	if err := ValidateKodAppMetadata(&types.KodAppMetadata{}); err == nil {
+		t.Fatal("expected missing kod-app metadata format fields to fail validation")
+	}
+	if err := ValidateKodAppManifest(&types.KodAppManifest{}); err == nil {
+		t.Fatal("expected missing runtime kod-app manifest format fields to fail validation")
+	}
+}
+
+func TestOCIMetadataDefaultsAndAnnotationsRemainConsistent(t *testing.T) {
+	pkgPath := makeTestKodpkg(t, "demo", "1.0.0", nil)
+	meta, _, err := readKodpkgMetadata(pkgPath)
+	if err != nil {
+		t.Fatalf("read legacy kodpkg metadata failed: %v", err)
+	}
+	if meta.Format != types.KodpkgFormat || meta.FormatVersion != types.KodpkgFormatVersion {
+		t.Fatalf("legacy OCI metadata defaults changed: %#v", meta)
+	}
+	annotations := buildOCIAnnotations(meta, "amd64", "flag", "sha256:"+strings.Repeat("a", 64), 1, "kod-demo-1.0.0.kodpkg", "test", "2026-12-29T16:00:00Z")
+	if annotations["com.bilberrysoftware.kod.kodpkg.format"] != types.KodpkgFormat || annotations["com.bilberrysoftware.kod.kodpkg.formatVersion"] != types.KodpkgFormatVersion {
+		t.Fatalf("OCI annotations not consistent with kodpkg format defaults: %#v", annotations)
+	}
+}
+
+func TestExtractKodAppDefaultsLegacyManifestFormat(t *testing.T) {
+	manifest := testKodAppManifest()
+	manifest.Format = ""
+	manifest.FormatVersion = ""
+	headers, contents := requiredKodAppEntries(t, manifest)
+	path := filepath.Join(t.TempDir(), "legacy.kodapp")
+	testKodAppTarEntry(t, path, headers, contents)
+	_, extracted, err := ExtractKodApp(path, t.TempDir())
+	if err != nil {
+		t.Fatalf("legacy kod-app.yaml without format fields should be accepted: %v", err)
+	}
+	if extracted.Format != types.KodAppFormat || extracted.FormatVersion != types.KodAppFormatVersion {
+		t.Fatalf("legacy kod-app.yaml defaults not applied: %#v", extracted)
 	}
 }

@@ -1,3 +1,5 @@
+format: kod-package-local
+formatVersion: "1"
 type: helm
 name: demo
 version: 1.0.0

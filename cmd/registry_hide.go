@@ -9,6 +9,7 @@ import (
 	"regexp"
 
 	"gopkg.in/yaml.v3"
+	"kod/internal"
 	"kod/types"
 )
 
@@ -61,6 +62,10 @@ func rewriteHintsFilesForHiddenRegistries(chartsDir string, regexps []*regexp.Re
 		}
 		hints := types.HintsFile{}
 		if err := yaml.Unmarshal(data, &hints); err != nil {
+			return err
+		}
+		internal.NormaliseHintsMetadata(&hints)
+		if err := internal.ValidateHintsMetadata(&hints); err != nil {
 			return err
 		}
 		hideMatchedRegistriesInHints(&hints, regexps)

@@ -1,0 +1,19 @@
+format: kod-hints
+formatVersion: "1"
+chartRef:
+  name: demo
+  version: 1.0.0
+imagePullSecrets:
+  - secretArrayPath: imagePullSecrets
+    packagedSecrets: []
+images:
+  - parentPath: image
+    registryPath: registry
+    repositoryPath: repository
+    tagPath: tag
+    digestPath: digest
+    packagedImage:
+      registry: docker.io
+      repository: example/app
+      tag: 1.0.0
+      digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"

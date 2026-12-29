@@ -106,6 +106,7 @@ type OCILayoutInfo struct {
 }
 
 type kodpkgMetadata struct {
+	Format        string                 `yaml:"format,omitempty"`
 	Type          string                 `yaml:"type"`
 	Name          string                 `yaml:"name"`
 	Version       string                 `yaml:"version"`
@@ -206,8 +207,17 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 	if folderName != expectedFolder {
 		return kodpkgMetadata{}, "", fmt.Errorf("archive top-level folder %q does not match kod-package.yaml (expected %q)", folderName, expectedFolder)
 	}
+	if strings.TrimSpace(meta.Format) == "" {
+		meta.Format = types.KodpkgFormat
+	}
 	if strings.TrimSpace(meta.FormatVersion) == "" {
 		meta.FormatVersion = defaultKodpkgFormatVersion
+	}
+	if meta.Format != types.KodpkgFormat {
+		return kodpkgMetadata{}, "", fmt.Errorf("unsupported kod-package format %q", meta.Format)
+	}
+	if strings.TrimSpace(meta.FormatVersion) == "" {
+		return kodpkgMetadata{}, "", fmt.Errorf("kod-package.yaml is missing formatVersion")
 	}
 	return meta, folderName, nil
 }
@@ -384,7 +394,7 @@ func buildOCIAnnotations(meta kodpkgMetadata, arch, archSource, layerDigest stri
 		"org.opencontainers.image.version":                    meta.Version,
 		"org.opencontainers.image.created":                    created,
 		"com.bilberrysoftware.kod.oci.wrapperVersion":         OCIWrapperVersion,
-		"com.bilberrysoftware.kod.kodpkg.format":              "kodpkg",
+		"com.bilberrysoftware.kod.kodpkg.format":              types.KodpkgFormat,
 		"com.bilberrysoftware.kod.kodpkg.formatVersion":       meta.FormatVersion,
 		"com.bilberrysoftware.kod.kodpkg.filename":            filename,
 		"com.bilberrysoftware.kod.kodpkg.digest":              layerDigest,

@@ -20,7 +20,7 @@ type KodAppMetadataWrapper struct {
 	Architecture      string `yaml:"architecture"`
 }
 
-// KodAppMetadata is the minimal kodapp.yaml delta for a .kodapp deployment
+// KodAppMetadata is the minimal kod-app.yaml delta for a .kodapp deployment
 // record. Package identity and container mappings come from the preserved
 // kod-package.yaml and kod-package-local.yaml files.
 type KodAppMetadata struct {

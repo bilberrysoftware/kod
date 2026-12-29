@@ -48,6 +48,10 @@ func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, erro
 	if err := yaml.Unmarshal(packageBytes, &kodPackage); err != nil {
 		return kodPackage, types.HintsFile{}, fmt.Errorf("error parsing kod-package.yaml: %w", err)
 	}
+	internal.NormalisePackageMetadata(&kodPackage)
+	if err := internal.ValidatePackageMetadata(&kodPackage); err != nil {
+		return kodPackage, types.HintsFile{}, err
+	}
 	hints := types.HintsFile{}
 	hintsBytes, err := os.ReadFile(filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version+"-hints.yaml"))
 	if err != nil {
@@ -55,6 +59,10 @@ func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, erro
 	}
 	if err := yaml.Unmarshal(hintsBytes, &hints); err != nil {
 		return kodPackage, hints, fmt.Errorf("error parsing hints file: %w", err)
+	}
+	internal.NormaliseHintsMetadata(&hints)
+	if err := internal.ValidateHintsMetadata(&hints); err != nil {
+		return kodPackage, hints, err
 	}
 	return kodPackage, hints, nil
 }

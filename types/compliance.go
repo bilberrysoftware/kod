@@ -16,6 +16,8 @@ type ComplianceWarning struct {
  * Compliance report sent out with every kod package, so consumers know what the likely issues are
  */
 type ComplianceReport struct {
+	Format             string              `yaml:"format,omitempty"`
+	FormatVersion      string              `yaml:"formatVersion,omitempty"`
 	Generated          string              `yaml:"generated"`
 	GeneratedBy        string              `yaml:"generatedBy"`
 	ComplianceWarnings []ComplianceWarning `yaml:"complianceWarnings"`

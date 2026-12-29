@@ -19,6 +19,12 @@ func ValidateKodPackageLocal(local *types.KodPackageLocal) error {
 	if local == nil {
 		return fmt.Errorf("kod-package-local manifest is nil")
 	}
+	if local.Format != types.KodPackageLocalFormat {
+		return fmt.Errorf("unsupported kod-package-local format %q", local.Format)
+	}
+	if local.FormatVersion != types.KodPackageLocalFormatVersion {
+		return fmt.Errorf("unsupported kod-package-local formatVersion %q", local.FormatVersion)
+	}
 	if strings.TrimSpace(local.Type) == "" {
 		return fmt.Errorf("kod-package-local is missing type")
 	}
@@ -56,7 +62,12 @@ func ValidateKodPackageLocalAgainstPackage(local *types.KodPackageLocal, pkg *ty
 	if local == nil || pkg == nil {
 		return fmt.Errorf("kod-package-local and kod-package must both be provided")
 	}
+	NormaliseKodPackageLocalMetadata(local)
+	NormalisePackageMetadata(pkg)
 	if err := ValidateKodPackageLocal(local); err != nil {
+		return err
+	}
+	if err := ValidatePackageMetadata(pkg); err != nil {
 		return err
 	}
 	if local.Type != pkg.Type || local.Name != pkg.Name || local.Version != pkg.Version {

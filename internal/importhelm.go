@@ -122,7 +122,9 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		os.Exit(1)
 	}
 	commentedHints := types.HintsFile{
-		ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version},
+		Format:        types.KodHintsFormat,
+		FormatVersion: types.KodHintsFormatVersion,
+		ChartRef:      types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version},
 	}
 	commentedContainers := []types.ContainerImage{}
 	for valuesIdx, extraValuesPath := range valuesFiles {
@@ -166,6 +168,8 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 
 	// Create hints file for all that we learn about the container images used by this chart
 	hints := types.HintsFile{
+		Format:        types.KodHintsFormat,
+		FormatVersion: types.KodHintsFormatVersion,
 		ChartRef: types.HelmChartReference{
 			Name:    chartDef.Name,
 			Version: chartDef.Version,

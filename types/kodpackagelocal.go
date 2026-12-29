@@ -14,13 +14,14 @@ type KodPackageLocalContainer struct {
 }
 
 // KodPackageLocal mirrors the kernel shape of kod-package.yaml (types.Package)
-// with local container references added per container entry. It intentionally
-// carries no format metadata, package file digest or wrapper fields; those live
-// in kodapp.yaml.
+// plus format/formatVersion and local container references per container entry.
+// Package file digest and wrapper metadata belong in kod-app.yaml.
 type KodPackageLocal struct {
-	Type       string                     `yaml:"type"`
-	Name       string                     `yaml:"name"`
-	Version    string                     `yaml:"version"`
-	Sources    []string                   `yaml:"sources,omitempty"`
-	Containers []KodPackageLocalContainer `yaml:"containers,omitempty"`
+	Format        string                     `yaml:"format,omitempty"`
+	FormatVersion string                     `yaml:"formatVersion,omitempty"`
+	Type          string                     `yaml:"type"`
+	Name          string                     `yaml:"name"`
+	Version       string                     `yaml:"version"`
+	Sources       []string                   `yaml:"sources,omitempty"`
+	Containers    []KodPackageLocalContainer `yaml:"containers,omitempty"`
 }

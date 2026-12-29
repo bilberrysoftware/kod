@@ -47,8 +47,8 @@ Helm, kubectl, a kubeconfig or cluster permissions.
 
 1. **`.kodapp`** — deploy-only path. No `-r`, `-j`, `skopeo` login or registry write
    credentials are required. The recorded registry host and project are used from
-   the `.kodapp` metadata (`kodapp.yaml` in the S08 G1 schema; current S07 runtime
-   reads `kod-app.yaml` until WP2 migrates). If `-r` or `-j` is supplied it must match the `.kodapp`
+   the `.kodapp` metadata (`kod-app.yaml`; the S08 G1 minimal schema is pending WP2
+   migration of the current S07 runtime shape). If `-r` or `-j` is supplied it must match the `.kodapp`
    metadata. `-s` and `--create-secret` remain deploy-time options and produce a
    temporary pull-secret overlay without modifying the `.kodapp`. `--no-digests`
    conflicts with a values file generated with digests unless the app was
@@ -66,11 +66,11 @@ overrides are applied in the existing order after the generated app values file.
 ## `.kodapp` layout
 
 The approved S08 G1 schema moves the container mapping into a sidecar overlay and
-keeps `kodapp.yaml` as a minimal metadata delta:
+keeps `kod-app.yaml` as a minimal metadata delta:
 
 ```text
 kod-app-<name>-<version>/
-├── kodapp.yaml                      # minimal metadata delta (format, provenance, registry, values options)
+├── kod-app.yaml                     # minimal metadata delta (format, provenance, registry, values options)
 ├── kod-package.yaml                 # unchanged kernel package manifest copy (canonical identity and containers)
 ├── kod-package-local.yaml           # mirror overlay adding local{...} per container (sole container mapping)
 ├── kod-compliance-report.yaml       # unchanged copy when present
@@ -79,23 +79,26 @@ kod-app-<name>-<version>/
 ```
 
 The current S07 runtime still emits `kod-app.yaml` with embedded original/populated
-container mappings and does not yet write `kodapp.yaml`/`kod-package-local.yaml`.
+container mappings and does not yet write `kod-package-local.yaml`.
 That runtime migration belongs to S08 WP2; this G1 step defines the schema, samples,
 validation and documentation only.
 
 ## Local provenance overlay (`kod-package-local.yaml`)
 
 `kod-package-local.yaml` mirrors the kernel shape of `kod-package.yaml`
-(`types.Package`): its top level is exactly `type`, `name`, `version`, `sources`
-and `containers` in the same order. It has no `format`, `formatVersion`, `created`,
-`package`, `wrapper` or `registry` wrapper objects and does not repeat the package
-filename or SHA-256. Each container repeats the original `registry`, `repository`,
-`tag` and `digest` and adds only `local{registry,repository,tag,digest}`.
+(`types.Package`): its top level is `format`, `formatVersion`, `type`, `name`,
+`version`, `sources` and `containers` in the same order. Its format is
+`kod-package-local` version `1`; it has no `created`, `package`, `wrapper` or
+`registry` wrapper objects and does not repeat the package filename or SHA-256.
+Each container repeats the original `registry`, `repository`, `tag` and `digest`
+and adds only `local{registry,repository,tag,digest}`.
 
-The sample pair is `examples/kod-package.yaml` and
-`examples/kod-package-local.yaml`:
+The sample pair is `examples/kod-package.yaml` (format `kodpkg` version `0.2.0`)
+and `examples/kod-package-local.yaml`:
 
 ```yaml
+format: kod-package-local
+formatVersion: "1"
 type: helm
 name: demo
 version: 1.0.0
@@ -118,13 +121,13 @@ The overlay is deliberately **not** written into the checksum-protected
 kept as a sidecar file so moving or editing it does not alter either immutable
 artefact or their digests.
 
-## `.kodapp` metadata (`kodapp.yaml`)
+## `.kodapp` metadata (`kod-app.yaml`)
 
 Package filename, source format version and package SHA-256 (plus optional
-read-only `.kodoci` wrapper metadata) belong in `kodapp.yaml`, not in
-`kod-package-local.yaml`. `kodapp.yaml` is minimised to only the delta missing from
+read-only `.kodoci` wrapper metadata) belong in `kod-app.yaml`, not in
+`kod-package-local.yaml`. `kod-app.yaml` is minimised to only the delta missing from
 the kernel package and local overlay: no duplicate package name/version/type/sources
-and no container mappings. The sample is `examples/kodapp.yaml`:
+and no container mappings. The sample is `examples/kod-app.yaml`:
 
 ```yaml
 format: kodapp
@@ -156,10 +159,30 @@ S07's current `.kodapp` `kod-app.yaml` already records an original-to-populated
 mapping under `containers` using nested `original` and `populated` objects. In the
 reworked G1 schema that mapping is represented solely by `kod-package-local.yaml`:
 `.kodapp` will carry the preserved `kod-package.yaml`, the `kod-package-local.yaml`
-overlay and the minimal `kodapp.yaml` metadata delta, avoiding duplicate container
+overlay and the minimal `kod-app.yaml` metadata delta, avoiding duplicate container
 mappings or package identity fields. WP2 must migrate `.kodapp` generation and
 consumption together with exact validation between the kernel package and its local
 overlay. G1 does not change S07 `.kodapp`, populate or deploy behaviour.
+
+## Format metadata across generated files
+
+Newly generated Kod YAML metadata files always carry `format` and `formatVersion`:
+
+| File | `format` | `formatVersion` |
+|------|----------|-----------------|
+| `kod-package.yaml` | `kodpkg` | `0.2.0` |
+| `kod-package-local.yaml` | `kod-package-local` | `1` |
+| `CHART-CHARTVER-hints.yaml` (generated chart hints) | `kod-hints` | `1` |
+| `kod-app.yaml` | `kodapp` | `1` |
+| `kod-compliance-report.yaml` | `kod-compliance-report` | `1` |
+
+Readers default missing `format`/`formatVersion` keys to these values for
+backward compatibility with older packages, while `.kodoci` annotations remain
+`kodpkg`/`0.2.0`. Helm values files (`kod-values.yaml` and
+`CHART-CHARTVER-values-00N.yaml`) are deliberately pure Helm values and never
+carry `format` or `formatVersion`. Samples are in `examples/`:
+`kod-package.yaml`, `kod-package-local.yaml`, `chart-1.0.0-hints.yaml`,
+`kod-app.yaml`, `kod-compliance-report.yaml` and `kod-values.yaml`.
 
 ## Roles and auth assumptions
 

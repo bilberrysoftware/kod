@@ -74,7 +74,7 @@ func commentedValuesBlocks(contents []byte) []map[string]interface{} {
 }
 
 func detectImagesInValuesMap(chartDef types.HelmChart, valuesMap map[string]interface{}) (types.HintsFile, []types.ContainerImage, error) {
-	hints := types.HintsFile{ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
+	hints := types.HintsFile{Format: types.KodHintsFormat, FormatVersion: types.KodHintsFormatVersion, ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
 	containers := []types.ContainerImage{}
 	// Option 1.
 	if imageValue, ok := valuesMap["image"]; ok && imageValue != nil {
@@ -98,7 +98,7 @@ func detectImagesInValuesMap(chartDef types.HelmChart, valuesMap map[string]inte
 // ParseCommentedValuesImageHints extracts commented-out YAML image declarations from
 // an extra values file supplied with package -f, reusing the normal detection helpers.
 func ParseCommentedValuesImageHints(chartDef types.HelmChart, contents []byte) (types.HintsFile, []types.ContainerImage, error) {
-	mergedHints := types.HintsFile{ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
+	mergedHints := types.HintsFile{Format: types.KodHintsFormat, FormatVersion: types.KodHintsFormatVersion, ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
 	mergedContainers := []types.ContainerImage{}
 	for _, valuesMap := range commentedValuesBlocks(contents) {
 		hints, containers, err := detectImagesInValuesMap(chartDef, valuesMap)

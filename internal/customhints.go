@@ -87,7 +87,7 @@ func ParseCustomHints(contents []byte, chartDef types.HelmChart) (types.HintsFil
 
 // LoadCustomHintsFiles loads all chart-local custom hints files and merges their declarations.
 func LoadCustomHintsFiles(chartFolder string, chartDef types.HelmChart) (types.HintsFile, []CustomHintsFile, error) {
-	merged := types.HintsFile{ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
+	merged := types.HintsFile{Format: types.KodHintsFormat, FormatVersion: types.KodHintsFormatVersion, ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
 	paths, err := DiscoverCustomHintsFiles(chartFolder)
 	if err != nil {
 		return merged, nil, err

@@ -600,13 +600,7 @@ Examples:
 
 		// Now write our summary file - done here so container digests are known
 		fmt.Println("Writing kod package file...")
-		pkgDef := types.Package{
-			Name:       chartDef.Name,
-			Version:    chartDef.Version,
-			Type:       "helm",
-			Sources:    chartDef.Sources,
-			Containers: containerList.Containers,
-		}
+		pkgDef := newPackageDefinition(chartDef, containerList.Containers)
 		pkgBytes, err := yaml.Marshal(pkgDef)
 		if err != nil {
 			fmt.Println("Error marshalling kod-package.yaml", err)
@@ -621,11 +615,7 @@ Examples:
 		fmt.Println("Written package definition to temporary file", packageFilePath)
 
 		fmt.Println("Writing compliance report file...")
-		warnBytes, err := yaml.Marshal(types.ComplianceReport{
-			GeneratedBy:        "kod",
-			Generated:          time.Now().Format(time.RFC3339),
-			ComplianceWarnings: warnings,
-		})
+		warnBytes, err := yaml.Marshal(newComplianceReport(time.Now().Format(time.RFC3339), warnings))
 		if err != nil {
 			fmt.Println("Error marshalling kod-compliance-report.yaml", err)
 			os.Exit(1)

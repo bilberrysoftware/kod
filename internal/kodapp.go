@@ -388,6 +388,7 @@ func ExtractKodApp(kodappPath, targetDir string) (string, types.KodAppManifest, 
 	if err := yaml.Unmarshal(manifestBytes, &manifest); err != nil {
 		return "", types.KodAppManifest{}, fmt.Errorf("invalid kod-app.yaml: %w", err)
 	}
+	NormaliseKodAppManifest(&manifest)
 	if err := ValidateKodAppManifest(&manifest); err != nil {
 		return "", types.KodAppManifest{}, err
 	}
