@@ -7,3 +7,4 @@ the kod CLI.
 - See the [Methods page](methods.md) to understand the internal workinds of kod.
 - See the [Architecture page](architecture.md) for a description of our philosophy to design and tool architecture
 - See [Populate and deploy roles](kodapp.md) for the `.kodapp` format, commands and persona separation
+- See [Command input validation](validation.md) for the required/optional input inventory and preflight rules

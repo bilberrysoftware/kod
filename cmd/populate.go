@@ -27,6 +27,7 @@ var populateNoDigests bool
 var populateCmd = &cobra.Command{
 	Use:   "populate",
 	Short: "Copies a package's images into a registry and writes a portable .kodapp",
+	Args:  cobra.NoArgs,
 	Long: `Copies container images from a .kodpkg or .kodoci into the target container
 registry and writes a .kodapp deployment record containing the chart, hints,
 package-time values, a Helm values file with the populated image references,
@@ -45,16 +46,13 @@ Examples:
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-digests
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if strings.TrimSpace(populatePackagePath) == "" {
-			fmt.Println("Error: -p/--package is required (path to a .kodpkg or .kodoci file)")
-			os.Exit(1)
-		}
-		if strings.HasSuffix(strings.ToLower(populatePackagePath), ".kodapp") {
-			fmt.Println("Error: kod populate expects a .kodpkg or .kodoci input; a .kodapp is already populated")
-			os.Exit(1)
-		}
-		if strings.TrimSpace(populateRegistryUrl) == "" {
-			fmt.Println("Error: -r/--registry is required for kod populate")
+		if err := validatePopulateInputs(populateInputs{
+			PackagePath:   populatePackagePath,
+			RegistryURL:   populateRegistryUrl,
+			ProjectFolder: populateProjectFolder,
+			OutputPath:    populateOutputPath,
+		}); err != nil {
+			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
 		if !internal.CommandExists("skopeo") {
@@ -228,9 +226,6 @@ Examples:
 		outputPath := strings.TrimSpace(populateOutputPath)
 		if outputPath == "" {
 			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+".kodapp")
-		} else if !strings.HasSuffix(strings.ToLower(outputPath), ".kodapp") {
-			fmt.Println("Error: -o/--output path must end with .kodapp")
-			os.Exit(1)
 		}
 		if err := internal.ArchiveKodApp(appRoot, outputPath); err != nil {
 			fmt.Println("Error creating .kodapp archive:", err)

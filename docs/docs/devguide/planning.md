@@ -62,7 +62,8 @@ first.
     - We now emit kod-package-local.yaml with a containers overlay with local{registry,repository,tag,digest} fields, integrated into `.kodapp` by `kod populate` and validated by `kod deploy`
     - Separate file so that the sha256sum of this file is not modified
     - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with legacy defaults and `.kodoci` wrapper consistency
-- [ ] Add in checks for all required/optional values for each command, and sensible values checks
+- [X] Done 29 Dec 2026 — Add in checks for all required/optional values for each command, and sensible values checks
+    - Shared preflight validation across package, oci pack/unpack/push/pull/inspect, populate, deploy, unpack and version; input inventory documented in devguide/validation.md
 - [ ] Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
 - [ ] Error if container image being copied matches an existing one but has a different Digest value
 - [ ] Check for different versions of the same container image being used, and output a warning to CLI

@@ -41,6 +41,7 @@ nav:
       - Feature planning: devguide/planning.md
       - Architecture: devguide/architecture.md
       - Populate and deploy roles: devguide/kodapp.md
+      - Command input validation: devguide/validation.md
 
 plugins:
   - search

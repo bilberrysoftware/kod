@@ -152,6 +152,13 @@ func parseOrasVersion(output string) (int, int, int, string, error) {
 	return major, minor, patch, fmt.Sprintf("%d.%d.%d", major, minor, patch), nil
 }
 
+// ValidateOCIArchitecture validates a user-supplied architecture value for OCI
+// wrapper metadata. It accepts the same aliases as the OCI packer.
+func ValidateOCIArchitecture(arch string) error {
+	_, err := normalizeArchitecture(arch)
+	return err
+}
+
 func normalizeArchitecture(arch string) (string, error) {
 	value := strings.ToLower(strings.TrimSpace(arch))
 	switch value {
@@ -751,9 +758,6 @@ func sortedAnnotationKeys(annotations map[string]string) []string {
 
 func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCIPackResult, error) {
 	var result OCIPackResult
-	if err := CheckOrasVersion(); err != nil {
-		return result, err
-	}
 	absPackagePath, err := filepath.Abs(packagePath)
 	if err != nil {
 		return result, fmt.Errorf("failed to resolve package path: %w", err)
@@ -791,6 +795,12 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	absOutputPath, err := filepath.Abs(outputPath)
 	if err != nil {
 		return result, fmt.Errorf("failed to resolve output path: %w", err)
+	}
+	if stat, statErr := os.Stat(absOutputPath); statErr == nil && stat.IsDir() {
+		return result, fmt.Errorf("output path %q is a directory; specify a .kodoci file path", outputPath)
+	}
+	if err := CheckOrasVersion(); err != nil {
+		return result, err
 	}
 	if err := os.MkdirAll(filepath.Dir(absOutputPath), 0o755); err != nil {
 		return result, fmt.Errorf("failed to create output directory: %w", err)

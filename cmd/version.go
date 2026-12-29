@@ -15,6 +15,7 @@ var version string = "unknown"
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Outputs the version of kod",
+	Args:  cobra.NoArgs,
 	Long:  `Outputs the version of kod.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Printf("kod %s\n", version)

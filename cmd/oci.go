@@ -48,6 +48,7 @@ Typical workflow:
 var ociPackCmd = &cobra.Command{
 	Use:   "pack",
 	Short: "Wraps an existing .kodpkg in a portable .kodoci file",
+	Args:  cobra.NoArgs,
 	Long: `Creates a local .kodoci OCI wrapper for an existing .kodpkg without changing the
 .kodpkg or contacting a registry. Requires the external ORAS CLI v1.5.0 or later.
 
@@ -57,8 +58,13 @@ Examples:
   kod oci pack -p /tmp/kod-demo-1.0.0.kodpkg -o ./inspect/demo.kodoci   # Explicit output path
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if ociPackPackagePath == "" {
-			fmt.Println("Error: -p/--package is required (path to an existing .kodpkg)")
+		if err := validateOCIPackInputs(ociPackInputs{
+			PackagePath: ociPackPackagePath,
+			OutputPath:  ociPackOutputPath,
+			Arch:        ociPackArch,
+			ArchSet:     cmd.Flags().Changed("arch"),
+		}); err != nil {
+			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
 		options := internal.OCIPackOptions{CreatorVersion: version}
@@ -82,6 +88,7 @@ Examples:
 var ociUnpackCmd = &cobra.Command{
 	Use:   "unpack",
 	Short: "Unpacks a .kodoci file and restores its exact .kodpkg",
+	Args:  cobra.NoArgs,
 	Long: `Unpacks a portable .kodoci file locally, validating its OCI layout, manifest,
 annotations, digests and sizes, then restores the exact .kodpkg into the output
 directory. No registry access occurs. The restored .kodpkg can be inspected with
@@ -93,8 +100,8 @@ Examples:
   tar -tJf ./inspected/kod-demo-1.0.0.kodpkg
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if ociUnpackPackagePath == "" {
-			fmt.Println("Error: -p/--package is required (path to a .kodoci file)")
+		if err := validateOCIUnpackInputs(ociUnpackInputs{PackagePath: ociUnpackPackagePath, OutputDir: ociUnpackOutputDir}); err != nil {
+			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
 		restoredPath, err := internal.UnpackOCIKodoci(ociUnpackPackagePath, ociUnpackOutputDir)
@@ -121,12 +128,17 @@ Examples:
   kod oci push -p /tmp/kod-demo-1.0.0.kodoci --registry-config ~/.docker/config.json registry.example.com/kod/demo:1.0.0
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if ociPushPackagePath == "" {
-			fmt.Println("Error: -p/--package is required (path to a .kodoci file)")
-			os.Exit(1)
+		destinationRef := ""
+		if len(args) == 1 {
+			destinationRef = args[0]
 		}
-		if len(args) != 1 {
-			fmt.Println("Error: provide exactly one destination reference: registry/repo:tag")
+		if err := validateOCIPushInputs(ociPushInputs{
+			PackagePath:    ociPushPackagePath,
+			DestinationRef: destinationRef,
+			ArgCount:       len(args),
+			RegistryConfig: ociPushRegistryConfig,
+		}); err != nil {
+			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
 		result, err := internal.PushOCIKodoci(ociPushPackagePath, args[0], internal.OCIRegistryOptions{
@@ -160,8 +172,17 @@ Examples:
   kod oci pull --registry-config ~/.docker/config.json registry.example.com/kod/demo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if len(args) != 1 {
-			fmt.Println("Error: provide exactly one source reference: registry/repo[:tag|@sha256:digest]")
+		sourceRef := ""
+		if len(args) == 1 {
+			sourceRef = args[0]
+		}
+		if err := validateOCIPullInputs(ociPullInputs{
+			SourceRef:      sourceRef,
+			ArgCount:       len(args),
+			OutputPath:     ociPullOutputPath,
+			RegistryConfig: ociPullRegistryConfig,
+		}); err != nil {
+			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
 		result, err := internal.PullOCIKodoci(args[0], ociPullOutputPath, internal.OCIRegistryOptions{
@@ -184,6 +205,7 @@ Examples:
 var ociInspectCmd = &cobra.Command{
 	Use:   "inspect",
 	Short: "Validates a .kodoci file locally and reports its wrapper metadata",
+	Args:  cobra.NoArgs,
 	Long: `Reads and fully validates a local .kodoci file without network access: OCI layout,
 manifest, annotations, digests and sizes. Reports package name/version/type,
 architecture and source, wrapper and kodpkg format versions, layer digest/size/title,
@@ -195,8 +217,8 @@ Examples:
   kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci --json
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if ociInspectPackagePath == "" {
-			fmt.Println("Error: -p/--package is required (path to a .kodoci file)")
+		if err := validateOCIInspectInputs(ociInspectInputs{PackagePath: ociInspectPackagePath}); err != nil {
+			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
 		result, err := internal.InspectOCIKodoci(ociInspectPackagePath)

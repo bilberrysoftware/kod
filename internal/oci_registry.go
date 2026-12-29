@@ -221,6 +221,22 @@ func readOCIKodociSummary(kodociPath string) (OCIKodociSummary, error) {
 }
 
 // ValidateOCIKodoci fully validates a .kodoci before any registry operation.
+// ValidateOCIPushReference validates a destination reference for an OCI push.
+func ValidateOCIPushReference(ref string) error {
+	return validateRegistryReference(ref, true)
+}
+
+// ValidateOCIPullReference validates a source reference for an OCI pull.
+func ValidateOCIPullReference(ref string) error {
+	return validateRegistryReference(ref, false)
+}
+
+// ValidateRegistryConfigPath validates an optional ORAS/Docker-style registry
+// authentication config path.
+func ValidateRegistryConfigPath(path string) error {
+	return checkRegistryConfig(path)
+}
+
 func ValidateOCIKodoci(kodociPath string) (OCIKodociSummary, error) {
 	absolutePath, err := filepath.Abs(kodociPath)
 	if err != nil {

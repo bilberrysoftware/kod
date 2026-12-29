@@ -1,0 +1,81 @@
+# Command input validation
+
+Kod validates command inputs in a shared preflight layer before running external
+tools (`skopeo`, `helm` and, where noted, ORAS) or starting side effects such as
+copying images or writing archives.
+Validation failures print an actionable error and exit non-zero without leaving
+partial `.kodpkg`, `.kodoci` or `.kodapp` files.
+
+The shared helpers live in `cmd/validation.go`; command-specific checks run at the
+start of each command's `Run` function, before dependency checks, registry login,
+unpacking or archive creation. Existing valid commands and documented defaults are
+unchanged.
+
+## Command input inventory
+
+| Command | Input | Required | Default | Validation and sensible rules |
+|---------|-------|----------|---------|-------------------------------|
+| `package` | `-c/--chart` | yes (value) | `.` | Local path must exist and be a directory, `.tgz` or `.tar.gz`; for remote `-r`, must be a chart name/path (not `.`) for `https://`/`http://` and must not contain traversal or unsupported characters |
+| `package` | `-r/--registry` | no | (local chart) | If present must start with `https://`, `http://` or `oci://`, have a host, include the chart path for `oci://`, and contain no credentials, query or fragment |
+| `package` | `-v/--chart-version` | no | none | If provided must be non-empty, without leading/trailing whitespace, whitespace, control characters, `/`, `\\`, leading `-` or `..`; local charts are also checked against `Chart.yaml` |
+| `package` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
+| `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
+| `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
+| `package` | `--arch`, `--os`, `--wrong-arch-warn-only` | future | n/a | Reserved for S13 target selection; not registered in 0.3.0 S09 and therefore currently rejected as unknown flags by Cobra |
+| `oci pack` | `-p/--package` | yes | none | Existing regular `.kodpkg` file |
+| `oci pack` | `-o/--output` | no | beside input as `.kodoci` | If provided must end in `.kodoci` and must not be a directory |
+| `oci pack` | `--arch` | no | inferred | If provided must be non-empty and a supported architecture/alias; must agree with package top-level `arch` when present; `--os` is reserved for S13 |
+| `oci unpack` | `-p/--package` | yes | none | Existing regular `.kodoci` file |
+| `oci unpack` | `-o/--output` | no | `.` | If it exists it must be a directory, not a file |
+| `oci push` | `-p/--package` | yes | none | Existing regular `.kodoci` file |
+| `oci push` | destination argument | yes, exactly one | none | `registry/repo:tag` reference; tag required, digest not accepted, no scheme or credentials; validated by the shared OCI reference validator |
+| `oci push` | `--registry-config` | no | none | If provided must be an existing regular file |
+| `oci push` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS after local wrapper validation |
+| `oci pull` | source argument | yes, exactly one | none | `registry/repo[:tag|@sha256:digest]` reference; tag or digest required, no scheme or credentials |
+| `oci pull` | `-o/--output` | no | `kod-<name>-<version>.kodoci` | If provided must end in `.kodoci`, must not exist, and must not be a directory |
+| `oci pull` | `--registry-config` | no | none | Existing regular file if provided |
+| `oci pull` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS |
+| `oci inspect` | `-p/--package` | yes | none | Existing regular `.kodoci` file; offline |
+| `oci inspect` | `--json` | no | `false` | Boolean output selector |
+| `populate` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected as already populated |
+| `populate` | `-r/--registry` | yes | none | Host or `http://`/`https://` URL with optional port; no credentials, query, fragment or path |
+| `populate` | `-j/--project` | no | `kod/containers` | If provided must have valid non-empty path segments (no `.`/`..`), no whitespace/control characters or `\\?#@:` |
+| `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>.kodapp` | If provided must end in `.kodapp` and must not be a directory |
+| `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests` |
+| `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
+| `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |
+| `deploy` | `-n/--namespace` | no | `default` | Valid DNS-1123 label, maximum 63 characters |
+| `deploy` | `-r/--registry` | yes for `.kodpkg`/`.kodoci`; optional for `.kodapp` | none | If present, host or `http://`/`https://` URL with optional port, no credentials/query/fragment/path; for `.kodapp` must match recorded registry when supplied |
+| `deploy` | `-j/--project` | no | `kod/containers` | Valid project path; for `.kodapp` must match recorded project when supplied |
+| `deploy` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
+| `deploy` | `-s/--imagePullSecrets` | no, repeatable | none | Every entry must be a valid Kubernetes secret name (DNS-1123 subdomain) |
+| `deploy` | `--no-install`, `--cleanup`, `--insecure-no-verify`, `--wait`, `--create-secret`, `--no-digests` | no | `false` | Booleans; `--create-secret` uses the first `-s` name and warns if none is given; `--no-digests` conflicts with `.kodapp` values generated with digests |
+| `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
+| `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
+
+`--arch/--os` on `package` and `--wrong-arch-warn-only` are planned with S13 target
+architecture support and are not registered in this sprint. `deploy` and `populate`
+do not have `--json`; the only current `--json` option is `oci inspect --json`.
+The `oci` parent command has subcommands only.
+
+## Ordering and side effects
+
+The preflight order is:
+
+1. Required value, extension, path, URL/reference, name and option validation.
+2. External tool availability (`skopeo`, `helm`, and `oras` for `--oci` / registry
+   `oci` operations).
+3. Local archive/wrapper validation and metadata reading (`kod-package.yaml`,
+   `.kodapp` metadata and local overlay).
+4. Side effects (registry login/copy, archive creation or Helm installation).
+
+A failure in step 1 returns before any `skopeo`, `helm`, ORAS push/pull command or
+archive write. In particular, an invalid `package --oci` invocation fails before
+any image copy or `.kodpkg`/`.kodoci` output, and OCI pack/push/pull validate the
+package path, output path, architecture, registry references and registry config
+before invoking ORAS. Shared OCI reference, architecture and registry-config
+validation is reused from the `internal` OCI code rather than reimplemented in the
+command layer.
+
+Table-driven tests for each command live in `cmd/validation_test.go`; the OCI input
+ordering test is in `internal/oci_test.go`.

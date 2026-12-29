@@ -18,6 +18,7 @@ var packagePath string
 var unpackCmd = &cobra.Command{
 	Use:   "unpack",
 	Short: "Unpacks a kodpkg to a temp folder and returns its location",
+	Args:  cobra.NoArgs,
 	Long: `Unpacks a kodpkg to a temporary folder. This allows for inspection before installation. 
 .kodoci files are accepted too: their validated inner .kodpkg is extracted temporarily and
 then unpacked through the existing path.
@@ -25,9 +26,11 @@ then unpacked through the existing path.
 Unpack always recreates the temporary folder, even if it already exists. 
 This is useful if you think the deploy command has not completely unpacked the package before installation.`,
 	Run: func(cmd *cobra.Command, args []string) {
+		if err := validateUnpackInputs(packagePath); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
 		fmt.Println("unpack called")
-
-		// TODO sanity check parameter values
 
 		resolvedPackagePath, cleanupInput, err := resolveKodpkgInput(packagePath)
 		if err != nil {

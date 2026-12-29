@@ -33,6 +33,7 @@ var packageOCI bool
 var packageCmd = &cobra.Command{
 	Use:   "package",
 	Short: "Packages an individual Helm chart or helmfile",
+	Args:  cobra.NoArgs,
 	Long: `Creates a deployable package archive consistent of the helm chart or helm file
 and all of its constituent container images.
 
@@ -48,6 +49,18 @@ Examples:
   kod package -c ./charts/my-local-chart --chart-version 1.2.3                       # Validate the version of a local chart
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if err := validatePackageInputs(packageInputs{
+			ChartPath:       chartPath,
+			ChartRegistry:   chartRegistry,
+			ChartVersion:    chartVersion,
+			ChartVersionSet: cmd.Flags().Changed("chart-version"),
+			ValuesFiles:     valuesFiles,
+			HideRegistries:  hideRegistries,
+			PackageOCI:      packageOCI,
+		}); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
 
 		// sanity check that our dependent commands exist
 		if !internal.CommandExists("skopeo") {
@@ -58,8 +71,13 @@ Examples:
 			fmt.Println("helm not installed. Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
+		if packageOCI {
+			if err := internal.CheckOrasVersion(); err != nil {
+				fmt.Println("Error: --oci requires the ORAS CLI:", err)
+				os.Exit(1)
+			}
+		}
 
-		// TODO sanity check parameter values
 		registryRegexp, hideRegistryErrors := compileHideRegistryRegexps(hideRegistries)
 		for _, msg := range hideRegistryErrors {
 			fmt.Println(msg)
@@ -770,6 +788,10 @@ func compileHideRegistryRegexps(registries []string) ([]*regexp.Regexp, []string
 	var registryRegexp []*regexp.Regexp
 	var errs []string
 	for _, reg := range registries {
+		if strings.TrimSpace(reg) == "" {
+			errs = append(errs, "ERROR: --hide-registries REGISTRY must not be empty")
+			continue
+		}
 		if strings.HasPrefix(reg, "https://") || strings.HasPrefix(reg, "http://") || strings.HasPrefix(reg, "oci://") {
 			errs = append(errs, "ERROR: --hide-registries REGISTRY must not start with https:// or http:// or oci://")
 			continue

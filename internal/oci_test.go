@@ -429,3 +429,13 @@ func TestPackOCIFromKodpkgRequiresOras(t *testing.T) {
 		t.Fatalf("expected clear missing ORAS error, got %v", err)
 	}
 }
+
+func TestPackOCIFromKodpkgValidatesInputBeforeORAS(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	missing := filepath.Join(t.TempDir(), "missing.kodpkg")
+	out := filepath.Join(t.TempDir(), "out.kodoci")
+	_, err := PackOCIFromKodpkg(missing, out, OCIPackOptions{Architecture: "amd64"})
+	if err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("expected missing package error before ORAS lookup, got %v", err)
+	}
+}

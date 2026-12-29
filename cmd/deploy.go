@@ -34,6 +34,7 @@ var additionalImagePullSecrets []string
 var deployCmd = &cobra.Command{
 	Use:   "deploy",
 	Short: "Deploys a kod package to Kubernetes",
+	Args:  cobra.NoArgs,
 	Long: `Deploys a kod package or .kodapp deployment record to Kubernetes.
 
 For .kodpkg and .kodoci inputs the command first uses skopeo to install all containers
@@ -54,6 +55,19 @@ Examples:
 	Run: func(cmd *cobra.Command, args []string) {
 		//fmt.Println("deploy called")
 
+		if err := validateDeployInputs(deployInputs{
+			PackagePath:                packagePath,
+			DeploymentName:             deploymentName,
+			Namespace:                  targetNamespace,
+			RegistryURL:                registryUrl,
+			ProjectFolder:              projectFolder,
+			ValuesFiles:                valuesFiles,
+			AdditionalImagePullSecrets: additionalImagePullSecrets,
+		}); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+
 		isKodappInput := strings.HasSuffix(strings.ToLower(strings.TrimSpace(packagePath)), ".kodapp")
 
 		// sanity check that our dependent commands exist
@@ -68,10 +82,6 @@ Examples:
 
 		var err error
 		if !isKodappInput {
-			if strings.TrimSpace(registryUrl) == "" {
-				fmt.Println("Error: -r/--registry is required when deploying a .kodpkg or .kodoci file")
-				os.Exit(1)
-			}
 			if strings.HasSuffix(registryUrl, "/") {
 				registryUrl = registryUrl[:len(registryUrl)-1]
 			}
@@ -306,7 +316,7 @@ func init() {
 	deployCmd.Flags().BoolVar(&helmWait, "wait", false, "Pass the --wait parameter to the helm upgrade --install command")
 	deployCmd.Flags().BoolVar(&createSecret, "create-secret", false, "Create the registry secret from the docker logged in info. Uses the first secret named in the -s option as the name")
 	deployCmd.Flags().BoolVar(&noDigests, "no-digests", false, "Use only the tag value and not the SHA256 Digest when generating helm chart values files on deployment")
-	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg or .kodoci file to deploy")
+	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg, .kodoci or .kodapp file to deploy")
 	deployCmd.Flags().StringVarP(&deploymentName, "deployment", "d", "", "Deployment name for helm")
 	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace")
 	deployCmd.Flags().StringVarP(&registryUrl, "registry", "r", "", "The base URL for the container registry to use")
