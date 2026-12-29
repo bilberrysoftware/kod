@@ -165,11 +165,18 @@ of the relevant references will be listed in the `/tmp/kod-package-MYCHART-CHART
 
 ## Using specific chart versions
 
-COMING SOON
+Use the `--chart-version` (`-v`) option on `kod package` to pin a chart version
+from an HTTPS or OCI repository, or to validate that a local chart folder or
+`.tgz` archive matches a required version:
 
-Today we don't support pulling a specific helm chart version. In future we shall support this from OCI and HTTPS
-repositories. The workaround today is to download the chart version manually, then unpack it to a temporary 
-folder and point `kod package -c` toward that folder.
+```sh
+kod package -r oci://ghcr.io/prometheus-community/charts/prometheus --chart-version 29.4.0
+kod package -r https://charts.jetstack.io -c cert-manager --chart-version v1.22.0
+kod package -c ./charts/cert-manager --chart-version v1.22.0
+```
+
+For remote repositories the version is passed to `helm pull --version`; for
+local charts the `Chart.yaml` version is checked and a mismatch fails packaging.
 
 ## Working with a hints file, embedded within the kod binary
 

@@ -20,6 +20,17 @@ We further assume you have skopeo logged into this registry before running kod.
 kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
 ```
 
+## Package a specific chart version
+
+Use `--chart-version` (or `-v`) to pin the chart version from an OCI or HTTPS repository:
+
+```shell
+kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --chart-version 84.4.0
+kod package -r https://charts.jetstack.io -c cert-manager -f chartfiles/cert-manager/values.yaml --chart-version v1.22.0
+```
+
+For a local chart folder or `.tgz` archive, `--chart-version` validates that the chart's `Chart.yaml` matches the requested version.
+
 ## Package a chart directly from a HTTPS URL
 
 ```sh

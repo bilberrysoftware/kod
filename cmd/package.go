@@ -25,6 +25,7 @@ import (
 
 var chartPath string
 var chartRegistry string
+var chartVersion string
 var hideRegistries []string
 var packageOCI bool
 
@@ -43,6 +44,8 @@ Examples:
   kod package -c ./charts/my-local-chart --oci                                      # Also writes a local OCI wrapper (.kodoci)
   kod package -c ./charts/my-local-chart -H 'myinternalregistry.local'              # Hide matching registry hostname in packaged output
   kod package -c ./charts/my-local-chart -H 'internal.local' -H '.*'                 # Repeatable regex entries; .* hides all registries
+  kod package -r oci://ghcr.io/prometheus-community/charts/prometheus --chart-version 29.4.0  # Pin a chart version from an OCI repository
+  kod package -c ./charts/my-local-chart --chart-version 1.2.3                       # Validate the version of a local chart
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 
@@ -86,7 +89,7 @@ Examples:
 			//   - helm install nifikop oci://ghcr.io/konpyutaika/helm-charts/nifikop --namespace=nifi --version 0.13.0 ...
 
 			// Generate temporary file name
-			predNameString := chartRegistry + chartPath
+			predNameString := chartDownloadKey(chartRegistry, chartPath, chartVersion)
 			h := sha256.New()
 			h.Write([]byte(predNameString))
 			predictableNameHash := h.Sum(nil)
@@ -157,7 +160,7 @@ Examples:
 					//}
 
 					// Now save the chart to our temporary archive
-					helmPullExec := exec.Command("helm", "pull", predictableName+"/"+chartPath, "--untar", "--untardir", chartFolder)
+					helmPullExec := exec.Command("helm", helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
 					fmt.Println("Executing", helmPullExec.String())
 					var helmPullOutput internal.SaveOutput
 					helmPullOutput.Prefix = "\xF0\x9F\x8C\x90 "
@@ -200,7 +203,7 @@ Examples:
 					if nil == err {
 						fmt.Println("Chart folder already exists. Skipping download. Folder:", chartFolder)
 					} else {
-						helmPullExec := exec.Command("helm", "pull", chartRegistry, "--untar", "--untardir", chartFolder)
+						helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
 						fmt.Println("Executing", helmPullExec.String())
 						helmPullOutput, err := helmPullExec.Output()
 						if err != nil {
@@ -276,6 +279,10 @@ Examples:
 		}
 		topLevelResult := types.HelmChartProcessingResult{}
 		folderName, chartDef, err := internal.ProcessChartFolder(valuesFiles, "", true, absChartFolder, true, &topLevelResult)
+		if versionErr := validatePackageChartVersion(chartVersion, chartDef); versionErr != nil {
+			fmt.Println("Error:", versionErr)
+			os.Exit(1)
+		}
 
 		containerList := types.ContainerImageList{}
 		internal.PopulateContainerList(&containerList, &topLevelResult)
@@ -724,9 +731,42 @@ func init() {
 	// packageCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local helm chart to package, or the repository path if a remote chart (See -r)")
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
+	packageCmd.Flags().StringVarP(&chartVersion, "chart-version", "v", "", "Helm chart version to package (for HTTPS/OCI repositories and to validate a pinned local chart version)")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
+}
+
+func chartDownloadKey(registry, chartPath, version string) string {
+	key := registry + chartPath
+	if version = strings.TrimSpace(version); version != "" {
+		key += "@" + version
+	}
+	return key
+}
+
+func appendChartVersionArgs(args []string, version string) []string {
+	if version = strings.TrimSpace(version); version != "" {
+		args = append(args, "--version", version)
+	}
+	return args
+}
+
+func helmPullArgs(chartRef, chartFolder, version string) []string {
+	args := []string{"pull", chartRef}
+	args = appendChartVersionArgs(args, version)
+	return append(args, "--untar", "--untardir", chartFolder)
+}
+
+func validatePackageChartVersion(requestedVersion string, chartDef types.HelmChart) error {
+	requestedVersion = strings.TrimSpace(requestedVersion)
+	if requestedVersion == "" {
+		return nil
+	}
+	if chartDef.Version != requestedVersion {
+		return fmt.Errorf("chart %q version is %q but --chart-version requested %q", chartDef.Name, chartDef.Version, requestedVersion)
+	}
+	return nil
 }
 
 // compileHideRegistryRegexps validates and compiles the --hide-registries patterns.

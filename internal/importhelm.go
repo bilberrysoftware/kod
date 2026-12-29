@@ -213,7 +213,8 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 	}
 
 	// Apply a non-empty global.imageRegistry override to the discovered images.
-	if globalRegistry := FindGlobalImageRegistryOverride(valuesMap); globalRegistry != "" {
+	globalRegistry := FindGlobalImageRegistryOverride(valuesMap)
+	if globalRegistry != "" {
 		ApplyGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
 	}
 
@@ -348,9 +349,14 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 	// Now pull in each of their container images
 	// Note: Always processing sub chart folder even if it already exists, as we need to know the hintsfile for the children
 	for _, dep := range chartDef.Dependencies {
-		fmt.Println("  Processing dependency:", dep.Name, "version:", dep.Version)
+		resolved, resolveErr := ResolveSubchartDependency(chartCopyPath, dep)
+		if resolveErr != nil {
+			fmt.Println("Error resolving dependency chart:", resolveErr)
+			os.Exit(1)
+		}
+		fmt.Println("  Processing dependency:", resolved.PackageKey, "source folder:", resolved.SourceDirName, "exact version:", resolved.ExactVersion)
 		// create new versioned folder
-		newDepNameAndVersion := fmt.Sprintf("%s-%s", dep.Name, dep.Version)
+		newDepNameAndVersion := resolved.PackageFolderName
 		newDepFolder := filepath.Join(tempPath, "charts", newDepNameAndVersion)
 		// TODO verify this folder exists - we know helm pull creates it, but against a flat file system it probably won't be created! We may have to cd MYCHARTFOLDER; helm dependency update to create them
 		//err = os.MkdirAll(newDepFolder, os.ModePerm)
@@ -360,7 +366,7 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		//}
 
 		// Copy into the folder
-		depSrcPath := filepath.Join(chartCopyPath, "charts", dep.Name)
+		depSrcPath := resolved.SourcePath
 		err = os.CopyFS(newDepFolder, os.DirFS(depSrcPath))
 		if err != nil {
 			fmt.Println("Error copying subchart to temporary folder from:", depSrcPath, "to:", newDepFolder, "error:", err)
@@ -397,14 +403,20 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 			fmt.Println("Error processing helm subchart:", newDepNameAndVersion, "error:", err)
 			os.Exit(1)
 		}
+		// Use the dependency alias (or name) for parent values/hints mapping.
+		childResult.HintsFile.ChartRef.Name = resolved.PackageKey
 		resultToPopulate.Children = append(resultToPopulate.Children, childResult)
 	}
 	//}
+	if globalRegistry != "" {
+		ApplyGlobalImageRegistryOverrideToChildren(globalRegistry, resultToPopulate)
+	}
 
 	// Copy hints file over
 	if isRootPackage {
 		// include subcharts in hints file
 		FlattenHintsToParent(&hints, resultToPopulate, "")
+		NormaliseDependencyGlobalHints(&hints, HasRootGlobalImagePullSecretsHint(&hints), globalRegistry != "")
 	}
 	customHints, customHintFiles, customHintErr := LoadCustomHintsFiles(chartFolder, chartDef)
 	if customHintErr != nil {
@@ -477,11 +489,18 @@ func FlattenHintsToParent(rootHints *types.HintsFile, result *types.HelmChartPro
 				PackagedImage:  hint.PackagedImage,
 			})
 		}
-		for _, secretHint := range rootHints.ImagePullSecrets {
-			rootHints.ImagePullSecrets = append(rootHints.ImagePullSecrets, types.SecretHint{
-				SecretArrayPath: parentPath + "." + secretHint.SecretArrayPath,
-				PackagedSecrets: secretHint.PackagedSecrets,
-			})
+		for _, secretHint := range result.HintsFile.ImagePullSecrets {
+			prefixed := types.SecretHint{PackagedSecrets: secretHint.PackagedSecrets}
+			if secretHint.SecretArrayPath != "" {
+				prefixed.SecretArrayPath = parentPath + "." + secretHint.SecretArrayPath
+			}
+			if secretHint.SecretNamePath != "" {
+				prefixed.SecretNamePath = parentPath + "." + secretHint.SecretNamePath
+			}
+			if secretHint.EnabledFlagPath != "" {
+				prefixed.EnabledFlagPath = parentPath + "." + secretHint.EnabledFlagPath
+			}
+			rootHints.ImagePullSecrets = append(rootHints.ImagePullSecrets, prefixed)
 		}
 		for _, ignore := range result.HintsFile.IgnoreImages {
 			if !containsContainerImage(rootHints.IgnoreImages, ignore) {

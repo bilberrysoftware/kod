@@ -94,6 +94,17 @@ It does mean, however, you may end up with multiple versions of dependencies. Th
 maintainer to fix. You can use `kod unpack` and modify the symlinks yourself before a deployment if you wish to,
 for example, point all uses of a helm chart to the same version.
 
+The exact version in the relocated folder name comes from the bundled dependency's `Chart.yaml`, so
+wildcard constraints such as `1.35.*` are resolved to the actual bundled version (for example `1.35.1`).
+The original source folder path is retained as a relative symlink so Helm still finds the subchart. When a
+dependency declares an `alias`, the alias is used for the parent values and hints mapping prefix while the
+relocated folder continues to use the chart name and exact version.
+
+If the root chart declares a root-level `global.imagePullSecrets`, dependency-level
+`DEPENDENCY.global.imagePullSecrets` hints are removed during flattening because the root value is inherited
+by subcharts. A non-empty root `global.imageRegistry` is propagated as an override to dependency images and
+hints.
+
 ## Container image search
 
 We search for container images in the following ways:-

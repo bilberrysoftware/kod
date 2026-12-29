@@ -8,6 +8,7 @@ package types
  */
 type HelmChartDependency struct {
 	Name       string `yaml:"name"`
+	Alias      string `yaml:"alias,omitempty"`
 	Version    string `yaml:"version"`
 	Repository string `yaml:"repository"`
 }

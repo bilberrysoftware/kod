@@ -44,3 +44,16 @@ func ApplyGlobalImageRegistryOverride(registry string, containers *[]types.Conta
 		}
 	}
 }
+
+// ApplyGlobalImageRegistryOverrideToChildren propagates a parent chart's
+// global.imageRegistry override to its already-processed dependency charts.
+func ApplyGlobalImageRegistryOverrideToChildren(registry string, result *types.HelmChartProcessingResult) {
+	if strings.TrimSpace(registry) == "" || result == nil {
+		return
+	}
+	for idx := range result.Children {
+		child := &result.Children[idx]
+		ApplyGlobalImageRegistryOverride(registry, &child.Containers, &child.HintsFile)
+		ApplyGlobalImageRegistryOverrideToChildren(registry, child)
+	}
+}
