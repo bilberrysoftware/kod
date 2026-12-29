@@ -16,7 +16,8 @@ first.
 - [ ] BUG: Remove duplicate values in root hints file on package
     - E.g. grafana.image in kube-promethus-stack chart
     - E.g. image in postgres chart
-- [WIP] Provide a `--hide-registry-hostname HOSTNAME` option on package so that an internal replicas of public container images doesn't end up named 'myinternalregistry.local/docker.io/MYNAME:TAG' and is instead just named for its original location 'docker.io/MYNAME:TAG'
+- [WIP] Provide a repeatable `--hide-registries REGEX` option on package so that internal replicas of public container images don't end up named 'myinternalregistry.local/docker.io/MYNAME:TAG' and are instead named for their original location 'docker.io/MYNAME:TAG'
+    - Accept regex patterns (e.g. `.*` hides all matched registries); repeat the flag to provide multiple regex entries
     - Note that the image itself may still include this reference as a separate tag value
 - [ ] Improve container detection support
     - [ ] Another convention is global.imageRegistry (2 of top ten) (Will override other registry refs)
