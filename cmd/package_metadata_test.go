@@ -16,7 +16,7 @@ func TestGeneratedPackageAndComplianceMetadataFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	pkgYAML := string(pkgBytes)
-	if !strings.Contains(pkgYAML, "format: kod-package") || !strings.Contains(pkgYAML, "formatVersion: 0.2.0") && !strings.Contains(pkgYAML, `formatVersion: "0.2.0"`) {
+	if !strings.Contains(pkgYAML, "format: kod-package") || !strings.Contains(pkgYAML, `formatVersion: "1"`) && !strings.Contains(pkgYAML, "formatVersion: 1") {
 		t.Fatalf("kod-package metadata missing format fields:\n%s", pkgYAML)
 	}
 	report := newComplianceReport("2026-12-29T16:00:00Z", nil)

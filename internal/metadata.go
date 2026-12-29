@@ -16,7 +16,7 @@ func NormalisePackageMetadata(pkg *types.Package) {
 		pkg.Format = types.KodpkgFormat
 	}
 	if strings.TrimSpace(pkg.FormatVersion) == "" {
-		pkg.FormatVersion = types.KodpkgFormatVersion
+		pkg.FormatVersion = types.KodpkgLegacyFormatVersion
 	}
 }
 
@@ -28,7 +28,7 @@ func ValidatePackageMetadata(pkg *types.Package) error {
 	if pkg.Format != types.KodpkgFormat {
 		return fmt.Errorf("unsupported kod-package format %q", pkg.Format)
 	}
-	if pkg.FormatVersion != types.KodpkgFormatVersion {
+	if pkg.FormatVersion != types.KodpkgFormatVersion && pkg.FormatVersion != types.KodpkgLegacyFormatVersion {
 		return fmt.Errorf("unsupported kod-package formatVersion %q", pkg.FormatVersion)
 	}
 	return nil

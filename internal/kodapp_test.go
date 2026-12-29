@@ -25,7 +25,7 @@ func testKodAppManifest() types.KodAppManifest {
 			Version:       "1.0.0",
 			Type:          "helm",
 			Sources:       []string{"https://example.invalid/demo"},
-			FormatVersion: "0.2.0",
+			FormatVersion: types.KodpkgFormatVersion,
 			SHA256:        digest,
 			Filename:      "kod-demo-1.0.0.kodpkg",
 		},

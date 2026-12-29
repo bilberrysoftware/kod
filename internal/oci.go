@@ -36,7 +36,7 @@ const (
 	OCILayerMediaTypeKodpkg       = "application/vnd.bilberrysoftware.kod.kodpkg.v1.tar+xz"
 	OCILayoutVersion              = "1.0.0"
 	OCIWrapperVersion             = "1"
-	defaultKodpkgFormatVersion    = "0.2.0"
+	defaultKodpkgFormatVersion    = types.KodpkgLegacyFormatVersion
 	maximumOCIManifestSize        = 4 * 1024 * 1024
 	maximumContainerJSONEntrySize = 2 * 1024 * 1024
 )
@@ -216,8 +216,8 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 	if meta.Format != types.KodpkgFormat {
 		return kodpkgMetadata{}, "", fmt.Errorf("unsupported kod-package format %q", meta.Format)
 	}
-	if strings.TrimSpace(meta.FormatVersion) == "" {
-		return kodpkgMetadata{}, "", fmt.Errorf("kod-package.yaml is missing formatVersion")
+	if meta.FormatVersion != types.KodpkgFormatVersion && meta.FormatVersion != types.KodpkgLegacyFormatVersion {
+		return kodpkgMetadata{}, "", fmt.Errorf("unsupported kod-package formatVersion %q", meta.FormatVersion)
 	}
 	return meta, folderName, nil
 }

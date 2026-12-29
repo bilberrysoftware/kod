@@ -6,7 +6,7 @@ creator:
   version: 0.3.0
 package:
   filename: kod-demo-1.0.0.kodpkg
-  formatVersion: "0.2.0"
+  formatVersion: "1"
   sha256: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 wrapper:
   filename: kod-demo-1.0.0.kodoci

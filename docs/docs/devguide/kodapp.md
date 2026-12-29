@@ -93,7 +93,7 @@ validation and documentation only.
 Each container repeats the original `registry`, `repository`, `tag` and `digest`
 and adds only `local{registry,repository,tag,digest}`.
 
-The sample pair is `examples/kod-package.yaml` (format `kod-package` version `0.2.0`)
+The sample pair is `examples/kod-package.yaml` (format `kod-package` version `1`)
 and `examples/kod-package-local.yaml`:
 
 ```yaml
@@ -138,7 +138,7 @@ creator:
   version: 0.3.0
 package:
   filename: kod-demo-1.0.0.kodpkg
-  formatVersion: "0.2.0"
+  formatVersion: "1"
   sha256: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 wrapper:                                  # optional; present when derived from .kodoci
   filename: kod-demo-1.0.0.kodoci
@@ -170,15 +170,18 @@ Newly generated Kod YAML metadata files always carry `format` and `formatVersion
 
 | File | `format` | `formatVersion` |
 |------|----------|-----------------|
-| `kod-package.yaml` | `kod-package` | `0.2.0` |
+| `kod-package.yaml` | `kod-package` | `1` |
 | `kod-package-local.yaml` | `kod-package-local` | `1` |
 | `CHART-CHARTVER-hints.yaml` (generated chart hints) | `kod-hints` | `1` |
 | `kod-app.yaml` | `kod-app` | `1` |
 | `kod-compliance-report.yaml` | `kod-compliance-report` | `1` |
 
-Readers default missing `format`/`formatVersion` keys to these values for
-backward compatibility with older packages, while `.kodoci` annotations remain
-`kodpkg`/`0.2.0`. Helm values files (`kod-values.yaml` and
+Readers remain backward-compatible with older files lacking these keys: legacy
+`kod-package.yaml` files default to formatVersion `0.2.0` (and legacy `kodpkg`
+/`kodapp` aliases normalise on read), while other metadata defaults to the
+versions above. `.kodoci` annotations remain `kodpkg` and carry the package
+formatVersion (`1` for new packages; legacy `0.2.0` wrapper metadata remains
+readable). Helm values files (`kod-values.yaml` and
 `CHART-CHARTVER-values-00N.yaml`) are deliberately pure Helm values and never
 carry `format` or `formatVersion`. Samples are in `examples/`:
 `kod-package.yaml`, `kod-package-local.yaml`, `chart-1.0.0-hints.yaml`,

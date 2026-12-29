@@ -259,13 +259,17 @@ func TestSampleGeneratedMetadataFiles(t *testing.T) {
 func TestMetadataDefaultsForLegacyReaders(t *testing.T) {
 	pkg := types.Package{Type: "helm", Name: "demo", Version: "1.0.0"}
 	NormalisePackageMetadata(&pkg)
-	if err := ValidatePackageMetadata(&pkg); err != nil || pkg.Format != types.KodpkgFormat || pkg.FormatVersion != types.KodpkgFormatVersion {
+	if err := ValidatePackageMetadata(&pkg); err != nil || pkg.Format != types.KodpkgFormat || pkg.FormatVersion != types.KodpkgLegacyFormatVersion {
 		t.Fatalf("legacy package defaults failed: %#v %v", pkg, err)
 	}
 	legacyAliasPackage := types.Package{Format: "kodpkg", FormatVersion: types.KodpkgFormatVersion}
 	NormalisePackageMetadata(&legacyAliasPackage)
 	if err := ValidatePackageMetadata(&legacyAliasPackage); err != nil || legacyAliasPackage.Format != types.KodpkgFormat {
 		t.Fatalf("legacy kodpkg alias failed: %#v %v", legacyAliasPackage, err)
+	}
+	legacyVersionPackage := types.Package{Format: types.KodpkgFormat, FormatVersion: types.KodpkgLegacyFormatVersion}
+	if err := ValidatePackageMetadata(&legacyVersionPackage); err != nil {
+		t.Fatalf("legacy 0.2.0 package formatVersion should remain readable: %v", err)
 	}
 	hints := types.HintsFile{}
 	NormaliseHintsMetadata(&hints)
@@ -386,12 +390,17 @@ func TestOCIMetadataDefaultsAndAnnotationsRemainConsistent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read legacy kodpkg metadata failed: %v", err)
 	}
-	if meta.Format != types.KodpkgFormat || meta.FormatVersion != types.KodpkgFormatVersion {
+	if meta.Format != types.KodpkgFormat || meta.FormatVersion != types.KodpkgLegacyFormatVersion {
 		t.Fatalf("legacy OCI metadata defaults changed: %#v", meta)
 	}
 	annotations := buildOCIAnnotations(meta, "amd64", "flag", "sha256:"+strings.Repeat("a", 64), 1, "kod-demo-1.0.0.kodpkg", "test", "2026-12-29T16:00:00Z")
-	if annotations["com.bilberrysoftware.kod.kodpkg.format"] != "kodpkg" || annotations["com.bilberrysoftware.kod.kodpkg.formatVersion"] != types.KodpkgFormatVersion {
-		t.Fatalf("OCI annotations not consistent with kodpkg format defaults: %#v", annotations)
+	if annotations["com.bilberrysoftware.kod.kodpkg.format"] != "kodpkg" || annotations["com.bilberrysoftware.kod.kodpkg.formatVersion"] != types.KodpkgLegacyFormatVersion {
+		t.Fatalf("legacy OCI annotations not consistent: %#v", annotations)
+	}
+	meta.FormatVersion = types.KodpkgFormatVersion
+	currentAnnotations := buildOCIAnnotations(meta, "amd64", "flag", "sha256:"+strings.Repeat("a", 64), 1, "kod-demo-1.0.0.kodpkg", "test", "2026-12-29T16:00:00Z")
+	if currentAnnotations["com.bilberrysoftware.kod.kodpkg.format"] != "kodpkg" || currentAnnotations["com.bilberrysoftware.kod.kodpkg.formatVersion"] != types.KodpkgFormatVersion {
+		t.Fatalf("current OCI annotations not consistent: %#v", currentAnnotations)
 	}
 }
 

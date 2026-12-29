@@ -1,5 +1,5 @@
 format: kod-package
-formatVersion: "0.2.0"
+formatVersion: "1"
 type: helm
 name: demo
 version: 1.0.0
