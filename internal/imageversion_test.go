@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"strings"
 	"testing"
 
 	"kod/types"
@@ -53,5 +54,86 @@ func TestSelectContainerTagFromInspectParsesRepresentativeSkopeoJSON(t *testing.
 	inspect.RepoTags = []string{"2.4.0"}
 	if got := SelectContainerTagFromInspect("9.9.9", inspect); got != "2.4.0" {
 		t.Fatalf("expected first listed tag when latest absent, got %q", got)
+	}
+}
+
+func TestIsLatestContainerTag(t *testing.T) {
+	cases := map[string]bool{
+		"":           true,
+		"latest":     true,
+		"LATEST":     true,
+		" latest ":   true,
+		"1.2.3":      false,
+		"latest-foo": false,
+		"v1.2.3":     false,
+	}
+	for tag, want := range cases {
+		if got := IsLatestContainerTag(tag); got != want {
+			t.Fatalf("IsLatestContainerTag(%q) = %v, want %v", tag, got, want)
+		}
+	}
+}
+
+func TestSuggestedPinnedContainerTagFromInspect(t *testing.T) {
+	inspect := types.SkopeoInspectResult{RepoTags: []string{"latest", "2.4.0", "2.3.1"}}
+	cases := []struct {
+		name         string
+		requestedTag string
+		want         string
+	}{
+		{"explicit latest suggests first pinned tag", "latest", "2.4.0"},
+		{"missing requested tag suggests first pinned tag", "9.9.9", "2.4.0"},
+		{"requested pinned tag is suggested", "2.3.1", "2.3.1"},
+		{"absent tag suggests first pinned tag", "", "2.4.0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SuggestedPinnedContainerTagFromInspect(tc.requestedTag, inspect); got != tc.want {
+				t.Fatalf("SuggestedPinnedContainerTagFromInspect(%q) = %q, want %q", tc.requestedTag, got, tc.want)
+			}
+		})
+	}
+	onlyLatest := types.SkopeoInspectResult{RepoTags: []string{"latest", "", " "}}
+	if got := SuggestedPinnedContainerTagFromInspect("latest", onlyLatest); got != "" {
+		t.Fatalf("only-latest tags should have no pinned suggestion, got %q", got)
+	}
+}
+
+func TestValidateContainerTagPolicy(t *testing.T) {
+	cases := []struct {
+		name      string
+		imageRef  string
+		tag       string
+		digest    string
+		suggested string
+		allow     bool
+		wantErr   string
+	}{
+		{"explicit latest rejected with suggestion", "docker.io/library/busybox", "latest", "", "1.37.0", false, `for example "1.37.0"`},
+		{"explicit latest rejected without suggestion", "docker.io/library/busybox:latest", "latest", "", "", false, "pin a specific version tag or digest"},
+		{"implicit latest rejected", "quay.io/example/app", "", "", "2.0.0", false, "has no tag and resolves to 'latest'"},
+		{"uppercase latest rejected", "quay.io/example/app", "LATEST", "", "", false, "uses the 'latest' tag"},
+		{"pinned tag allowed", "quay.io/example/app", "1.2.3", "", "", false, ""},
+		{"digest-pinned without tag allowed", "quay.io/example/app", "", "sha256:" + strings.Repeat("a", 64), "", false, ""},
+		{"digest-pinned latest tag allowed", "quay.io/example/app", "latest", "sha256:" + strings.Repeat("a", 64), "", false, ""},
+		{"allow latest override permits explicit latest", "quay.io/example/app", "latest", "", "", true, ""},
+		{"allow latest override permits implicit latest", "quay.io/example/app", "", "", "", true, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateContainerTagPolicy(tc.imageRef, tc.tag, tc.digest, tc.suggested, tc.allow)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), "--allow-latest-tag") {
+				t.Fatalf("error must mention --allow-latest-tag: %v", err)
+			}
+		})
 	}
 }

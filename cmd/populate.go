@@ -23,6 +23,7 @@ var populateRegistryUrl string
 var populateProjectFolder string
 var populateOutputPath string
 var populateNoDigests bool
+var populateAllowLatestTag bool
 
 var populateCmd = &cobra.Command{
 	Use:   "populate",
@@ -33,7 +34,9 @@ registry and writes a .kodapp deployment record containing the chart, hints,
 package-time values, a Helm values file with the populated image references,
 kod-package-local.yaml (original-to-local container provenance) and a minimal
 kod-app.yaml metadata delta with top-level arch and package checksums.
-The input .kodpkg/.kodoci is not modified or repackaged.
+The input .kodpkg/.kodoci is not modified or repackaged. Container images tagged
+'latest' (or with an absent tag) are rejected by default; pass --allow-latest-tag
+to allow them explicitly.
 
 The populate role needs skopeo and registry write credentials only; it does not
 require Helm, kubectl or cluster access. The resulting .kodapp can be passed to
@@ -108,6 +111,10 @@ Examples:
 
 		kodPackage, hints, err := loadPackageAndHints(tmpFolder)
 		if err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if err := validateContainerTagList(kodPackage.Containers, !populateNoDigests, populateAllowLatestTag); err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
@@ -246,4 +253,5 @@ func init() {
 	populateCmd.Flags().StringVarP(&populateProjectFolder, "project", "j", "kod/containers", "Project path within the target registry")
 	populateCmd.Flags().StringVarP(&populateOutputPath, "output", "o", "", "Output .kodapp path (default: beside input as kod-<name>-<version>.kodapp)")
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
+	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
 }

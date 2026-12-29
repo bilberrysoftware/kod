@@ -21,6 +21,7 @@ unchanged.
 | `package` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
+| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images; default rejects them with a pinned-tag suggestion |
 | `package` | `--arch`, `--os`, `--wrong-arch-warn-only` | future | n/a | Reserved for S13 target selection; not registered in 0.3.0 S09 and therefore currently rejected as unknown flags by Cobra |
 | `oci pack` | `-p/--package` | yes | none | Existing regular `.kodpkg` file |
 | `oci pack` | `-o/--output` | no | beside input as `.kodoci` | If provided must end in `.kodoci` and must not be a directory |
@@ -41,7 +42,8 @@ unchanged.
 | `populate` | `-r/--registry` | yes | none | Host or `http://`/`https://` URL with optional port; no credentials, query, fragment or path |
 | `populate` | `-j/--project` | no | `kod/containers` | If provided must have valid non-empty path segments (no `.`/`..`), no whitespace/control characters or `\\?#@:` |
 | `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>.kodapp` | If provided must end in `.kodapp` and must not be a directory |
-| `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests` |
+| `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
+| `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
 | `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
 | `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |
 | `deploy` | `-n/--namespace` | no | `default` | Valid DNS-1123 label, maximum 63 characters |
@@ -50,6 +52,7 @@ unchanged.
 | `deploy` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
 | `deploy` | `-s/--imagePullSecrets` | no, repeatable | none | Every entry must be a valid Kubernetes secret name (DNS-1123 subdomain) |
 | `deploy` | `--no-install`, `--cleanup`, `--insecure-no-verify`, `--wait`, `--create-secret`, `--no-digests` | no | `false` | Booleans; `--create-secret` uses the first `-s` name and warns if none is given; `--no-digests` conflicts with `.kodapp` values generated with digests |
+| `deploy` | `--allow-latest-tag` | no | `false` | Bool; allows latest-tag images in `.kodpkg`/`.kodoci` copies and `.kodapp` local overlays; default rejects them |
 | `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
 | `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
 
@@ -57,6 +60,38 @@ unchanged.
 architecture support and are not registered in this sprint. `deploy` and `populate`
 do not have `--json`; the only current `--json` option is `oci inspect --json`.
 The `oci` parent command has subcommands only.
+
+## No-latest-tag policy
+
+`package`, `populate` and `deploy` reject container images whose tag is `latest`
+(explicit or differing only by case) or whose tag is absent and resolves to
+`latest` during resolution. The error names the image and, where `skopeo inspect`
+RepoTags are available, suggests a pinned tag using the same
+`SelectContainerTagFromRepoTags`/`SelectContainerTagFromInspect` selection order
+as S03. Pass `--allow-latest-tag` on the command to override the default.
+
+References pinned by digest (a non-empty digest, with digests enabled in values)
+are not subject to the tag ban. When `--no-digests` removes the digest from
+deployment values, latest tags are rejected unless `--allow-latest-tag` is set.
+`populate` validates the package container list before any `skopeo copy`;
+`deploy` validates package containers for `.kodpkg`/`.kodoci` and the local
+overlay container references for `.kodapp` before Helm runs; `package` validates
+the resolved tag and suggested pinned tag before copying the image.
+
+```sh
+# Rejected by default when the chart resolves to latest
+kod package -c ./charts/demo
+
+# Explicit override for packaging, populating or deploying a latest-tag image
+kod package -c ./charts/demo --allow-latest-tag
+kod populate -p ./kod-demo-1.0.0.kodpkg -r https://registry.example:5000 --allow-latest-tag
+kod deploy -p ./kod-demo-1.0.0.kodapp -n demo -d demo --allow-latest-tag
+```
+
+The `.kodoci` wrapper commands (`oci pack`, `oci unpack`, `oci push`, `oci pull`,
+`oci inspect`) operate on an already-built package/wrapper and do not resolve or
+copy container images, so they remain outside this rule and do not register
+`--allow-latest-tag`. `kod unpack` and `kod version` are also outside it.
 
 ## Ordering and side effects
 

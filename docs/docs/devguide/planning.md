@@ -64,7 +64,8 @@ first.
     - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with legacy defaults and `.kodoci` wrapper consistency
 - [X] Done 29 Dec 2026 — Add in checks for all required/optional values for each command, and sensible values checks
     - Shared preflight validation across package, oci pack/unpack/push/pull/inspect, populate, deploy, unpack and version; input inventory documented in devguide/validation.md
-- [ ] Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
+- [X] Done 29 Dec 2026 — Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
+    - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, S03 tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
 - [ ] Error if container image being copied matches an existing one but has a different Digest value
 - [ ] Check for different versions of the same container image being used, and output a warning to CLI
 - [ ] Allow specification of target architecture, or all in the same - default to current platform arch and allow --arch=all and --arch=arm64 etc?

@@ -28,6 +28,7 @@ var chartRegistry string
 var chartVersion string
 var hideRegistries []string
 var packageOCI bool
+var packageAllowLatestTag bool
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
@@ -36,6 +37,9 @@ var packageCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	Long: `Creates a deployable package archive consistent of the helm chart or helm file
 and all of its constituent container images.
+
+Container images using the 'latest' tag (or an absent tag resolving to latest) are
+rejected by default; pass --allow-latest-tag to allow them explicitly.
 
 Examples:
   kod package -c ./charts/my-local-chart-folder                                     # Packages from a local unzipped Helm chart folder
@@ -327,6 +331,7 @@ Examples:
 			os.Exit(1)
 		}
 		for ctrIdx, ctr := range containerList.Containers {
+			declaredDigest := strings.TrimSpace(ctr.Digest)
 			// Correct missing ctr.Registry first
 
 			// try to inspect the container image now to list available tags
@@ -361,6 +366,10 @@ Examples:
 			ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
 			_, err = os.Stat(ctrFile)
 			if err == nil {
+				if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", packageAllowLatestTag); policyErr != nil {
+					fmt.Println("Error:", policyErr)
+					os.Exit(1)
+				}
 				fmt.Println("Container file exists, skipping skopeo copy to", ctrFile)
 			} else {
 				parent := filepath.Dir(ctrFile)
@@ -494,7 +503,7 @@ Examples:
 					}
 					// Choose the requested version, latest, or first listed (most recent) tag
 					// from the registry's RepoTags, then inspect that tag for its digest before copy.
-					selectedTag := internal.SelectContainerTagFromRepoTags(requestedTag, inspectData.RepoTags)
+					selectedTag := internal.SelectContainerTagFromInspect(requestedTag, inspectData)
 					if selectedTag != "" && selectedTag != inspectedTag {
 						selectedImagePath := imageUnversionedPath + ":" + selectedTag
 						selectedInspectOutput := internal.SaveOutput{NoEchoToStdOut: true}
@@ -524,6 +533,11 @@ Examples:
 								inspectedTag = selectedTag
 							}
 						}
+					}
+					suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
+					if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
+						fmt.Println("Error:", policyErr)
+						os.Exit(1)
 					}
 					// If Digest already set, validate the digest is the SAME
 					if "" != ctr.Digest && "" != inspectData.Digest {
@@ -563,6 +577,19 @@ Examples:
 						err := skopeoExec.Run()
 						if err != nil {
 							fmt.Println("Error running skopeo copy:", err, "details:", skopeoOutput.String())
+							if !packageAllowLatestTag && declaredDigest == "" {
+								imageRef := sourceRegistry + "/" + ctr.Repository
+								suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
+								msg := fmt.Sprintf("container image %q copy failed and fallback to the 'latest' tag is disabled", imageRef)
+								if suggestedTag != "" {
+									msg += fmt.Sprintf("; pin a specific tag (for example %q)", suggestedTag)
+								} else {
+									msg += "; pin a specific version tag or digest"
+								}
+								msg += ", or pass --allow-latest-tag to allow it"
+								fmt.Println("Error:", msg)
+								os.Exit(1)
+							}
 							fmt.Println("Trying backup approach of using tag 'latest' (Needed for many Bitnami container images)")
 							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + ":latest"
 							skopeoOutput.Clear()
@@ -749,6 +776,7 @@ func init() {
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
+	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
 }
 
 func chartDownloadKey(registry, chartPath, version string) string {

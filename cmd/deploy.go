@@ -23,6 +23,7 @@ var insecureNoVerify = false
 var helmWait = false
 var createSecret = false
 var noDigests = false
+var deployAllowLatestTag = false
 var deploymentName = ""
 var targetNamespace = ""
 var registryUrl = ""
@@ -43,6 +44,10 @@ into your local container registry, then performs a helm upgrade --install on th
 For .kodapp inputs created by 'kod populate' the images are already in the registry, so
 no registry write credentials or skopeo login are required; Helm deploys using the
 .kodapp values file and preserved chart/hints.
+
+Container images using the 'latest' tag (or an absent tag resolving to latest) are
+rejected by default for .kodpkg/.kodoci copies and .kodapp local overlays; pass
+--allow-latest-tag to allow them explicitly.
 
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'
@@ -143,6 +148,10 @@ Examples:
 				fmt.Println("Error validating .kodapp local overlay against package:", err)
 				os.Exit(1)
 			}
+			if err := validateLocalOverlayContainerTags(appResult.Local, !noDigests, deployAllowLatestTag); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
 			valuesFile, loadErr := loadValuesFile(filepath.Join(tmpFolder, appResult.Metadata.Values.File))
 			if loadErr != nil {
 				fmt.Println("Error reading .kodapp values file:", loadErr)
@@ -173,6 +182,10 @@ Examples:
 
 			kodPackage, hints, err = loadPackageAndHints(tmpFolder)
 			if err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			if err := validateContainerTagList(kodPackage.Containers, !noDigests, deployAllowLatestTag); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}
@@ -316,6 +329,7 @@ func init() {
 	deployCmd.Flags().BoolVar(&helmWait, "wait", false, "Pass the --wait parameter to the helm upgrade --install command")
 	deployCmd.Flags().BoolVar(&createSecret, "create-secret", false, "Create the registry secret from the docker logged in info. Uses the first secret named in the -s option as the name")
 	deployCmd.Flags().BoolVar(&noDigests, "no-digests", false, "Use only the tag value and not the SHA256 Digest when generating helm chart values files on deployment")
+	deployCmd.Flags().BoolVar(&deployAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
 	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg, .kodoci or .kodapp file to deploy")
 	deployCmd.Flags().StringVarP(&deploymentName, "deployment", "d", "", "Deployment name for helm")
 	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace")
