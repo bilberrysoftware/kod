@@ -78,6 +78,72 @@ identity/version/source `.kodpkg` digest, registry host/project, container
 original-to-populated mappings and the `values.noDigests` option. Unknown formats
 or unsupported format versions fail before Helm runs.
 
+## Local provenance overlay (`kod-package-local.yaml`)
+
+`kod-package-local.yaml` is a separate package-level overlay that preserves the
+mapping from each original container reference in `kod-package.yaml` to its
+populated local copy using a `local{registry,repository,tag,digest}` object. It is
+also able to record read-only `.kodoci` wrapper metadata (`manifestDigest`,
+`kodpkgLayerDigest`, architecture) when provenance comes from a wrapper. A sample
+is provided at `examples/kod-package-local.yaml`.
+
+The overlay is deliberately **not** written into the checksum-protected
+`kod-package.yaml`, `.kodpkg` archive or `.kodoci` OCI manifest/annotations. It is
+kept as a sidecar file so moving or editing it does not alter either immutable
+artefact or their digests.
+
+```yaml
+format: kod-package-local
+formatVersion: "1"
+created: "2026-12-29T16:00:00Z"
+package:
+  name: demo
+  version: 1.0.0
+  type: helm
+  sources: [https://example.invalid/demo]
+  formatVersion: "0.2.0"
+  sha256: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  filename: kod-demo-1.0.0.kodpkg
+wrapper:                                  # optional; present when derived from .kodoci
+  filename: kod-demo-1.0.0.kodoci
+  manifestDigest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  kodpkgLayerDigest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  architecture: amd64
+registry:
+  host: registry.example.com:5000
+  project: kod/containers
+containers:
+  - registry: docker.io
+    repository: example/app
+    tag: 1.0.0
+    digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    local:
+      registry: registry.example.com:5000
+      repository: kod/containers/docker.io/example/app
+      tag: 1.0.0
+      digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+```
+
+### Relationship to `.kodapp` container mappings
+
+S07's `.kodapp` `kod-app.yaml` already records an original-to-populated mapping
+under `containers` using nested `original` and `populated` objects. The two
+formats share the same core relationship but serve different levels:
+
+- `kod-app.yaml.containers` is the deployment record used by `kod deploy -p
+  <file.kodapp>` and is tied to the `.kodapp` values file and registry metadata.
+- `kod-package-local.yaml` is the package-oriented provenance overlay mirroring
+  `kod-package.yaml` entries with a `local` object and optional `.kodoci` wrapper
+  metadata. It can accompany an immutable `.kodpkg`/unpacked package and is not
+  itself a deployment manifest.
+
+Because the mappings overlap, WP2 should not maintain two independent copies. The
+recommended integration (subject to Adam/Guppy confirmation) is to generate
+`kod-package-local.yaml` as the canonical package-level provenance overlay during
+populate and derive or validate `kod-app.yaml.containers` against it. G1 defines
+the schema, sample and validation only; no `.kodapp`, populate or deploy behaviour
+is changed in this step.
+
 ## Roles and auth assumptions
 
 | Role | Command | Needs | Does not need |
