@@ -1,0 +1,5 @@
+service:
+  type: LoadBalancer
+labels:
+  app: gateway-default
+  istio: gateway-default

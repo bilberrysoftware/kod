@@ -1,0 +1,9 @@
+# Pin Istio 1.32.2 control-plane and injected proxy images so kod can discover,
+# package and override them for offline deployment.
+global:
+  hub: docker.io/istio
+  tag: 1.32.2
+  proxy:
+    image: proxyv2
+  proxy_init:
+    image: proxyv2

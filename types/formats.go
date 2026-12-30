@@ -12,6 +12,7 @@ const (
 	KodPackageLocalFormatVersion     = "1"
 	KodHintsFormat                   = "kod-hints"
 	KodHintsFormatVersion            = "1"
+	SecretArrayFormatStrings         = "strings"
 	KodComplianceReportFormat        = "kod-compliance-report"
 	KodComplianceReportFormatVersion = "1"
 )

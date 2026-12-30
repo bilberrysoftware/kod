@@ -25,7 +25,9 @@ go test -tags=integration -count=1 ./internal -run TestRealChartContainerDetecti
 Tests that need external tools skip cleanly when their required binary or fixture
 is unavailable. The Zot/MicroK8s `.kodoci` harness remains opt-in via
 `integration-tests/kodoci/README.md` and its scripts; it is not part of ordinary
-`go test ./...` runs. The GitHub Actions PR job runs only the hermetic commands
+`go test ./...` runs. The Istio/Kiali MicroK8s/Zot harness is likewise opt-in via
+`integration-tests/istio-kiali/README.md` and skips cleanly when its tools, network,
+cluster or registry are unavailable. The GitHub Actions PR job runs only the hermetic commands
 above; the repository's `release` workflow remains tag-triggered.
 
 ## Integration-tag audit
@@ -35,6 +37,7 @@ above; the repository's `release` workflow remains tag-triggered.
 | `internal/oci_integration_test.go` `TestPackOCIFromKodpkgWithORAS` | ORAS CLI | `//go:build integration` |
 | `internal/oci_registry_integration_test.go` `TestOCIPushPullZotRoundTrip` / `startTestZot` | ORAS CLI and Zot binary | `//go:build integration` |
 | `internal/imagesearch_realcharts_integration_test.go` `TestRealChartContainerDetectionBaselineIntegration` | Helm CLI and network access to pinned chart archives (skips if unavailable) | `//go:build integration` |
+| `internal/s03_realcharts_integration_test.go` `TestS03RealChartContainerDetectionIntegration` | Helm CLI and network access to pinned Istio/Kiali chart archives (skips if unavailable) | `//go:build integration` |
 | `cmd/package_input_integration_test.go` `TestResolveKodpkgInputValidKodoci` | ORAS CLI | `//go:build integration` |
 | `cmd/populate_deploy_integration_test.go` `TestPopulateFromKodociInput`, `TestDeployKodociAutoDetectStillWorks` | ORAS CLI (with fake skopeo/helm/kubectl) | `//go:build integration` |
 | `features/integration.feature` | ORAS CLI | `@integration` (excluded from default Godog run) |
@@ -50,7 +53,7 @@ cluster.
 |-------------------|---------------------------|---------------------------------|
 | `package` local/remote chart input, validation, flags | `cmd/validation_test.go`, `cmd/package_test.go`, `cmd/package_version_test.go`, `cmd/package_metadata_test.go`, `cmd/platform_test.go`, `cmd/latesttag_test.go` | `kod package --oci` needs ORAS; covered by wrapper integration tests |
 | Helmfile CLI preflight | `internal/helmfile_test.go` (`TestCheckHelmfileVersionMissing`, `TestCheckHelmfileVersionSupported`, `TestCheckHelmfileVersionUnsupported`, `TestCheckHelmfileVersionCommandFailure`, `TestCheckHelmfileVersionMalformed`, `TestParseHelmfileVersion`) | — |
-| Chart processing, subcharts, hints, image detection | `internal/chartpackaging_test.go`, `internal/subcharts_test.go`, `internal/hints_test.go`, `internal/hintsync_test.go`, `internal/imagesearch_baseline_test.go`, `internal/imagesearch_g2_test.go`, `internal/s04_test.go`, `internal/s05_test.go`, `internal/commentedvalues_test.go`, `internal/customhints_test.go`, `internal/globalhints_test.go`, `features/workflows.feature` | `TestRealChartContainerDetectionBaselineIntegration` (pinned real chart archives, opt-in and skipped when unavailable) |
+| Chart processing, subcharts, hints, image detection | `internal/chartpackaging_test.go`, `internal/subcharts_test.go`, `internal/hints_test.go`, `internal/hintsync_test.go`, `internal/imagesearch_baseline_test.go`, `internal/imagesearch_g2_test.go`, `internal/s03_istio_detection_test.go`, `internal/s04_test.go`, `internal/s05_test.go`, `internal/commentedvalues_test.go`, `internal/customhints_test.go`, `internal/globalhints_test.go`, `cmd/s03_hintvalues_test.go`, `cmd/s03_helmfile_test.go`, `features/workflows.feature` | `TestRealChartContainerDetectionBaselineIntegration` and `TestS03RealChartContainerDetectionIntegration` (pinned real chart archives, opt-in and skipped when unavailable) |
 | `package` latest/digest/version policies | `internal/imageversion_test.go`, `internal/containerdigest_test.go`, `internal/containerimages_test.go`, `cmd/latesttag_test.go`, `cmd/digestconflict_test.go`, `features/workflows.feature` | — |
 | Platform/arch selection and archive naming | `internal/platform_test.go`, `cmd/platform_test.go`, `cmd/populate_deploy_test.go`, `cmd/oci_test.go`, `features/workflows.feature` | — |
 | `oci pack` | `cmd/validation_test.go`, `cmd/oci_test.go`, `internal/oci_test.go` (`TestPackOCIFromKodpkgRequiresOras`, `TestPackOCIFromKodpkgValidatesInputBeforeORAS`) | `TestPackOCIFromKodpkgWithORAS`, `features/integration.feature` |

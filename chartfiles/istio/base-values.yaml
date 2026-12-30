@@ -1,0 +1,5 @@
+# Istio base installs the CRDs through Helm templates. No workloads or images.
+base:
+  enableCRDTemplates: true
+global:
+  resourceScope: all

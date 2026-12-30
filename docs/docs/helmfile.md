@@ -73,6 +73,33 @@ releases:
 Add a second release (for example `my-grafana` from the `grafana` repository)
 and package/deploy again to update the installation.
 
+## Istio and Kiali example
+
+[`examples/istio-kiali/helmfile.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/istio-kiali/helmfile.yaml)
+is a pinned Istio 1.32.2 plus Kiali 2.36.1 example with six releases in order:
+`istio-base`, `istiod`, an egress gateway (`ClusterIP`) in
+`istio-egress-gateway-system`, an administrative ingress gateway (`LoadBalancer`)
+in `istio-admin-ingress-gateway-system`, an application ingress gateway
+(`LoadBalancer`) in `istio-app-ingress-gateway-system`, then Kiali in
+`istio-system`. Each gateway release has distinct selector labels from its own
+values file under `chartfiles/istio/`; Kiali uses `chartfiles/kiali/values.yaml`.
+
+```sh
+kod package -c examples/istio-kiali/helmfile.yaml
+kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
+  -r https://zot.kod.test:5000 -s kod-zot-pull --create-secret --cleanup
+```
+
+The example packages four charts and three images (`istio/pilot:1.32.2`,
+`istio/proxyv2:1.32.2` and `kiali/kiali:v2.36.1`). Kiali is deployed for
+readiness only and no Istio `Gateway` or `VirtualService` resources are created.
+The ingress LoadBalancer services may remain `<pending>` for an external IP on
+MicroK8s without MetalLB. Test cleanup removes the releases and namespaces;
+Helm's resource policy retains the 15 documented cluster-scoped Istio CRDs.
+See [`examples/istio-kiali/README.md`](https://github.com/bilberrysoftware/kod/blob/main/examples/istio-kiali/README.md)
+and [`integration-tests/istio-kiali/run-istio-kiali-e2e.sh`](https://github.com/bilberrysoftware/kod/blob/main/integration-tests/istio-kiali/run-istio-kiali-e2e.sh)
+for details and repeatable verification.
+
 ## Installing a helmfile kod package
 
 Deploy a Helmfile `.kodpkg`, `.kodoci` or `.kodapp` as usual with `-p`. Kod copies

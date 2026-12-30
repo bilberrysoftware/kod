@@ -5,7 +5,63 @@ SPDX-License-Identifier: Apache-2.0
 
 package internal
 
-import "kod/types"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"kod/types"
+)
+
+var stringPullSecretNameRE = regexp.MustCompile(`(?s)range\s+\.Values\.%s.*?-\s*name:\s*\{\{\s*\.\s*\}\}`)
+
+// ApplyImagePullSecretTemplateFormat infers string-list pull-secret formats
+// from chart templates. Some charts render imagePullSecrets with
+// "- name: {{ . }}" while ranging over secret names; object-list hints would
+// produce an invalid nested name value for those charts.
+func ApplyImagePullSecretTemplateFormat(chartFolder string, hints *types.HintsFile) {
+	if hints == nil || len(hints.ImagePullSecrets) == 0 {
+		return
+	}
+	templatesRoot := filepath.Join(chartFolder, "templates")
+	entries, err := os.ReadDir(templatesRoot)
+	if err != nil {
+		return
+	}
+	for idx := range hints.ImagePullSecrets {
+		hint := &hints.ImagePullSecrets[idx]
+		if hint.SecretArrayPath == "" || hint.SecretArrayFormat != "" {
+			continue
+		}
+		pathPattern := regexp.QuoteMeta(hint.SecretArrayPath)
+		pattern := regexp.MustCompile(fmt.Sprintf(stringPullSecretNameRE.String(), pathPattern))
+		if templatesUsePattern(templatesRoot, entries, pattern) {
+			hint.SecretArrayFormat = types.SecretArrayFormatStrings
+		}
+	}
+}
+
+func templatesUsePattern(root string, entries []os.DirEntry, pattern *regexp.Regexp) bool {
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := strings.ToLower(entry.Name())
+		if !strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".tpl") && !strings.HasSuffix(name, ".txt") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(root, entry.Name()))
+		if err != nil {
+			continue
+		}
+		if pattern.Match(data) {
+			return true
+		}
+	}
+	return false
+}
 
 // AppendImagePullSecretsHint records an imagePullSecrets value path using the
 // existing hint conventions: an array of secret names/objects, or a single

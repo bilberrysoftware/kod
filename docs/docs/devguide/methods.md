@@ -9,7 +9,8 @@ Helmfile CLI 1.0.0 or later is required on `PATH` (checked before side effects; 
 The original Helmfile is preserved and releases are recorded in `kod-package.yaml` under `helmfile`
 in order, with release names, namespaces, `createNamespace`, packaged chart keys/versions and
 materialised release values. Each unique chart is processed through the same Helm/subchart detection
-and image packaging pipeline, with images packaged once and local-registry overrides generated per chart.
+pipeline, with release values merged into image detection without copying them into the chart folder, images
+packaged once and local-registry overrides generated per chart.
 Helmfile packages also carry a nested `deploy.list` in `kod-package.yaml`: the strict-ordered explicit
 installable allow-list derived from the Helmfile's own releases. Each entry records `name`, `namespace`,
 `chart` (packaged chart key) and `version`; it maps one-to-one to `helmfile.releases` in preserved Helmfile
@@ -133,13 +134,20 @@ We search for container images in the following ways:-
   - A top-level `imageRegistry` plus `imageRepository` or `imageNamespace`, with component `image.name`, `image.tag` and `image.digest` values (for example cert-manager)
   - The Strimzi convention of top-level `defaultImageRegistry`, `defaultImageRepository` and `defaultImageTag`, with component `image.name` values
   - A non-empty `global.imageRegistry` is applied as an override to the discovered component registries
+- Short image names composed with `hub`/`tag` values (including `global.hub`/`global.tag` and
+  `global.proxy.image`/`global.proxy_init.image`); `_internal_defaults_do_not_set` defaults
+  wrappers are flattened before detection so generated overrides target the normal values tree
 - Legacy `imageName`/`imageTag` component sections:-
   - A values map containing `imageName` is treated as a container image reference
   - `imageTag` overrides the tag, defaulting to the chart `appVersion` when empty
   - An optional `initContainerImageTag` adds a second hint using the same `imageName`, defaulting to `imageTag` then `appVersion`
+- Snake_case `image_name`/`image_version` (or `image_tag`) component sections and
+  `image_pull_secrets` arrays (for example Kiali)
 - We then continue to package with a warning, rather than failing outright, so you can fix yourself later with a values.yaml file
 
 Image pull secret hints are discovered at top-level `imagePullSecrets`, `global.imagePullSecrets`, `deployment.imagePullSecrets`, inside image component sections, and in `imageName` component sections such as `redisOperator.imagePullSecrets`.
+When a chart template renders an image pull secret array as `- name: {{ . }}` while ranging over secret
+names, Kod records a string-list override; charts that expect Kubernetes object entries keep the object-list form.
 
 ## Container image version matching
 

@@ -1,0 +1,7 @@
+# Kiali 2.36.1 in istio-system for readiness only. Image pinning is explicit so
+# kod discovers and overrides image_name/image_version for the offline registry.
+deployment:
+  image_name: quay.io/kiali/kiali
+  image_version: v2.36.1
+  image_digest: ""
+  image_pull_secrets: []

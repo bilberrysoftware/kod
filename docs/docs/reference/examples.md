@@ -219,6 +219,31 @@ kod deploy -p /tmp/kod-nifikop-1.18.0-linux-amd64.kodpkg -n nifikop -d nifikop -
 
 Deploy-verified in 0.3.0 through Zot.
 
+### Istio and Kiali Helmfile example
+
+`examples/istio-kiali/helmfile.yaml` packages Istio 1.32.2 (`base`, `istiod` and
+three `gateway` releases) plus Kiali 2.36.1 as one offline Helmfile package. The
+egress gateway uses a `ClusterIP` service; the administrative and application
+ingress gateways use `LoadBalancer` services and distinct selector labels, all
+configured through per-release values files under `chartfiles/istio/`. Kiali is
+deployed in `istio-system` for readiness only, with no Istio `Gateway` or
+`VirtualService` exposure.
+
+```sh
+helm repo add istio https://blob.istio.io/istio-release/charts
+helm repo add kiali https://kiali.org/helm-charts
+kod package -c examples/istio-kiali/helmfile.yaml
+kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
+  -r $REGISTRY -s kod-zot-pull --create-secret --cleanup
+```
+
+Deploy-verified in 0.4.0 on MicroK8s/Zot with `helmfile` 1.10.0: all six
+releases deployed in order, all pods were Ready, gateway labels and service
+types matched, and the istiod, gateway and Kiali pod images came from the local
+Zot registry. The ingress `LoadBalancer` services remain pending an external IP
+on MicroK8s without MetalLB. See [`examples/istio-kiali/README.md`](https://github.com/bilberrysoftware/kod/blob/main/examples/istio-kiali/README.md)
+for the layout and cleanup notes.
+
 
 ## Your Example Here!
 

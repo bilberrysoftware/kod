@@ -243,6 +243,34 @@ func materialiseHelmfileReleaseValues(tempPath, helmfileDir string, release type
 	return values, nil
 }
 
+func collectHelmfileDetectionValues(helmfileDir string, releases []internal.HelmfileReleaseInput, chartRef, chartVersion string) ([]string, []map[string]interface{}, error) {
+	detectionFiles := []string{}
+	detectionMaps := []map[string]interface{}{}
+	chartRef = strings.TrimSpace(chartRef)
+	chartVersion = strings.TrimSpace(chartVersion)
+	for _, release := range releases {
+		if strings.TrimSpace(release.Chart) != chartRef || strings.TrimSpace(release.Version) != chartVersion {
+			continue
+		}
+		for _, rawValue := range release.Values {
+			switch value := rawValue.(type) {
+			case string:
+				path := value
+				if !filepath.IsAbs(path) {
+					path = filepath.Join(helmfileDir, path)
+				}
+				if _, err := os.Stat(path); err != nil {
+					return nil, nil, fmt.Errorf("failed reading values file %q for release %q: %w", value, release.Name, err)
+				}
+				detectionFiles = append(detectionFiles, path)
+			case map[string]interface{}:
+				detectionMaps = append(detectionMaps, value)
+			}
+		}
+	}
+	return detectionFiles, detectionMaps, nil
+}
+
 func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImageList, targetOS, targetArch string, registryRegexp []*regexp.Regexp) []types.ComplianceWarning {
 	warnings := []types.ComplianceWarning{}
 	ctrFolder := filepath.Join(tempPath, "containers")
@@ -451,27 +479,23 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 	charts := []types.HelmfileChart{}
 	allContainers := types.ContainerImageList{}
 	releaseResults := make([]types.HelmfileRelease, 0, len(input.Releases))
-
-	for releaseIndex, releaseInput := range input.Releases {
-		effectiveChart := releaseInput.Chart
-		effectiveVersion := releaseInput.Version
-		effectiveName := releaseInput.Name
-		effectiveNamespace := releaseInput.Namespace
-		if listedReleases != nil {
-			listed := listedReleases[releaseIndex]
-			effectiveName = listed.Name
-			effectiveNamespace = listed.Namespace
-			if listed.Chart != "" {
-				effectiveChart = listed.Chart
-			}
-			if listed.Version != "" {
-				effectiveVersion = listed.Version
-			}
+	effectiveReleases := append([]internal.HelmfileReleaseInput(nil), input.Releases...)
+	for releaseIndex := range effectiveReleases {
+		if listedReleases == nil {
+			continue
 		}
-		releaseInput.Name = effectiveName
-		releaseInput.Namespace = effectiveNamespace
-		releaseInput.Chart = effectiveChart
-		releaseInput.Version = effectiveVersion
+		listed := listedReleases[releaseIndex]
+		effectiveReleases[releaseIndex].Name = listed.Name
+		effectiveReleases[releaseIndex].Namespace = listed.Namespace
+		if listed.Chart != "" {
+			effectiveReleases[releaseIndex].Chart = listed.Chart
+		}
+		if listed.Version != "" {
+			effectiveReleases[releaseIndex].Version = listed.Version
+		}
+	}
+
+	for releaseIndex, releaseInput := range effectiveReleases {
 		resolveKey := strings.TrimSpace(releaseInput.Chart) + "@" + strings.TrimSpace(releaseInput.Version)
 		chartKey := ""
 		chartVersion := ""
@@ -506,7 +530,11 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 				chartResult := types.HelmChartProcessingResult{}
 				chartTempRoot := filepath.Join(os.TempDir(), "kod-package-"+chartDef.Name+"-"+chartDef.Version)
 				_ = os.RemoveAll(chartTempRoot)
-				rootFolder, processedChartDef, err := internal.ProcessChartFolder(nil, "", true, chartFolder, true, &chartResult)
+				detectionFiles, detectionMaps, err := collectHelmfileDetectionValues(helmfileDir, effectiveReleases, releaseInput.Chart, releaseInput.Version)
+				if err != nil {
+					return result, err
+				}
+				rootFolder, processedChartDef, err := internal.ProcessChartFolderWithDetectionValues(nil, detectionFiles, detectionMaps, "", true, chartFolder, true, &chartResult)
 				if err != nil {
 					return result, fmt.Errorf("failed processing chart for release %q: %w", releaseInput.Name, err)
 				}
