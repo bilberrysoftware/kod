@@ -28,7 +28,7 @@ first.
     - [ ] Create helmfile
     - [ ] Test istio base
     - [ ] Test istiod
-    - [ ] Test gateway (ingress only at this point)
+    - [ ] Test gateways (egress gateway plus multiple ingress gateways: administrative and application)
         - [ ] Fix expected bug where target version containers are not packaged or identified
     - [ ] Test kiali
     - [ ] Test end to end
