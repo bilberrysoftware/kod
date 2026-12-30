@@ -452,8 +452,8 @@ func validatePackageInputs(in packageInputs) error {
 			// Local unpacked chart folder.
 		} else if stat.Mode().IsRegular() {
 			lower := strings.ToLower(chartPath)
-			if !strings.HasSuffix(lower, ".tgz") && !strings.HasSuffix(lower, ".tar.gz") {
-				return fmt.Errorf("-c/--chart %q must be a chart folder, .tgz or .tar.gz archive", chartPath)
+			if !strings.HasSuffix(lower, ".tgz") && !strings.HasSuffix(lower, ".tar.gz") && !internal.IsHelmfileInput(chartPath) {
+				return fmt.Errorf("-c/--chart %q must be a chart folder, .tgz or .tar.gz archive, or a local Helmfile YAML file", chartPath)
 			}
 		} else {
 			return fmt.Errorf("-c/--chart %q is not a directory or chart archive", chartPath)
@@ -522,8 +522,16 @@ func validateDeployInputs(in deployInputs) error {
 	if err := validateExistingFile(in.PackagePath, "-p/--package", ".kodpkg", ".kodoci", ".kodapp"); err != nil {
 		return err
 	}
-	if err := validateHelmReleaseName(in.DeploymentName); err != nil {
-		return err
+	deploymentNameAllowedEmpty := strings.HasSuffix(lower, ".kodapp") || strings.HasSuffix(lower, ".kodoci")
+	if !deploymentNameAllowedEmpty && strings.HasSuffix(lower, ".kodpkg") {
+		if packageType, typeErr := internal.KodpkgPackageType(in.PackagePath); typeErr == nil && packageType == "helmfile" {
+			deploymentNameAllowedEmpty = true
+		}
+	}
+	if !(deploymentNameAllowedEmpty && strings.TrimSpace(in.DeploymentName) == "") {
+		if err := validateHelmReleaseName(in.DeploymentName); err != nil {
+			return err
+		}
 	}
 	if err := validateNamespaceName(in.Namespace); err != nil {
 		return err

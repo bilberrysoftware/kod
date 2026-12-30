@@ -58,6 +58,20 @@ func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, erro
 		return kodPackage, types.HintsFile{}, err
 	}
 	hints := types.HintsFile{}
+	if kodPackage.Type == "helmfile" {
+		charts, chartHintsErr := loadHelmfileChartHints(tmpFolder, kodPackage)
+		if chartHintsErr != nil {
+			return kodPackage, hints, chartHintsErr
+		}
+		hints.Format = types.KodHintsFormat
+		hints.FormatVersion = types.KodHintsFormatVersion
+		for _, chart := range charts {
+			hints.Images = append(hints.Images, chart.Hints.Images...)
+			hints.ImagePullSecrets = append(hints.ImagePullSecrets, chart.Hints.ImagePullSecrets...)
+			hints.IgnoreImages = append(hints.IgnoreImages, chart.Hints.IgnoreImages...)
+		}
+		return kodPackage, hints, nil
+	}
 	hintsBytes, err := os.ReadFile(filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version+"-hints.yaml"))
 	if err != nil {
 		return kodPackage, hints, fmt.Errorf("error reading hints file: %w", err)

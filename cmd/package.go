@@ -37,14 +37,18 @@ var packageWrongArchWarnOnly bool
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
 	Use:   "package",
-	Short: "Packages an individual Helm chart (single Helmfile support planned for v0.4.0)",
+	Short: "Packages an individual Helm chart or single Helmfile",
 	Args:  cobra.NoArgs,
-	Long: `Creates a deployable package archive consisting of a Helm chart and all of its
-constituent container images.
+	Long: `Creates a deployable package archive consisting of a Helm chart or a single
+Helmfile and all of their constituent container images.
 
-Single Helmfile packaging is planned for v0.4.0 and is not yet supported by this
-command. When enabled it will require the external Helmfile CLI 1.0.0 or later on
-PATH (no automatic download).
+For a local Helmfile, pass the file path with -c (for example
+  kod package -c ./helmfile.yaml). The Helmfile must be local static YAML in this
+sprint; charts are resolved from its repositories or local chart paths, release
+order/namespaces and values are preserved, and every unique chart/image is packaged
+once. The external Helmfile CLI 1.0.0 or later must be on PATH (no automatic download).
+-r/--registry and --chart-version are not used for Helmfile input. -f/--values on
+package refers to Helmfile state-values files, not per-chart Helm values.
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
 rejected by default; pass --allow-latest-tag to allow them explicitly. If a package
@@ -92,6 +96,21 @@ Examples:
 			fmt.Println("Error:", targetErr)
 			os.Exit(1)
 		}
+		isHelmfileInput := internal.IsHelmfileInput(chartPath)
+		if isHelmfileInput {
+			if strings.TrimSpace(chartRegistry) != "" {
+				fmt.Println("Error: -r/--registry is not used with a Helmfile input; repositories are defined in the Helmfile")
+				os.Exit(1)
+			}
+			if strings.TrimSpace(chartVersion) != "" {
+				fmt.Println("Error: --chart-version is not used with a Helmfile input; chart versions belong in the Helmfile")
+				os.Exit(1)
+			}
+			if err := internal.CheckHelmfileVersion(); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+		}
 
 		// sanity check that our dependent commands exist
 		if !internal.CommandExists("skopeo") {
@@ -115,6 +134,17 @@ Examples:
 		}
 		if len(hideRegistryErrors) > 0 {
 			os.Exit(1)
+		}
+
+		if isHelmfileInput {
+			result, err := packageHelmfile(chartPath, valuesFiles, targetOS, targetArch, registryRegexp, packageOCI)
+			if err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			fmt.Println("Helmfile package:", result.PackageName, result.Version, "charts:", len(result.Charts), "releases:", len(result.Releases))
+			fmt.Println("Done.")
+			os.Exit(0)
 		}
 
 		// Default chartFolder to chartPath
@@ -843,10 +873,10 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	// packageCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
-	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local helm chart to package, or the repository path if a remote chart (See -r)")
+	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local Helm chart to package, local Helmfile YAML path, or the repository path if a remote chart (See -r)")
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
 	packageCmd.Flags().StringVarP(&chartVersion, "chart-version", "v", "", "Helm chart version to package (for HTTPS/OCI repositories and to validate a pinned local chart version)")
-	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
+	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "Helm values file(s) for chart packages, or Helmfile state-values override file(s) for Helmfile packages")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
 	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")

@@ -16,6 +16,7 @@ type Package struct {
 	Version       string           `yaml:"version"`
 	Sources       []string         `yaml:"sources,omitempty"`
 	Containers    []ContainerImage `yaml:"containers,omitempty"`
+	Helmfile      *HelmfilePackage `yaml:"helmfile,omitempty"`
 }
 
 /*

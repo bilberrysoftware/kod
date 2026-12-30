@@ -153,7 +153,10 @@ Examples:
 			fmt.Println("Error populating containers:", err)
 			os.Exit(1)
 		}
-		valuesFile := generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, nil, populateNoDigests)
+		var valuesFile map[string]interface{}
+		if kodPackage.Type != "helmfile" {
+			valuesFile = generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, nil, populateNoDigests)
+		}
 
 		buildRoot, err := os.MkdirTemp("", "kod-app-build-*")
 		if err != nil {
@@ -184,6 +187,26 @@ Examples:
 			if err := os.WriteFile(filepath.Join(appRoot, "kod-compliance-report.yaml"), complianceBytes, 0o644); err != nil {
 				fmt.Println("Error writing compliance report into .kodapp:", err)
 				os.Exit(1)
+			}
+		}
+		if kodPackage.Type == "helmfile" {
+			chartHints, splitErr := splitHelmfileHints(tmpFolder, kodPackage, hints)
+			if splitErr != nil {
+				fmt.Println("Error splitting helmfile hints for .kodapp:", splitErr)
+				os.Exit(1)
+			}
+			_, valuesByChart, valuesErr := writeHelmfileChartValuesFromHints(tmpFolder, chartHints, containerFileMap, fallbackTagPaths, nil, populateNoDigests)
+			if valuesErr != nil {
+				fmt.Println("Error generating helmfile values for .kodapp:", valuesErr)
+				os.Exit(1)
+			}
+			valuesFile = map[string]interface{}{"charts": valuesByChart}
+			helmfileSource := filepath.Join(tmpFolder, "helmfile")
+			if _, statErr := os.Stat(helmfileSource); statErr == nil {
+				if err := internal.CopyDirectoryTree(helmfileSource, filepath.Join(appRoot, "helmfile")); err != nil {
+					fmt.Println("Error copying helmfile assets into .kodapp:", err)
+					os.Exit(1)
+				}
 			}
 		}
 		if err := writeValuesFile(filepath.Join(appRoot, "kod-values.yaml"), valuesFile); err != nil {

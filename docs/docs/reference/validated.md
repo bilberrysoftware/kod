@@ -208,7 +208,12 @@ for HTTPS and OCI chart repositories, including `--chart-version`/`-v`), and for
 
 ## Helmfile features
 
-Helmfile support is not yet implemented; it is planned for v0.4.0. The reusable
-Helmfile CLI preflight requires the external `helmfile` binary (tested minimum
-1.0.0) on `PATH` and fails fast without downloading tools.
+Kod v0.4.0 supports packaging and offline deployment of **one Helmfile per package**
+(see [Helmfile support](../helmfile.md)). The external Helmfile CLI is required on
+`PATH`; the tested minimum is 1.0.0 (validated with 1.0.0 and 1.10.0). Deploy uses
+`helmfile sync` against package-local chart paths/values with no remote repository
+access. Release names/namespaces come from the Helmfile, so explicit `-d` and `-n`
+are rejected for Helmfile packages; `-f` is the Helmfile state-values override file.
+Multiple independent Helmfiles and dependency-chart deployment lists are not yet
+supported in this release.
 

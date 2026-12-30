@@ -241,6 +241,15 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 	return meta, folderName, nil
 }
 
+// KodpkgPackageType reads the package type from a .kodpkg archive metadata file.
+func KodpkgPackageType(packagePath string) (string, error) {
+	meta, _, err := readKodpkgMetadata(packagePath)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(meta.Type), nil
+}
+
 func resolveArchitecture(meta kodpkgMetadata, opts OCIPackOptions, packagePath, folderName string) (string, string, error) {
 	explicitArch := ""
 	if strings.TrimSpace(opts.Architecture) != "" {

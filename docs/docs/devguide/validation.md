@@ -118,6 +118,17 @@ The `.kodoci` wrapper is a single-target OCI wrapper around the exact `.kodpkg`;
 `kod oci pack --arch` keeps its shared architecture validation and does not add
 `--arch=all` or multi-variant packaging.
 
+## Helmfile validation
+
+For a local Helmfile input (`kod package -c ./helmfile.yaml`), Kod first runs the reusable Helmfile CLI
+preflight (present on `PATH`, version 1.0.0 or later; no automatic download), then rejects
+`-r/--registry` and `--chart-version` before any chart download or copy. Helmfile input parsing validates
+repositories, unique release names, required chart references and supported values entries; unsupported
+dynamic constructs (`bases`, `environments`, `templates`, `hooks`) fail clearly. For a Helmfile package,
+explicit `-n/--namespace` and `-d/--deployment` are rejected during deploy before image copying or Helmfile
+sync. `package -f` and `deploy -f` are Helmfile state-values override files for Helmfile inputs, while
+`-f` remains per-chart Helm values for chart packages.
+
 ## No-latest-tag policy
 
 `package`, `populate` and `deploy` reject container images whose tag is `latest`

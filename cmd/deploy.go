@@ -58,10 +58,11 @@ another deployment target, and mismatches fail clearly. Kod checks skopeo login,
 package container archives and namespace existence/create permission before copying
 or installing.
 
-Single Helmfile packages (type helmfile) are planned for v0.4.0 and are not yet
-deployable; when enabled they will require the external Helmfile CLI 1.0.0 or later
-on PATH. Helmfile packages will define release namespaces themselves; -n and -d
-will be rejected for them, and -f will be the Helmfile overrides file.
+Single Helmfile packages (type helmfile) are deployed offline with the external
+Helmfile CLI 1.0.0 or later on PATH using helmfile sync against packaged local charts
+and values (no repository access during deploy). Release names and namespaces come
+from the Helmfile; -n and -d are rejected for Helmfile packages, and -f is the
+Helmfile state-values overrides file.
 
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'
@@ -165,6 +166,10 @@ Examples:
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}
+			if kodPackage.Type != "helmfile" && strings.TrimSpace(deploymentName) == "" {
+				fmt.Println("Error: -d/--deployment is required for helm packages")
+				os.Exit(1)
+			}
 			if err := internal.ValidateKodAppMetadataAgainstPackage(&appResult.Metadata, &kodPackage); err != nil {
 				fmt.Println("Error validating .kodapp metadata against package:", err)
 				os.Exit(1)
@@ -184,6 +189,22 @@ Examples:
 			if err := validateLocalOverlayContainerTags(appResult.Local, !noDigests, deployAllowLatestTag); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
+			}
+			if kodPackage.Type == "helmfile" {
+				if err := validateHelmfileDeployFlags(cmd.Flags().Changed("namespace"), deploymentName); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+				if err := internal.CheckHelmfileVersion(); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+				if err := deployHelmfileFromKodapp(tmpFolder, kodPackage, filepath.Join(tmpFolder, appResult.Metadata.Values.File), additionalImagePullSecrets, valuesFiles, createSecret, skipInstall, cleanup, cmd.Flags().Changed("namespace"), deploymentName); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+				fmt.Println("Done.")
+				return
 			}
 			valuesFile, loadErr := loadValuesFile(filepath.Join(tmpFolder, appResult.Metadata.Values.File))
 			if loadErr != nil {
@@ -218,6 +239,10 @@ Examples:
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}
+			if kodPackage.Type != "helmfile" && strings.TrimSpace(deploymentName) == "" {
+				fmt.Println("Error: -d/--deployment is required for helm packages")
+				os.Exit(1)
+			}
 			if err := internal.ValidateDeployPlatform(kodPackage.Arch, packagePath, targetOS, targetArch); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
@@ -234,10 +259,28 @@ Examples:
 				fmt.Println("Error:", err)
 				os.Exit(1)
 			}
+			if kodPackage.Type == "helmfile" {
+				if err := validateHelmfileDeployFlags(cmd.Flags().Changed("namespace"), deploymentName); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+				if err := internal.CheckHelmfileVersion(); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+			}
 			containerFileMap, fallbackTagPaths, populateErr := populateContainersIntoRegistry(tmpFolder, kodPackage, &hints, registryUrl, projectFolder, false)
 			if populateErr != nil {
 				fmt.Println("Error populating containers:", populateErr)
 				os.Exit(1)
+			}
+			if kodPackage.Type == "helmfile" {
+				if err := deployHelmfileFromPackage(tmpFolder, kodPackage, hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, valuesFiles, noDigests, createSecret, skipInstall, cleanup, cmd.Flags().Changed("namespace"), deploymentName); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+				fmt.Println("Done.")
+				return
 			}
 			valuesFile := generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests)
 			valuesPath = filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version+"-values.yaml")
@@ -380,11 +423,11 @@ func init() {
 	deployCmd.Flags().StringVar(&deployTargetOS, "os", runtime.GOOS, "Deployment target operating system to validate against the package platform (defaults to the local CLI platform)")
 	deployCmd.Flags().StringVar(&deployTargetArch, "arch", runtime.GOARCH, "Deployment target architecture to validate against the package arch (defaults to the local CLI platform)")
 	deployCmd.Flags().StringVarP(&packagePath, "package", "p", "", ".kodpkg, .kodoci or .kodapp file to deploy")
-	deployCmd.Flags().StringVarP(&deploymentName, "deployment", "d", "", "Deployment name for helm")
-	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace")
+	deployCmd.Flags().StringVarP(&deploymentName, "deployment", "d", "", "Deployment name for a single Helm chart (rejected for Helmfile packages, whose release names come from the Helmfile)")
+	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace for Helm chart packages (rejected when explicitly set for Helmfile packages)")
 	deployCmd.Flags().StringVarP(&registryUrl, "registry", "r", "", "The base URL for the container registry to use")
 	deployCmd.Flags().StringVarP(&projectFolder, "project", "j", "kod/containers", "The project path within the container registry to use as the base folder")
-	deployCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to customise a deployment")
+	deployCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "Helm values file(s) for chart packages, or Helmfile state-values override file(s) for Helmfile packages")
 	deployCmd.Flags().StringArrayVarP(&additionalImagePullSecrets, "imagePullSecrets", "s", []string{}, "Any additional imagePullSecrets in the target namespace to use")
 
 	// TODO oci/helm artifact project path of -a (defaults to kod/charts

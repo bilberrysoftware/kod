@@ -4,11 +4,16 @@ This page describes the internal workings of kod.
 
 ## Helmfile processing
 
-Planned for v0.4.0 (not yet implemented): support for installing multiple charts via a Helmfile. When
-enabled, Kod will require the external Helmfile CLI 1.0.0 or later on `PATH` (tested minimum; no
-automatic download). We shall add a description of how this works here when completed. Generally though, the helmfile just executes multiple
-installations of Helm charts, so the below behaviour will be consistent when helmfile is used (although with
-a helmfile based values overrides file system, rather than helm hints/values file based).
+Kod v0.4.0 supports one local Helmfile per package (`kod package -c ./helmfile.yaml`). The external
+Helmfile CLI 1.0.0 or later is required on `PATH` (checked before side effects; never downloaded).
+The original Helmfile is preserved and releases are recorded in `kod-package.yaml` under `helmfile`
+in order, with release names, namespaces, `createNamespace`, packaged chart keys/versions and
+materialised release values. Each unique chart is processed through the same Helm/subchart detection
+and image packaging pipeline, with images packaged once and local-registry overrides generated per chart.
+At deploy, Kod builds a package-local offline Helmfile state file pointing at packaged charts and values,
+then runs `helmfile sync` with `--concurrency 1` and repository/dependency refresh disabled. Release
+names and namespaces come from the Helmfile; explicit `-d` and `-n` are rejected for Helmfile packages,
+and `deploy -f` is passed as a Helmfile state-values override file (also used by `package -f`).
 
 ## Helm chart processing
 

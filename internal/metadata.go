@@ -7,6 +7,7 @@ package internal
 
 import (
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -45,7 +46,64 @@ func ValidatePackageMetadata(pkg *types.Package) error {
 	if _, err := normalizeArchitecture(pkg.Arch); err != nil {
 		return fmt.Errorf("invalid kod-package arch %q: %w", pkg.Arch, err)
 	}
+	if pkg.Type == "helmfile" {
+		if err := validateHelmfilePackageMetadata(pkg); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func validateHelmfilePackageMetadata(pkg *types.Package) error {
+	if pkg.Helmfile == nil {
+		return fmt.Errorf("helmfile package is missing helmfile metadata")
+	}
+	if !isSafeRelativePath(pkg.Helmfile.File) {
+		return fmt.Errorf("helmfile metadata file %q is not a safe relative path", pkg.Helmfile.File)
+	}
+	if len(pkg.Helmfile.Charts) == 0 {
+		return fmt.Errorf("helmfile metadata has no packaged charts")
+	}
+	chartKeys := map[string]struct{}{}
+	for idx, chart := range pkg.Helmfile.Charts {
+		if !validKodAppPathSegment(chart.Key) || strings.TrimSpace(chart.Name) == "" || strings.TrimSpace(chart.Version) == "" {
+			return fmt.Errorf("helmfile chart %d has invalid key, name or version", idx+1)
+		}
+		if _, exists := chartKeys[chart.Key]; exists {
+			return fmt.Errorf("helmfile chart key %q is duplicated", chart.Key)
+		}
+		chartKeys[chart.Key] = struct{}{}
+	}
+	if len(pkg.Helmfile.Releases) == 0 {
+		return fmt.Errorf("helmfile metadata has no releases")
+	}
+	releaseNames := map[string]struct{}{}
+	for idx, release := range pkg.Helmfile.Releases {
+		if strings.TrimSpace(release.Name) == "" {
+			return fmt.Errorf("helmfile release %d is missing a name", idx+1)
+		}
+		if _, exists := releaseNames[release.Name]; exists {
+			return fmt.Errorf("helmfile release name %q is duplicated", release.Name)
+		}
+		releaseNames[release.Name] = struct{}{}
+		if _, ok := chartKeys[release.ChartKey]; !ok {
+			return fmt.Errorf("helmfile release %q references unknown chart key %q", release.Name, release.ChartKey)
+		}
+		for _, valuePath := range release.Values {
+			if !validKodAppPathSegment(valuePath) && !isSafeRelativePath(valuePath) {
+				return fmt.Errorf("helmfile release %q has unsafe values path %q", release.Name, valuePath)
+			}
+		}
+	}
+	return nil
+}
+
+func isSafeRelativePath(value string) bool {
+	if value == "" || strings.HasPrefix(value, "/") || strings.HasPrefix(value, `\`) || strings.Contains(value, `\`) || strings.Contains(value, "..") {
+		return false
+	}
+	clean := filepath.ToSlash(filepath.Clean(value))
+	return clean != "." && clean != ".." && !strings.HasPrefix(clean, "../")
 }
 
 // NormaliseHintsMetadata fills legacy format defaults for chart hints files.

@@ -506,7 +506,16 @@ func ExtractKodApp(kodappPath, targetDir string) (ExtractedKodApp, error) {
 		expectedTop + "/kod-values.yaml",
 		expectedTop + "/kod-package.yaml",
 		expectedTop + "/charts/",
-		expectedTop + "/charts/" + pkg.Name + "-" + pkg.Version,
+	}
+	if pkg.Type == "helmfile" && pkg.Helmfile != nil {
+		for _, chart := range pkg.Helmfile.Charts {
+			required = append(required, expectedTop+"/charts/"+chart.Key+"/")
+		}
+		if strings.TrimSpace(pkg.Helmfile.File) != "" {
+			required = append(required, expectedTop+"/"+strings.TrimSpace(pkg.Helmfile.File))
+		}
+	} else {
+		required = append(required, expectedTop+"/charts/"+pkg.Name+"-"+pkg.Version)
 	}
 	if !legacyMode {
 		required = append(required, expectedTop+"/kod-package-local.yaml")
