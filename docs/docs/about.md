@@ -1,12 +1,13 @@
 # About kod
 
 The Kubernetes Offline Deployment (kod) tool allows you to package a Helm chart and its dependencies
-and publish them to a Kubernetes cluster in an offline, air-gapped environment. Helmfile support is planned
-for v0.4.0.
+and publish them to a Kubernetes cluster in an offline, air-gapped environment. It also packages and
+deploys a single Helmfile for ordered multi-chart, multi-namespace installations.
 
-This tool stays as close to `helm` as possible (with `helmfile` planned), and tries not to introduce any side effects in how
+This tool stays as close to `helm` and `helmfile` as possible, and tries not to introduce any side effects in how
 it operates. It does not hamper the deployer at all by restricting namespaces, container registries, or any
-other aspect of a deployment. It does not install any additional webhooks or CRD into the target Kubernetes cluster.
+other aspect of a deployment. Kod itself does not install any additional webhooks or CRDs into the target Kubernetes cluster.
+Resources declared by packaged charts or Helmfiles are installed by Helm or Helmfile as usual.
 All commands executed are outputted to the console, so you can choose to execute them yourself in future.
 
 kod will prefer the OCI container images and artifact format, but does support the legacy dockerv2 format but will
@@ -91,7 +92,7 @@ Rather than re-invent the wheel, we use and support a number of other opensource
 - [`skopeo`](https://github.com/containers/skopeo) for downloading and uploading container images via the docker v2 protocol
 - [`ORAS CLI`](https://oras.land/docs/installation) v1.5.0 or later for optional `.kodoci` OCI wrapper pack/unpack/push/pull/inspect operations on `PATH` (not needed for container image copying, which uses `skopeo`)
 - [`helm`](https://helm.sh/) for templating, packaging, and deploying the helm charts
-- [`helmfile`](https://helmfile.readthedocs.io/en/latest/) (planned for v0.4.0) for sequencing the installations of multiple helm charts across namespaces
+- [`helmfile`](https://helmfile.readthedocs.io/en/latest/) v1.0.0 or later for sequencing the installation of multiple Helm charts across namespaces
 - [`zot`](https://zotregistry.dev/) container and artifact registry as our target OCI registry for testing and validating kod. Other container registries are supported though
 
 Other tools are available... We just don't use them with kod. (E.g. `docker save`)

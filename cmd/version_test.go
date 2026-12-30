@@ -23,7 +23,7 @@ func TestVersionCommandRegistered(t *testing.T) {
 	if !found {
 		t.Fatal("version command is not registered on the root command")
 	}
-	if version == "" {
-		t.Fatal("version value must not be empty")
+	if version != "v0.4.0" {
+		t.Fatalf("default version = %q, want v0.4.0", version)
 	}
 }

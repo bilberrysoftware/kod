@@ -4,15 +4,15 @@ This file describes guiding principles and the architectural decisions that fall
 indication of the future direction of travel, and the kinds of features we seek to add and will never have.
 
 kod packages Helm charts and the container images they reference for offline deployment, using other tools
-to get the job done. [helmfile](https://helmfile.readthedocs.io/en/latest/) support (wrapping multiple Helm
-charts across namespaces) is planned for v0.4.0.
+to get the job done. It also packages and deploys a single
+[helmfile](https://helmfile.readthedocs.io/en/latest/) (ordering multiple Helm charts across namespaces).
 
-The current supported description format is [Helm](https://helm.sh/), the de-facto standard way to describe a
-K8s application.
+The supported description formats are [Helm](https://helm.sh/), the de-facto standard way to describe a
+K8s application, and local static Helmfiles that sequence one or more Helm charts.
 
 ## Unix philosophy of one tool for one job
 
-We want kod to be the best and easiest way to package Helm charts (and, from v0.4.0, helmfiles) and get them installed on
+We want kod to be the best and easiest way to package Helm charts and Helmfiles and get them installed on
 an air-gapped or edge environment. All functionality should make this the aim, and we do nothing beyond this.
 
 In particular, this means that we intend to:-
@@ -34,8 +34,8 @@ Helm has become the de-facto standard for describing, packaging, and distributin
 We intend to fully get behind this package standard, warts and all, to encourage the community to coalesce around
 a single application description format.
 
-We plan to support helmfile in v0.4.0. This is not a contradiction because helmfile itself wraps Helm rather than
-replacing how it works. Kod wrapping an individual Helm chart and, later, a group of Helm charts via a single
+Supporting helmfile is not a contradiction because helmfile itself wraps Helm rather than replacing how it
+works. Kod wrapping an individual Helm chart and a group of Helm charts via a single
 Helmfile addresses the limitations of using Helm on its own.
 
 Note also that this implies we don't support the following scenarios:-

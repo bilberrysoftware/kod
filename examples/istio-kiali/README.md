@@ -30,10 +30,12 @@ discovery and offline packaging are reproducible.
 ```sh
 helm repo add istio https://blob.istio.io/istio-release/charts
 helm repo add kiali https://kiali.org/helm-charts
-kod package -c examples/istio-kiali/helmfile.yaml
 
+kod generate namespaces -n myapp --istio
+kod package -c examples/istio-kiali/helmfile.yaml --namespaces kod-namespaces.yaml
 kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
   -r "$REGISTRY" -s kod-zot-pull --create-secret --cleanup
+kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
 ```
 
 For the verified example at package version `f3d81914d2db`, the package was
@@ -48,7 +50,13 @@ Offline deployment needs `helmfile` 1.0.0 or later on `PATH`, a local registry
 such as Zot, and a `skopeo login` to that registry. `kod deploy` requires `-s`
 for the image pull secret and `--create-secret` to create it in the Helmfile
 namespaces. Release names and namespaces are fixed by the Helmfile; `-n` and
-`-d` are rejected for Helmfile packages.
+`-d` are rejected for Helmfile packages. The checked-in
+[`examples/kod-namespaces.yaml`](../kod-namespaces.yaml) shows the `myapp`
+namespace with the `istio-injection: enabled` label; add entries for the Istio
+release namespaces if you want Kod to create and own them so `kod destroy`
+removes them too. `kod destroy` removes the Helmfile releases and only
+namespaces carrying the package ownership labels; pre-existing namespaces are
+never modified or deleted.
 
 ## Verification and limitations
 
@@ -63,7 +71,7 @@ resources were created; Kiali was deployed for readiness only.
 - The administrative and application ingress `LoadBalancer` services remain
   `<pending>` for an external IP on MicroK8s without MetalLB; this does not
   prevent deployment or pod readiness.
-- Kiali exposure through an Istio `Gateway`/`VirtualService` and namespace
-  labelling (planned separately) are outside this example.
-- Test cleanup removes the six releases and four namespaces; Helm's resource
+- Kiali exposure through an Istio `Gateway`/`VirtualService` is outside this
+  example.
+- Teardown removes the six releases and any Kod-owned namespaces; Helm's resource
   policy retains the 15 cluster-scoped Istio CRDs installed by `istio-base`.

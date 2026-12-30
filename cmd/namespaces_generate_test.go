@@ -115,7 +115,7 @@ func TestWriteGeneratedNamespacesRefusesOverwrite(t *testing.T) {
 	}
 }
 
-func TestS04CommandFlagsAndHelp(t *testing.T) {
+func TestNamespaceCommandFlagsAndHelp(t *testing.T) {
 	if generateCmd == nil || generateNamespacesCmd == nil {
 		t.Fatal("generate command hierarchy is missing")
 	}

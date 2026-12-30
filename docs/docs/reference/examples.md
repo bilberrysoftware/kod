@@ -261,7 +261,10 @@ kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
 The checked-in [`examples/kod-namespaces.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/kod-namespaces.yaml)
 shows `myapp` with the `istio-injection: enabled` label. `kod destroy` removes
 the releases and only namespaces carrying the package and deployment ownership
-labels; pre-existing namespaces are left untouched.
+labels; pre-existing namespaces are left untouched. Add the Helmfile release
+namespaces to `kod-namespaces.yaml` if you want Kod to create and own them so
+`kod destroy` removes them too; namespaces created only by Helmfile
+`createNamespace` are left behind.
 
 
 ## Your Example Here!

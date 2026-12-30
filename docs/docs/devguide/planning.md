@@ -11,34 +11,6 @@ first.
 
 ## Upcoming releases
 
-### v0.4.0 release - more complex chart installation use cases
-
-- [ ] Add single helmfile support
-    - [ ] Check for helmfile CLI on the path
-    - [ ] Basic single helm chart support
-    - [ ] Multiple helm charts, multiple namespaces support
-    - [ ] Same helm chart, multiple namespaces support (E.g. Istio ingress/egress gateways)
-    - [ ] helmfile overrides file support (deploy -f option may need its docs changing)
-- [ ] Add Chart dependency chart support for helmfile
-    - Will require a deploy:list element in the kod-package file to specify the installable ones that are NOT just dependencies
-        - This has the side effect of potentially opening up the possibility to include and invoke multiple helm charts/helmfiles
-        - This must be avoided, otherwise semantics like -f to specify override helm chart values files and -n for namespace make no sense
-        - Prefer multiple invocations of kod and separate packages for distinct charts
-- [ ] Create Istio and Kiali Helmfile example
-    - [ ] Create helmfile
-    - [ ] Test istio base
-    - [ ] Test istiod
-    - [ ] Test gateways (egress gateway plus multiple ingress gateways: administrative and application)
-        - [ ] Fix expected bug where target version containers are not packaged or identified
-    - [ ] Test kiali
-    - [ ] Test end to end
-- [X] Add namespace configuration, generation, labelling and teardown
-    - [X] `kod generate namespaces` creates `kod-namespaces.yaml` with optional `-n` entries and an `--istio` `istio-injection: enabled` label
-    - [X] `kod package --namespaces FILE` validates and embeds the original bytes unchanged in `.kodpkg`, `.kodoci` and `.kodapp`
-    - [X] `kod deploy` creates declared namespaces and applies user labels/annotations plus Kod ownership metadata before Helm/Helmfile
-    - [X] `kod destroy` removes releases then only Kod-owned namespaces using the full ownership labels; pre-existing namespaces survive
-- [ ] Update helmfile documentation how-to pages
-
 ### v0.5.0 release - Usability and compliance improvements
 
 - [ ] Add `package-tools` support - To enable all offline external components to be packaged
@@ -84,7 +56,7 @@ first.
         - Note: Maintain the old file-system based functionality so that we continue to support non-OCI registries or target environments
 - Helm enhancements
     - [ ] Check to see if helm needs to be logged in when fetching packages, or errors due to this on package
-    - [ ] Consider adding -o option on deploy to specify where in the container/artifact registry to save helm artifacts to
+    - [ ] Consider adding -o option on deploy to specify where in the container/artifact registry to save helm artifacts to (implies adding support for storing helm files in an OCI artifact store and deploying from there, simplifying our .kodapp container)
 - [ ] Add support for artifactory URLs for helm chart archives via `--rt` flag and the `jf rt dl` command, if jf is installed
     - Do this as an addon?
     - Also need to update the package-tools command to include --rt and the jfrog cli
@@ -617,6 +589,33 @@ first.
     - [X] Done 29 Dec 2026 — Create scenarios for all current functionality — Godog workflows for packaging, `.kodoci` inspect/unpack, provenance, platform and failure inputs
     - [X] Done 29 Dec 2026 — Ensure expected tests pass — hermetic PR CI workflow and coverage matrix in devguide/testing.md
     - [X] Done 29 Dec 2026 — Write tests for failure options (E.g. bad URL, bad folder, strange characters etc) and ensure they are handled — table-driven validation, tampered wrapper and Godog failure scenarios
+
+### v0.4.0 release - more complex chart installation use cases
+
+- [X] Done 30 Dec 2026 — Add single helmfile support
+    - [X] Done 30 Dec 2026 — Check for the external Helmfile CLI on PATH (tested minimum 1.0.0; checked before packaging/deploy and never downloaded)
+    - [X] Done 30 Dec 2026 — Package a single local static Helmfile with charts, images, release values and the preserved original Helmfile
+    - [X] Done 30 Dec 2026 — Multiple Helm charts and multiple namespaces support through `helmfile sync` and strict-ordered `deploy.list`
+    - [X] Done 30 Dec 2026 — Same Helm chart installed multiple times in different namespaces/releases (Istio egress, administrative ingress and application ingress gateways in the example)
+    - [X] Done 30 Dec 2026 — Helmfile state-values overrides file support: `-f/--values` for `package` and `deploy` (not an individual chart values override)
+- [X] Done 30 Dec 2026 — Add chart dependency chart support for Helmfile
+    - Nested `deploy.list` in `kod-package.yaml` lists only installable releases (name, namespace, chart, version); dependency subcharts remain packaged for Helm but are not in `helmfile.charts`, `helmfile.releases` or `deploy.list` unless explicitly referenced as releases
+    - Strict validation rejects missing/duplicate/unknown/out-of-order entries and path mismatches; the preserved original Helmfile remains authoritative for release order, `needs` and conditions; deploy invokes the `helmfile` CLI on an offline state with chart/value paths rewritten
+- [X] Done 30 Dec 2026 — Create Istio and Kiali Helmfile example
+    - [X] Done 30 Dec 2026 — Create Helmfile and per-release values under `examples/istio-kiali/`, `chartfiles/istio/` and `chartfiles/kiali/` (Istio 1.32.2 and Kiali 2.36.1; four unique charts, six releases)
+    - [X] Done 30 Dec 2026 — Test `istio-base` (15 CRDs retained by Helm resource policy after teardown)
+    - [X] Done 30 Dec 2026 — Test `istiod`
+    - [X] Done 30 Dec 2026 — Test gateways: egress (`ClusterIP`), administrative ingress (`LoadBalancer`) and application ingress (`LoadBalancer`) in their own namespaces with distinct selector labels
+        - [X] Done 30 Dec 2026 — Fixed target container detection and packaging: hub/tag scalar images, internal defaults wrapper flattening, release values merged into detection, Kiali snake_case images and pull-secret formats; synthetic fixtures plus pinned real-chart integration tests (no vendored upstream charts)
+    - [X] Done 30 Dec 2026 — Test Kiali readiness in `istio-system` without Gateway/VirtualService exposure
+    - [X] Done 30 Dec 2026 — Test end to end offline on MicroK8s/Zot: all six releases deployed in order, pods Ready, local registry images, selectors and service types verified
+- [X] Done 30 Dec 2026 — Add namespace configuration, generation, labelling and teardown
+    - [X] Done 30 Dec 2026 — `kod generate namespaces` writes `kod-namespaces.yaml` with a commented sample or pre-filled `-n` entries and `--istio` (`istio-injection: enabled` label); refuses overwrite
+    - [X] Done 30 Dec 2026 — Strict namespace schema validation rejects invalid names, duplicates, unknown fields, non-string values and reserved Kod ownership keys without rewriting input bytes
+    - [X] Done 30 Dec 2026 — `kod package --namespaces FILE` embeds original bytes in chart/Helmfile `.kodpkg`; `.kodoci` preserves the inner package and `kod populate` copies the file into `.kodapp`
+    - [X] Done 30 Dec 2026 — `kod deploy` creates and labels declared namespaces with user labels/annotations plus Kod ownership metadata before Helm/Helmfile; existing namespaces unchanged; `--no-install` and populate skip
+    - [X] Done 30 Dec 2026 — `kod destroy` removes releases then only Kod-owned namespaces matching full ownership labels; pre-existing namespaces survive; chart and Helmfile paths including `.kodoci` and `.kodapp` verified
+- [X] Done 30 Dec 2026 — Update Helmfile documentation how-to pages (Helmfile guide, Istio/Kiali walkthrough, namespace guidance, architecture, methods and examples)
 
 ## Other dev notes
 

@@ -6,8 +6,10 @@ kod makes it easy to take public
 [helm charts](https://helm.sh) 
 and their container images and move them as a single archive
 to a private registry for installation into an air-gapped Kubernetes instance. 
-Support for packaging [helmfile](https://helmfile.readthedocs.io/) definitions (ordered installation of
-multiple Helm charts across namespaces) is planned for v0.4.0.
+It also supports packaging and offline deployment of a single
+[helmfile](https://helmfile.readthedocs.io/) definition, including ordered
+installation of multiple Helm charts across namespaces, optional namespace
+configuration and teardown.
 
 ![kod logo of a Haddock](images/logo.png)
 

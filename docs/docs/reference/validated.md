@@ -2,11 +2,11 @@
 
 Below is the validation progress and the tested working versions of kod that support them.
 
-As of kod v0.3.0:
+As of kod v0.4.0:
 
 - 9 of the top 10 charts package successfully (ingress-nginx is retired by its owner)
 - 8 of those are deploy-verified
-- 4 additional `personal needs` charts package successfully; 3 are deploy-verified
+- 6 additional `personal needs` charts package successfully; 5 are deploy-verified
 
 Packaging verification means `kod package` produced a package and container discovery/archives were checked.
 Deployment verification means the deployed chart was tested with kod's generated values and containers.
@@ -14,6 +14,8 @@ The 0.3.0 chart work (Traefik, OT Redis Operator, Loki, keycloakx, OPA Gatekeepe
 NiFiKop package re-verification) covers the package work below. Traefik, OT Redis Operator, keycloakx,
 ECK Operator and NiFiKop were deploy-verified in 0.3.0 on a MicroK8s cluster with a local Zot registry.
 Loki and OPA Gatekeeper deployment checks did not complete and remain unverified; see the notes.
+The 0.4.0 Helmfile example was deploy-verified on MicroK8s/Zot with Istio 1.32.2 (base, istiod and
+three gateway releases) and Kiali 2.36.1, including namespace configuration and teardown paths.
 Downloaded-folder sizes below are measured from the combined unpacked `charts/` and `containers/`
 directories and the final `.kodpkg` file, in MiB/GiB.
 
@@ -98,7 +100,6 @@ The top-ten monthly most viewed charts on [Artifact Hub](https://artifacthub.io/
 v0.3.0 (ingress-nginx is retired). The next validation steps are:
 
 - deployment verification for charts package-verified in 0.3.0 that remain unverified (Loki and OPA Gatekeeper)
-- Istio (base, istiod and multiple gateway releases) plus Kiali are verified in the 0.4.0 Helmfile example
 - further personal-needs operator work (Strimzi Kafka Operator packaging, RabbitMQ if a non-Bitnami chart becomes
   available, MongoDB non-Bitnami chart)
 - keeping ECK and NiFiKop package/deploy verification current as charts change
@@ -208,7 +209,7 @@ for HTTPS and OCI chart repositories, including `--chart-version`/`-v`), and for
 
 ## Helmfile features
 
-Kod v0.4.0 supports packaging and offline deployment of **one Helmfile per package**
+Kod supports packaging and offline deployment of **one Helmfile per package**
 (see [Helmfile support](../helmfile.md)). The external Helmfile CLI is required on
 `PATH`; the tested minimum is 1.0.0 (validated with 1.0.0 and 1.10.0). Deploy uses
 `helmfile sync` against package-local chart paths/values with no remote repository
@@ -216,6 +217,8 @@ access. Release names/namespaces come from the Helmfile, so explicit `-d` and `-
 are rejected for Helmfile packages; `-f` is the Helmfile state-values override file.
 Helmfile packages carry an explicit `deploy.list` of installable releases;
 bundled chart dependencies remain available to Helm and their images are packaged
-but are not deployed as independent releases. Multiple independent Helmfiles are
-not supported in this release.
+but are not deployed as independent releases. Optional `kod-namespaces.yaml`
+configuration creates and labels namespaces before Helmfile runs, and `kod destroy`
+removes releases and Kod-owned namespaces. Multiple independent Helmfiles are not
+supported.
 

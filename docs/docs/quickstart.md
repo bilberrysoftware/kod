@@ -10,6 +10,8 @@ This tutorial shows you how to package the CloudNativePG (CloudNative Postgres o
     - You have [skopeo installed](https://github.com/containers/skopeo/blob/main/install.md)
     - You have [ORAS CLI v1.5.0 or later installed](https://oras.land/docs/installation) and available on `PATH`; this is needed only for optional `.kodoci` OCI wrapper and registry operations, not for `.kodpkg`-only or `.kodapp`-only workflows
     - You have [helm installed](https://helm.sh/docs/intro/install/)
+    - For Helmfile packages, you have [helmfile](https://helmfile.readthedocs.io/en/latest/#installation) 1.0.0 or later installed on `PATH`
+    - For namespace configuration and teardown, you have `kubectl` available with a working kubeconfig
 - For building the package via `kod package`:-
     - Public internet connection so you can reach the helm chart and container images; OR
     - The internal private repository helm chart URL or cloned chart folder, and a private copy of the container images, with their location specified via a helm values file.
@@ -116,7 +118,8 @@ For all command line flags, execute `kod deploy --help`
 
 You can now:-
 
-- Plan for multiple Helm charts via [helmfile](helmfile.md) (planned for v0.4.0)
+- Package and deploy multiple Helm charts across namespaces with [helmfile support](helmfile.md)
+- Configure namespaces, Istio injection labels and teardown with [namespace configuration](helmfile.md#namespace-configuration-and-teardown)
 - Read other [Command Examples](reference/examples.md)
 ## Optional OCI wrapper for registries and air-gap inspection
 

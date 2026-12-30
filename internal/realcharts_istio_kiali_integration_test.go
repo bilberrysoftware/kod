@@ -57,7 +57,7 @@ var s03RealChartSources = map[string]realChartSource{
 	},
 }
 
-func TestS03RealChartContainerDetectionIntegration(t *testing.T) {
+func TestIstioKialiRealChartContainerDetectionIntegration(t *testing.T) {
 	cases := []s03RealChartCase{
 		{
 			name:          "istio-base",
