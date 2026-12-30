@@ -16,6 +16,8 @@ Use a chart values file with `kod package -f`:
 | traefik | `chartfiles/traefik/values.yaml` | Pins the default Traefik image explicitly because Traefik 43.4.0 derives image defaults inside templates |
 | eck-operator | `chartfiles/eck-operator/values.yaml` | Commented values file declaring the installed Elasticsearch image for offline packaging (ignored by Helm) |
 | keycloakx | `chartfiles/keycloakx/values.yaml` | Minimal offline Keycloak start command and dev-file database configuration |
+| istio | `chartfiles/istio/base-values.yaml`, `istiod-values.yaml`, `egress-gateway-values.yaml`, `admin-ingress-gateway-values.yaml`, `app-ingress-gateway-values.yaml` | CRD installation, pinned Istio 1.32.2 hub/tag/proxy image and distinct gateway selectors/service types for `examples/istio-kiali/helmfile.yaml` |
+| kiali | `chartfiles/kiali/values.yaml` | Kiali 2.36.1 image pin and `deployment.image_pull_secrets` field for offline packaging in the Istio example |
 
 Example:
 

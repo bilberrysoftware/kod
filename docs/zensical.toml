@@ -29,6 +29,7 @@ nav = [
     { "Populate and deploy roles" = "devguide/kodapp.md" },
     { "Command input validation" = "devguide/validation.md" },
     { "Testing and CI" = "devguide/testing.md" },
+    { "Release process" = "devguide/release.md" },
   ] },
 ]
 

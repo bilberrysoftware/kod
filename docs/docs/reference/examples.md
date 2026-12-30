@@ -219,15 +219,146 @@ kod deploy -p /tmp/kod-nifikop-1.18.0-linux-amd64.kodpkg -n nifikop -d nifikop -
 
 Deploy-verified in 0.3.0 through Zot.
 
+## Helmfile examples
 
-## Your Example Here!
+### Helmfile website Getting Started example (Prometheus and Grafana)
 
-Writing documentation and examples is a great way to get involved in Open Source Software development! It's how I got
-started - writing documentation for the Tomcat Java web server project.
+The [Helmfile Getting Started](https://helmfile.readthedocs.io/en/latest/#getting-started)
+example installs Prometheus and Grafana into separate namespaces with their own
+release values. The full Helmfile is shown in
+[Helmfile support: Helmfile website Getting Started example](../helmfile.md#helmfile-website-getting-started-example).
 
-Please visit our 
-[Issues page](https://github.com/bilberrysoftware/kod/issues) 
-and log an issue saying what you want to work on, and we'll help you contribute an example!
+```sh
+kod package -c ./helmfile.yaml
+kod deploy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg \
+  -r $REGISTRY -s kod-zot-pull --create-secret --cleanup
+```
+
+See [Helmfile support](../helmfile.md) for packaging prerequisites, release
+ordering, overrides and populate/deploy-only workflows.
+
+### Istio and Kiali Helmfile example
+
+`examples/istio-kiali/helmfile.yaml` packages Istio 1.32.2 (`base`, `istiod` and
+three `gateway` releases) plus Kiali 2.36.1 as one offline Helmfile package. The
+egress gateway uses a `ClusterIP` service; the administrative and application
+ingress gateways use `LoadBalancer` services and distinct selector labels, all
+configured through per-release values files under `chartfiles/istio/`. Kiali is
+deployed in `istio-system` for readiness only, with no Istio `Gateway` or
+`VirtualService` exposure.
+
+```sh
+helm repo add istio https://blob.istio.io/istio-release/charts
+helm repo add kiali https://kiali.org/helm-charts
+kod package -c examples/istio-kiali/helmfile.yaml
+kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
+  -r $REGISTRY -s kod-zot-pull --create-secret --cleanup
+```
+
+Deploy-verified in 0.4.0 on MicroK8s/Zot with `helmfile` 1.10.0: all six
+releases deployed in order, all pods were Ready, gateway labels and service
+types matched, and the istiod, gateway and Kiali pod images came from the local
+Zot registry. The ingress `LoadBalancer` services remain pending an external IP
+on MicroK8s without MetalLB. See [`examples/istio-kiali/README.md`](https://github.com/bilberrysoftware/kod/blob/main/examples/istio-kiali/README.md)
+for the layout and cleanup notes. See [Namespace configuration](#namespace-configuration) and [kod destroy](#kod-destroy) for namespace labels, ownership metadata and teardown.
+
+## Namespace configuration
+
+`kod-namespaces.yaml` is an opt-in namespace configuration file for chart and
+Helmfile packages. Generate one in the current directory (refusing to overwrite
+an existing file):
+
+```sh
+kod generate namespaces -n myapp --istio
+```
+
+With no `-n` options, `kod generate namespaces` writes a commented example entry
+below `format: kod-namespaces`, `formatVersion: "1"` and `namespaces:`. Repeat
+`-n/--namespace` to pre-fill entries in argument order; `--istio` adds the
+Istio injection label `istio-injection: enabled` to each pre-filled entry (the
+Istio injection pattern, useful for application namespaces). The checked-in
+[`examples/kod-namespaces.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/kod-namespaces.yaml)
+shows the same `myapp` entry:
+
+```yaml
+format: kod-namespaces
+formatVersion: "1"
+namespaces:
+  - name: myapp
+    labels:
+      istio-injection: enabled
+    annotations:
+      example.com/owner: platform-team
+```
+
+Each entry requires a valid Kubernetes namespace name and optional string
+`labels` and `annotations` maps. Validation rejects duplicate names, unknown
+fields, non-string values and reserved ownership keys. Reserved labels are
+`app.kubernetes.io/managed-by`, `app.kubernetes.io/name` and
+`app.kubernetes.io/instance`; annotation keys under
+`kod.bilberrysoftware.com/` are reserved.
+
+Validate the file and embed its original bytes unchanged with `--namespaces`:
+
+```sh
+kod package -c examples/istio-kiali/helmfile.yaml --namespaces kod-namespaces.yaml
+```
+
+`kod package --namespaces` works for chart packages, Helmfile packages, `.kodoci`
+wrappers and populated `.kodapp` archives. At deploy time, Kod processes entries
+in file order after unpacking and validating the package, and before container
+copying and Helm/Helmfile execution (and before Helmfile hooks). Missing
+namespaces are created with `kubectl` and receive the user's labels and
+annotations followed by Kod ownership metadata:
+
+- labels `app.kubernetes.io/managed-by: kod`,
+  `app.kubernetes.io/name: <package name>` and
+  `app.kubernetes.io/instance: <deployment identity>`;
+- annotation `kod.bilberrysoftware.com/package-version: <package version>`.
+
+Deployment identity is `-d/--deployment` for chart packages and the package name
+for Helmfile packages. Existing namespaces are left completely unchanged: no
+labels, annotations or ownership metadata are added. `--no-install` and
+`kod populate` never create or change cluster namespaces.
+
+Namespaces created only by Helmfile's `createNamespace: true` are not Kod-owned
+and are left behind by `kod destroy`. To have release namespaces created, owned
+and removed by Kod, list them in `kod-namespaces.yaml` as well (for example with
+empty `labels: {}` and `annotations: {}`). Do not add the `istio-injection` label
+to Istio control-plane or gateway namespaces unless your own installation
+requires it.
+
+## kod destroy
+
+`kod destroy` accepts `.kodpkg`, `.kodoci` and `.kodapp` deployment inputs. It
+removes releases first and then deletes only namespaces carrying the full Kod
+ownership labels for that package and deployment identity.
+
+For a chart package, supply the release name and namespace used at deploy:
+
+```sh
+kod destroy -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg -d demo -n mynamespace
+```
+
+For a Helmfile package, release names and namespaces come from the preserved
+Helmfile; `-d` and explicit `-n` are rejected, and `-f/--values` passes the same
+Helmfile state-values override files used at deploy:
+
+```sh
+kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
+kod destroy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg -f state-values.yaml
+```
+
+Release removal runs first: chart packages use `helm uninstall` (a missing
+release is treated as already removed), while Helmfile packages rebuild the
+offline state and run `helmfile destroy --file <state> --skip-deps --skip-refresh`
+with the preserved reverse release order and hooks. If release removal fails,
+Kod aborts before deleting any namespace. It then lists namespaces matching
+`app.kubernetes.io/managed-by=kod`, `app.kubernetes.io/name=<package>` and
+`app.kubernetes.io/instance=<deployment identity>` and deletes only those
+matches. It never falls back to the current `kod-namespaces.yaml` list, so
+pre-existing, unlabelled or partially labelled namespaces are preserved. A
+namespace deletion failure returns a non-zero status.
 
 ## Populate and deploy-only workflow (`.kodapp`)
 
@@ -289,3 +420,12 @@ kod package -c ./charts/redis -H 'myinternalregistry.local'
 kod package -c ./charts/redis -H 'internal1.local' -H 'internal2.local'
 kod package -c ./charts/redis --hide-registries '.*'
 ```
+
+## Your Example Here!
+
+Writing documentation and examples is a great way to get involved in Open Source Software development! It's how I got
+started - writing documentation for the Tomcat Java web server project.
+
+Please visit our
+[Issues page](https://github.com/bilberrysoftware/kod/issues)
+and log an issue saying what you want to work on, and we'll help you contribute an example!

@@ -1,0 +1,11 @@
+# Egress gateway: internal ClusterIP service with distinct selector labels.
+global:
+  hub: docker.io/istio
+  tag: 1.32.2
+  proxy:
+    image: proxyv2
+service:
+  type: ClusterIP
+labels:
+  app: istio-egress-gateway
+  istio: egressgateway

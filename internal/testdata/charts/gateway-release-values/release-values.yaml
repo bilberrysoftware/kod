@@ -1,0 +1,10 @@
+global:
+  hub: docker.io/istio
+  tag: 1.32.2
+  proxy:
+    image: proxyv2
+service:
+  type: ClusterIP
+labels:
+  app: egress-gateway
+  istio: egressgateway

@@ -10,6 +10,8 @@ This tutorial shows you how to package the CloudNativePG (CloudNative Postgres o
     - You have [skopeo installed](https://github.com/containers/skopeo/blob/main/install.md)
     - You have [ORAS CLI v1.5.0 or later installed](https://oras.land/docs/installation) and available on `PATH`; this is needed only for optional `.kodoci` OCI wrapper and registry operations, not for `.kodpkg`-only or `.kodapp`-only workflows
     - You have [helm installed](https://helm.sh/docs/intro/install/)
+    - For Helmfile packages, you have [helmfile](https://helmfile.readthedocs.io/en/latest/#installation) 1.0.0 or later installed on `PATH`
+    - For namespace configuration and teardown, you have `kubectl` available with a working kubeconfig
 - For building the package via `kod package`:-
     - Public internet connection so you can reach the helm chart and container images; OR
     - The internal private repository helm chart URL or cloned chart folder, and a private copy of the container images, with their location specified via a helm values file.
@@ -112,12 +114,6 @@ replicaset.apps/mycnpg-cloudnative-pg-6d5bdf84    1         1         1       11
 
 For all command line flags, execute `kod deploy --help`
 
-## Next steps
-
-You can now:-
-
-- Plan for multiple Helm charts via [helmfile](helmfile.md) (planned for v0.4.0)
-- Read other [Command Examples](reference/examples.md)
 ## Optional OCI wrapper for registries and air-gap inspection
 
 Kod can also wrap the `.kodpkg` in a portable `.kodoci` file: an uncompressed tar archive of an OCI image layout containing the exact `.kodpkg` bytes, an OCI 1.1 manifest with an explicit `artifactType`, and metadata annotations including architecture. This is optional; `.kodpkg` remains the canonical format. Registry operations require the external [ORAS CLI](https://oras.land/) v1.5.0 or later on your PATH.
@@ -149,3 +145,12 @@ kod unpack -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci
 ```
 
 For an insecure local registry use `--plain-http` (or `--insecure` to skip TLS verification). Credentials must come from ORAS login or `--registry-config`; do not put credentials in registry references. To wrap an existing `.kodpkg` without repackaging, use `kod oci pack -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg --arch amd64`.
+
+## Next steps
+
+You can now:-
+
+- Package and deploy multiple Helm charts across namespaces with [helmfile support](helmfile.md)
+- Configure namespaces, Istio injection labels and teardown with [namespace configuration](reference/examples.md#namespace-configuration)
+- Review [kod destroy](reference/examples.md#kod-destroy) for release and namespace teardown
+- Read other [Command Examples](reference/examples.md)
