@@ -1,0 +1,9 @@
+apiVersion: v2
+name: eck-operator
+version: 3.6.0
+appVersion: "3.6.0"
+type: application
+dependencies:
+  - name: eck-operator-crds
+    version: 3.6.0
+    repository: ""

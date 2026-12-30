@@ -1,0 +1,5 @@
+image:
+  registry: docker.io
+  repository: bitnami/postgresql
+  tag: 16.0.0
+  digest: ""

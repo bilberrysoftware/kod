@@ -1,0 +1,288 @@
+/*
+Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
+*/
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"kod/internal"
+	"kod/types"
+
+	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
+)
+
+var populatePackagePath string
+var populateRegistryUrl string
+var populateProjectFolder string
+var populateOutputPath string
+var populateNoDigests bool
+var populateAllowLatestTag bool
+
+var populateCmd = &cobra.Command{
+	Use:   "populate",
+	Short: "Copies a package's images into a registry and writes a portable .kodapp",
+	Args:  cobra.NoArgs,
+	Long: `Copies container images from a .kodpkg or .kodoci into the target container
+registry and writes a .kodapp deployment record containing the chart, hints,
+package-time values, a Helm values file with the populated image references,
+kod-package-local.yaml (original-to-local container provenance) and a minimal
+kod-app.yaml metadata delta with top-level arch and package checksums.
+The input .kodpkg/.kodoci is not modified or repackaged. Container images tagged
+'latest' (or with an absent tag) are rejected by default; pass --allow-latest-tag
+to allow them explicitly. Before copying each image, Kod refuses to overwrite a
+destination tag that already exists with a different digest. Generated .kodapp
+filenames include the package target platform as -<os>-<arch> before the extension.
+
+Kod checks skopeo login before copying and verifies all required package container
+archives exist before any copy. The populate role needs skopeo and registry write
+credentials only; it does not require Helm, kubectl or cluster access. The resulting .kodapp can be passed to
+a deploy-only role using 'kod deploy -p <file.kodapp>' without registry write
+credentials.
+
+Examples:
+  kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080
+  kod populate -p /tmp/kod-cert-manager-v1.22.0.kodoci -r https://myregistry:8080 -j public_copy -o ./cert-manager.kodapp
+  kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-digests
+`,
+	Run: func(cmd *cobra.Command, args []string) {
+		if err := validatePopulateInputs(populateInputs{
+			PackagePath:   populatePackagePath,
+			RegistryURL:   populateRegistryUrl,
+			ProjectFolder: populateProjectFolder,
+			OutputPath:    populateOutputPath,
+		}); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if !internal.CommandExists("skopeo") {
+			fmt.Println("skopeo not installed. Cannot proceed. Exiting.")
+			os.Exit(1)
+		}
+		if _, loginErr := checkSkopeoLogin(populateRegistryUrl); loginErr != nil {
+			fmt.Println("Error:", loginErr)
+			os.Exit(1)
+		}
+		if strings.TrimSpace(populateProjectFolder) == "" {
+			populateProjectFolder = "kod/containers"
+		}
+
+		absInput, err := filepath.Abs(populatePackagePath)
+		if err != nil {
+			fmt.Println("Error resolving package path:", err)
+			os.Exit(1)
+		}
+		var wrapperMetadata *types.KodAppMetadataWrapper
+		if strings.HasSuffix(strings.ToLower(absInput), ".kodoci") {
+			inspect, inspectErr := internal.InspectOCIKodoci(absInput)
+			if inspectErr != nil {
+				fmt.Println("Error reading .kodoci wrapper metadata:", inspectErr)
+				os.Exit(1)
+			}
+			wrapperMetadata = &types.KodAppMetadataWrapper{
+				Filename:          filepath.Base(absInput),
+				ManifestDigest:    inspect.Manifest.Digest,
+				KodpkgLayerDigest: inspect.Layer.Digest,
+			}
+		}
+		resolvedPackagePath, cleanupInput, err := resolveKodpkgInput(absInput)
+		if err != nil {
+			fmt.Println("Error preparing package input:", err)
+			os.Exit(1)
+		}
+		defer cleanupInput()
+
+		sourceDigest, err := internal.KodAppFileSHA256(resolvedPackagePath)
+		if err != nil {
+			fmt.Println("Error hashing source package:", err)
+			os.Exit(1)
+		}
+		sourceFormatVersion, err := internal.KodpkgFormatVersion(resolvedPackagePath)
+		if err != nil {
+			fmt.Println("Error reading source package metadata:", err)
+			os.Exit(1)
+		}
+
+		tmpFolder, err := internal.DoUnpack(context.Background(), resolvedPackagePath, true)
+		if err != nil {
+			fmt.Println("Error performing unpack", err)
+			os.Exit(1)
+		}
+		defer os.RemoveAll(tmpFolder)
+
+		kodPackage, hints, err := loadPackageAndHints(tmpFolder)
+		if err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if err := validateRequiredContainerArchives(tmpFolder, kodPackage.Containers); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if err := validateContainerTagList(kodPackage.Containers, !populateNoDigests, populateAllowLatestTag); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		packageArch, archErr := internal.NormalizeArchitecture(kodPackage.Arch)
+		if archErr != nil {
+			fmt.Println("Error: package has invalid architecture:", archErr)
+			os.Exit(1)
+		}
+		if packageArch == "multi" {
+			fmt.Println("Error: package architecture \"multi\" is not a single target architecture")
+			os.Exit(1)
+		}
+		targetOS := runtime.GOOS
+		if suffixOS, suffixArch, ok := internal.ParsePlatformSuffix(filepath.Base(absInput)); ok {
+			if suffixArch != packageArch {
+				fmt.Println("Error: input filename records architecture", suffixArch, "but package metadata arch is", packageArch)
+				os.Exit(1)
+			}
+			targetOS = suffixOS
+		}
+		containerFileMap, fallbackTagPaths, err := populateContainersIntoRegistry(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
+		if err != nil {
+			fmt.Println("Error populating containers:", err)
+			os.Exit(1)
+		}
+		valuesFile := generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, nil, populateNoDigests)
+
+		buildRoot, err := os.MkdirTemp("", "kod-app-build-*")
+		if err != nil {
+			fmt.Println("Error creating temporary .kodapp build directory:", err)
+			os.Exit(1)
+		}
+		defer os.RemoveAll(buildRoot)
+		appTopFolder := "kod-app-" + kodPackage.Name + "-" + kodPackage.Version
+		appRoot := filepath.Join(buildRoot, appTopFolder)
+		if err := os.MkdirAll(appRoot, 0o755); err != nil {
+			fmt.Println("Error creating .kodapp staging folder:", err)
+			os.Exit(1)
+		}
+		if err := internal.CopyDirectoryTree(filepath.Join(tmpFolder, "charts"), filepath.Join(appRoot, "charts")); err != nil {
+			fmt.Println("Error copying chart tree into .kodapp:", err)
+			os.Exit(1)
+		}
+		packageCopy, err := os.ReadFile(filepath.Join(tmpFolder, "kod-package.yaml"))
+		if err != nil {
+			fmt.Println("Error reading kod-package.yaml for .kodapp:", err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(filepath.Join(appRoot, "kod-package.yaml"), packageCopy, 0o644); err != nil {
+			fmt.Println("Error writing kod-package.yaml into .kodapp:", err)
+			os.Exit(1)
+		}
+		if complianceBytes, err := os.ReadFile(filepath.Join(tmpFolder, "kod-compliance-report.yaml")); err == nil {
+			if err := os.WriteFile(filepath.Join(appRoot, "kod-compliance-report.yaml"), complianceBytes, 0o644); err != nil {
+				fmt.Println("Error writing compliance report into .kodapp:", err)
+				os.Exit(1)
+			}
+		}
+		if err := writeValuesFile(filepath.Join(appRoot, "kod-values.yaml"), valuesFile); err != nil {
+			fmt.Println("Error writing kod-values.yaml into .kodapp:", err)
+			os.Exit(1)
+		}
+
+		registryHost := normaliseRegistryHost(populateRegistryUrl)
+		projectPath := normaliseProjectPath(populateProjectFolder)
+		localOverlay := types.KodPackageLocal{
+			Format:        types.KodPackageLocalFormat,
+			FormatVersion: types.KodPackageLocalFormatVersion,
+			Arch:          packageArch,
+			Type:          kodPackage.Type,
+			Name:          kodPackage.Name,
+			Version:       kodPackage.Version,
+			Sources:       append([]string(nil), kodPackage.Sources...),
+			Containers:    make([]types.KodPackageLocalContainer, len(kodPackage.Containers)),
+		}
+		for idx, ctr := range kodPackage.Containers {
+			populated := types.ContainerImage{
+				Registry:   registryHost,
+				Repository: populatedRepositoryPath(ctr, populateProjectFolder),
+				Tag:        ctr.Tag,
+				Digest:     ctr.Digest,
+			}
+			localOverlay.Containers[idx] = types.KodPackageLocalContainer{
+				Registry:   ctr.Registry,
+				Repository: ctr.Repository,
+				Tag:        ctr.Tag,
+				Digest:     ctr.Digest,
+				Local:      populated,
+			}
+		}
+		if err := internal.ValidateKodPackageLocalAgainstPackage(&localOverlay, &kodPackage); err != nil {
+			fmt.Println("Error validating generated kod-package-local.yaml:", err)
+			os.Exit(1)
+		}
+		localBytes, err := yaml.Marshal(localOverlay)
+		if err != nil {
+			fmt.Println("Error marshalling kod-package-local.yaml:", err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(filepath.Join(appRoot, "kod-package-local.yaml"), localBytes, 0o644); err != nil {
+			fmt.Println("Error writing kod-package-local.yaml:", err)
+			os.Exit(1)
+		}
+		manifest := types.KodAppMetadata{
+			Format:        types.KodAppFormat,
+			FormatVersion: types.KodAppFormatVersion,
+			Arch:          packageArch,
+			Created:       time.Now().UTC().Format(time.RFC3339),
+			Creator:       types.KodAppCreator{Name: "kod", Version: version},
+			Package: types.KodAppMetadataPackage{
+				Filename:      filepath.Base(resolvedPackagePath),
+				FormatVersion: sourceFormatVersion,
+				SHA256:        sourceDigest,
+			},
+			Wrapper:  wrapperMetadata,
+			Registry: types.KodAppRegistry{Host: registryHost, Project: projectPath},
+			Values:   types.KodAppValues{File: "kod-values.yaml", NoDigests: populateNoDigests},
+		}
+		if err := internal.ValidateKodAppMetadataAgainstPackage(&manifest, &kodPackage); err != nil {
+			fmt.Println("Error validating generated kod-app.yaml:", err)
+			os.Exit(1)
+		}
+		manifestBytes, err := yaml.Marshal(manifest)
+		if err != nil {
+			fmt.Println("Error marshalling kod-app.yaml:", err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(filepath.Join(appRoot, "kod-app.yaml"), manifestBytes, 0o644); err != nil {
+			fmt.Println("Error writing kod-app.yaml:", err)
+			os.Exit(1)
+		}
+
+		outputPath := strings.TrimSpace(populateOutputPath)
+		if outputPath == "" {
+			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+".kodapp")
+		}
+		outputPath = internal.ArchiveFilenameForPlatform(outputPath, targetOS, packageArch)
+		if err := internal.ArchiveKodApp(appRoot, outputPath); err != nil {
+			fmt.Println("Error creating .kodapp archive:", err)
+			os.Exit(1)
+		}
+		absOutputPath, _ := filepath.Abs(outputPath)
+		fmt.Println("App archive written to", absOutputPath)
+		fmt.Println("Package:", kodPackage.Name, kodPackage.Version, "(source format:", sourceFormatVersion+")")
+		fmt.Println("Registry:", registryHost+"/"+projectPath)
+		fmt.Println("Done.")
+	},
+}
+
+func init() {
+	rootCmd.AddCommand(populateCmd)
+	populateCmd.Flags().StringVarP(&populatePackagePath, "package", "p", "", ".kodpkg or .kodoci file to populate")
+	populateCmd.Flags().StringVarP(&populateRegistryUrl, "registry", "r", "", "Target container registry URL/host for populated images")
+	populateCmd.Flags().StringVarP(&populateProjectFolder, "project", "j", "kod/containers", "Project path within the target registry")
+	populateCmd.Flags().StringVarP(&populateOutputPath, "output", "o", "", "Output .kodapp path; -<os>-<arch> is appended before .kodapp (default: beside input as kod-<name>-<version>-<os>-<arch>.kodapp)")
+	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
+	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+}

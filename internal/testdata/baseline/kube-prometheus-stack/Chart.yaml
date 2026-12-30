@@ -1,0 +1,18 @@
+apiVersion: v2
+name: kube-prometheus-stack
+version: 84.4.0
+appVersion: "0.90.1"
+type: application
+dependencies:
+  - name: kube-state-metrics
+    version: 7.3.0
+    repository: https://example.invalid/charts
+  - name: prometheus-node-exporter
+    version: 4.54.0
+    repository: https://example.invalid/charts
+  - name: grafana
+    version: 12.3.0
+    repository: https://example.invalid/charts
+  - name: prometheus-windows-exporter
+    version: 0.12.*
+    repository: https://example.invalid/charts

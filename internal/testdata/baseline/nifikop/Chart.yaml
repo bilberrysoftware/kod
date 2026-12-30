@@ -1,0 +1,5 @@
+apiVersion: v2
+name: nifikop
+version: 1.18.0
+appVersion: v1.18.0-release
+type: application

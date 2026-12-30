@@ -1,0 +1,24 @@
+# Minimal single-binary Loki configuration for secure clusters.
+# The chart's default SimpleScalable mode expects object storage that is not
+# available in a vanilla offline cluster, so use a single replica with the
+# chart's local test schema.
+deploymentMode: SingleBinary
+loki:
+  auth_enabled: false
+  useTestSchema: true
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+singleBinary:
+  replicas: 1
+write:
+  replicas: 0
+read:
+  replicas: 0
+backend:
+  replicas: 0
+chunksCache:
+  enabled: false
+minio:
+  enabled: false

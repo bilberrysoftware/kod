@@ -1,0 +1,15 @@
+imageRegistry: quay.io
+imageNamespace: jetstack
+image:
+  repository: ""
+  tag: ""
+controller:
+  image:
+    name: cert-manager-controller
+    repository: ""
+    tag: ""
+webhook:
+  image:
+    name: cert-manager-webhook
+    repository: ""
+    tag: ""

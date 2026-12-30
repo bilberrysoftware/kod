@@ -1,0 +1,7 @@
+redisOperator:
+  name: redis-operator
+  imageName: quay.io/opstree/redis-operator
+  imageTag: ""
+  initContainerImageTag: "v0.28.1"
+  imagePullPolicy: Always
+  imagePullSecrets: []

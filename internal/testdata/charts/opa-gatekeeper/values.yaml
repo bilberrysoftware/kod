@@ -1,0 +1,6 @@
+image:
+  repository: openpolicyagent/gatekeeper
+  crdRepository: openpolicyagent/gatekeeper-crds
+  release: v3.22.2
+  pullPolicy: IfNotPresent
+  pullSecrets: []

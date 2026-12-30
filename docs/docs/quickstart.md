@@ -1,6 +1,6 @@
 # Quick start
 
-This tutorial shows you how to package the Bitnami CloudNative Postgres chart for offline use.
+This tutorial shows you how to package the CloudNativePG (CloudNative Postgres operator) chart for offline use.
 
 ## Prerequisites
 
@@ -8,6 +8,7 @@ This tutorial shows you how to package the Bitnami CloudNative Postgres chart fo
 - For all operations:-
     - You have [Installed kod](install.md)
     - You have [skopeo installed](https://github.com/containers/skopeo/blob/main/install.md)
+    - You have [ORAS CLI v1.5.0 or later installed](https://oras.land/docs/installation) and available on `PATH`; this is needed only for optional `.kodoci` OCI wrapper and registry operations, not for `.kodpkg`-only or `.kodapp`-only workflows
     - You have [helm installed](https://helm.sh/docs/intro/install/)
 - For building the package via `kod package`:-
     - Public internet connection so you can reach the helm chart and container images; OR
@@ -18,7 +19,7 @@ This tutorial shows you how to package the Bitnami CloudNative Postgres chart fo
 
 ## Creating a package from a single helm chart
 
-Now let's quickly package the Bitnami CloudNative Postgres chart and move this to a private registry.
+Now let's quickly package the CloudNativePG (CloudNative Postgres operator) chart and move this to a private registry.
 
 ```shell
 wget https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz
@@ -26,22 +27,39 @@ tar xzf cloudnative-pg-0.28.0.tgz
 kod package -c ./cloudnative-pg
 ```
 
-Note: The https fetching of a helm chart is currently under development
-
-Note: Online fetching of Helm charts from `oci://` URLs, or `https://something/chart.tgz` HTTPS URLs
-have been supported since v0.2.0.
+Online fetching of Helm charts from `oci://` URLs, or `https://something/chart.tgz` HTTPS URLs,
+has been supported since v0.2.0.
 
 ## Copy the package to the target environment
 
-You can copy the resultant kod-cloudnative-pg-VERSION.kodpkg file (a .tar.xz file) to your target system. This is where
+You can copy the resultant `kod-cloudnative-pg-VERSION-linux-amd64.kodpkg` file (a `.tar.xz` file; generated archives include a `-<os>-<arch>` suffix) to your target system. This is where
 you can perform any additional security scanning you need to. If you need to unpack the contents to inspect
 it, then use the unpack command (optional):-
 
 ```shell
-kod unpack -p /tmp/kod-cloudnative-pg-VERSION.kodpkg
+kod unpack -p /tmp/kod-cloudnative-pg-VERSION-linux-amd64.kodpkg
 ```
 
 In our testing we used version 0.28.0.
+
+## Optional: separating registry population from deployment
+
+If the person or system deploying to Kubernetes should not have registry write credentials,
+first populate the images into the registry and create a `.kodapp` archive:
+
+```shell
+kod populate -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg -r https://myregistry.local:8080 -o ./cloudnative-pg.kodapp
+# Writes cloudnative-pg-linux-amd64.kodapp
+```
+
+Then pass the `.kodapp` to the deploy-only environment and run:
+
+```shell
+kod deploy -p ./cloudnative-pg-linux-amd64.kodapp -n mynamespace -d mycnpg -s myregcred --create-secret
+```
+
+See [Populate and deploy roles](devguide/kodapp.md) for the schema and auth assumptions. The
+single-command `.kodpkg` deploy below remains fully supported.
 
 ## Deploying the package with helm
 
@@ -50,7 +68,7 @@ OCI Artifact repository (if available), before performing a `helm upgrade --inst
 any additional deployment specific values files that you have:-
 
 ```shell
-kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
+kod deploy -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
 ```
 
 Where the -r URL is your local container registry in your target environment, and kubectl (and thus helm)
@@ -98,5 +116,36 @@ For all command line flags, execute `kod deploy --help`
 
 You can now:-
 
-- Build a package from multiple Helm charts [using a helmfile](helmfile.md)
+- Plan for multiple Helm charts via [helmfile](helmfile.md) (planned for v0.4.0)
 - Read other [Command Examples](reference/examples.md)
+## Optional OCI wrapper for registries and air-gap inspection
+
+Kod can also wrap the `.kodpkg` in a portable `.kodoci` file: an uncompressed tar archive of an OCI image layout containing the exact `.kodpkg` bytes, an OCI 1.1 manifest with an explicit `artifactType`, and metadata annotations including architecture. This is optional; `.kodpkg` remains the canonical format. Registry operations require the external [ORAS CLI](https://oras.land/) v1.5.0 or later on your PATH.
+
+```shell
+# Create both .kodpkg and .kodoci locally (no network access)
+kod package -c ./cloudnative-pg --oci
+
+# Validate and inspect locally before pushing or transferring
+kod oci inspect -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci
+kod oci inspect -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci --json
+kod oci unpack -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci -o ./inspected
+sha256sum /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg ./inspected/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg
+tar -tJf ./inspected/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg
+
+# Log in with ORAS (or pass --registry-config), then push after inspection
+oras login registry.example.com
+kod oci push -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci registry.example.com/kod/cloudnative-pg:0.28.0
+
+# Pull elsewhere (tag or digest), with no implicit unpack or deploy
+kod oci pull registry.example.com/kod/cloudnative-pg:0.28.0 -o ./pulled-linux-amd64.kodoci
+# Writes pulled-<os>-<arch>.kodoci
+kod oci unpack -p ./pulled-linux-amd64.kodoci -o ./deploy-src
+kod deploy -p ./deploy-src/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
+
+# Deploy and unpack also accept the .kodoci wrapper directly
+kod deploy -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci -n mynamespace -r https://myregistry.local:8080/ -d mycnpg -s myregcred --create-secret
+kod unpack -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci
+```
+
+For an insecure local registry use `--plain-http` (or `--insecure` to skip TLS verification). Credentials must come from ORAS login or `--registry-config`; do not put credentials in registry references. To wrap an existing `.kodpkg` without repackaging, use `kod oci pack -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodpkg --arch amd64`.

@@ -1,0 +1,10 @@
+global:
+  imageRegistry: quay.io
+  imagePullSecrets:
+    - name: child-global-secret
+imagePullSecrets:
+  - name: child-local-secret
+image:
+  registry: quay.io
+  repository: example/subchart
+  tag: "2.0.0"

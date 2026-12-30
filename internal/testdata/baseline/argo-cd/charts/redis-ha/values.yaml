@@ -1,0 +1,10 @@
+haproxy:
+  image:
+    registry: public.ecr.aws
+    repository: example/haproxy
+    tag: 3.0.8-alpine
+redis:
+  image:
+    registry: public.ecr.aws
+    repository: example/redis
+    tag: 8.2.1-alpine

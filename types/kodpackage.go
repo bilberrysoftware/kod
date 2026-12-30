@@ -1,5 +1,6 @@
 /*
 Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
 */
 package types
 
@@ -7,11 +8,14 @@ package types
  * Describes a final packaged kod Package. Just what is included and not how we derived this content.
  */
 type Package struct {
-	Type       string           `yaml:"type"`
-	Name       string           `yaml:"name"`
-	Version    string           `yaml:"version"`
-	Sources    []string         `yaml:"sources,omitempty"`
-	Containers []ContainerImage `yaml:"containers,omitempty"`
+	Format        string           `yaml:"format,omitempty"`
+	FormatVersion string           `yaml:"formatVersion,omitempty"`
+	Arch          string           `yaml:"arch,omitempty"`
+	Type          string           `yaml:"type"`
+	Name          string           `yaml:"name"`
+	Version       string           `yaml:"version"`
+	Sources       []string         `yaml:"sources,omitempty"`
+	Containers    []ContainerImage `yaml:"containers,omitempty"`
 }
 
 /*
@@ -62,9 +66,14 @@ type SecretHint struct {
  * Acts as the top level of the CHARTNAME-CHARTVER-hints.yaml file
  */
 type HintsFile struct {
+	Format           string               `yaml:"format,omitempty"`
+	FormatVersion    string               `yaml:"formatVersion,omitempty"`
 	ChartRef         HelmChartReference   `yaml:"chartRef"`
 	ImagePullSecrets []SecretHint         `yaml:"imagePullSecrets,omitempty"`
 	Images           []ContainerImageHint `yaml:"images,omitempty"`
+	// IgnoreImages declares container images that kod should not package or override.
+	// Empty fields in an ignore entry act as wildcards; registry and/or repository must be set.
+	IgnoreImages []ContainerImage `yaml:"ignoreImages,omitempty"`
 }
 
 /*

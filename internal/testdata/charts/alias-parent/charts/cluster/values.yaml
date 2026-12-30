@@ -1,0 +1,4 @@
+image:
+  registry: quay.io
+  repository: example/cluster
+  tag: "1.2.3"

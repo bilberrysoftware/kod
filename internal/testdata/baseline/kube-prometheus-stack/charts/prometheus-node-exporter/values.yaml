@@ -1,0 +1,5 @@
+image:
+  registry: quay.io
+  repository: example/node-exporter
+  tag: ""
+imagePullSecrets: []

@@ -1,9 +1,9 @@
-name: ci
+name: docs
 
 on:
   push:
-    branches:
-      - main
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -18,12 +18,12 @@ jobs:
       - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
       - uses: actions/cache@v3
         with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: .cache
+          key: zensical-${{ env.cache_id }}-${{ hashFiles('docs/requirements.txt') }}
+          path: ~/.cache/pip
           restore-keys: |
-            mkdocs-material-
-      - run: pip install mkdocs-material
-      - run: cd docs; mkdocs build -q
+            zensical-
+      - run: pip install -r docs/requirements.txt
+      - run: cd docs; zensical build --clean
       - run: tar czf kod.tar.gz docs/site/*
       - uses: actions/upload-artifact@v4
         with:

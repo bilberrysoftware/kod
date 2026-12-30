@@ -1,0 +1,13 @@
+format: kod-package
+formatVersion: "1"
+arch: amd64
+type: helm
+name: demo
+version: 1.0.0
+sources:
+  - https://example.invalid/demo
+containers:
+  - registry: docker.io
+    repository: example/app
+    tag: 1.0.0
+    digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
