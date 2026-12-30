@@ -542,7 +542,7 @@ first.
 ### v0.3.0 release - customisable container detection, kod usage checks, multiple container environment support, CI BDD tests
 
 - [X] Done 29 Dec 2026 — BUG: Remove duplicate values in root hints file on package
-    - Deduplicated root hints while preserving distinct registry/repository/tag/digest entries (S01)
+    - Deduplicated root hints while preserving distinct registry/repository/tag/digest entries
     - E.g. grafana.image in kube-promethus-stack chart
     - E.g. image in postgres chart
 - [X] Done 29 Dec 2026 — `feat: support repeatable regex registry hiding` — Provide a repeatable `--hide-registries REGEX` option on package so that internal replicas of public container images don't end up named 'myinternalregistry.local/docker.io/MYNAME:TAG' and are instead named for their original location 'docker.io/MYNAME:TAG'
@@ -560,7 +560,7 @@ first.
     - [X] Done 29 Dec 2026 — Allow specification of container images, and links to config elements, for things we cannot guess - kod-hints.yaml
         - Note: include this as CHART-CHARTVER-hints-00x.yaml in the output archive too
     - [X] Done 29 Dec 2026 — Consider reading images required from the deployment YAML templates (helm template), and reverse parse their parameters (Complex)
-        - Evaluated in the S03 helm-template spike and rejected for 0.3.0: rendered output under-detects conditional/disabled images, differs from values-derived defaults and needs intact templates/Helm functions. Values-based detection remains the production path; no template parsing implementation was delivered for 0.3.0.
+        - Evaluated in the helm-template spike and rejected for 0.3.0: rendered output under-detects conditional/disabled images, differs from values-derived defaults and needs intact templates/Helm functions. Values-based detection remains the production path; no template parsing implementation was delivered for 0.3.0.
     - [X] Done 29 Dec 2026 — Improve container version detection by checking `inspect` output RepoTags list for the version, or latest, or first listed (most recent) version before executing `skopeo copy`
     - [X] Done 29 Dec 2026 — Consider reading images required from a commented values file (so it can be used in package -f with no additional hints file specific to kod)
     - [X] Done 29 Dec 2026 — Add ability to specifically ignore container images via hints files (E.g. operators like kyverno and ECK where you don't need full image support)
@@ -582,19 +582,18 @@ first.
 - [X] Done 29 Dec 2026 — Consider splitting deploy into populate and deploy commands so we have a separation of concerns between those who can write to the repo and deploy the package
     - Still make just executing deploy check if it needs to populate, if executed from a .kodpkg — `.kodpkg`/`.kodoci` deploy auto-populates; `.kodapp` is deploy-only
     - Document the different personae of users / actors in invoking kod — see [kodapp.md](kodapp.md)
-    - Have populate command create a mypackage-myversion.kodapp file that describes where locally content resides, and that can be passed to a deployer and used in the deploy command — delivered in S07/S08 with platform-suffixed `.kodapp`
+    - Have populate command create a mypackage-myversion.kodapp file that describes where locally content resides, and that can be passed to a deployer and used in the deploy command — delivered in the populate/deploy work with platform-suffixed `.kodapp`
         - By definition, this should include a helm values file with the necessary image elements overridden — `kod-values.yaml` included
         - Should be another archive format, with an updated kod-package.yaml and a new kod-app.yaml and kod-values.yaml included — delivered as preserved `kod-package.yaml`, minimal `kod-app.yaml`, `kod-package-local.yaml` provenance overlay and `kod-values.yaml`
-            - We may not need a kod-app.yaml file, but instead update the container image references in kod-package.yaml, and change helm reference to an OCI artifact URL — resolved by keeping `kod-package.yaml` unchanged and using the minimal `kod-app.yaml` delta; in-place package rewriting/OCI Helm URLs were not used
 - [X] Done 29 Dec 2026 — Improve provenance on deploy/populate
     - Currently, we lose the link in our yaml files from original container refs to local copy of container refs, with values file being the only place they are stored
     - We now emit kod-package-local.yaml with a containers overlay with local{registry,repository,tag,digest} fields, integrated into `.kodapp` by `kod populate` and validated by `kod deploy`
     - Separate file so that the sha256sum of this file is not modified
-    - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with legacy defaults and `.kodoci` wrapper consistency
+    - Top-level `arch` added to kod-package.yaml, kod-package-local.yaml and kod-app.yaml, with `.kodoci` wrapper consistency
 - [X] Done 29 Dec 2026 — Add in checks for all required/optional values for each command, and sensible values checks
     - Shared preflight validation across package, oci pack/unpack/push/pull/inspect, populate, deploy, unpack and version; input inventory documented in devguide/validation.md
 - [X] Done 29 Dec 2026 — Enforce best practice. E.g. no 'latest' tag versions, and add --allow-latest-tag flag
-    - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, S03 tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
+    - Default rejection of explicit/implicit latest across package, populate and deploy, digest-pinned exemption, tag-selection/suggestion reuse and `--allow-latest-tag` override; `.kodoci` wrapper commands remain outside the rule
 - [X] Done 29 Dec 2026 — Error if container image being copied matches an existing one but has a different Digest value
     - Pre-copy destination digest check in populate/deploy (and cached package archive check) names both references/digests, refuses overwrite and allows identical digests; `.kodoci` wrapper digest validation remains with the OCI/ORAS path
 - [X] Done 29 Dec 2026 — Check for different versions of the same container image being used, and output a warning to CLI
@@ -607,7 +606,7 @@ first.
 - [X] Done 29 Dec 2026 — Ensure kod still fails fast
     - [X] Done 29 Dec 2026 — If not logged in on populate or deploy — skopeo login check before unpack/copy
     - [X] Done 29 Dec 2026 — If container images missing on deploy — package container archive preflight before copy/Helm
-    - [X] Done 29 Dec 2026 — If no registry provided to populate or deploy — S09 validation before unpack/copy
+    - [X] Done 29 Dec 2026 — If no registry provided to populate or deploy — preflight validation before unpack/copy
     - [X] Done 29 Dec 2026 — If the namespace doesn't exist and we don't have permissions to create it — kubectl namespace/permission check before Helm; no Helm attempt on failure
 - [X] Done 29 Dec 2026 — Write tests
     - [X] Done 29 Dec 2026 — Modularise other functionality as required — small shared validation/precondition helpers; no broad refactor

@@ -85,8 +85,8 @@ Explicit `-o` paths in `populate`, `oci pack` and `oci pull` retain their base n
 and receive the same platform suffix rather than duplicating an existing suffix.
 `kod populate` derives the platform from the input package filename suffix (or the
 local CLI OS when absent) and the package's top-level `arch`; the `.kodapp` metadata
-and local overlay keep that same `arch`. Legacy packages and `.kodapp` archives
-without a platform suffix remain readable.
+and local overlay keep that same `arch`. Packages and app archives carry the
+platform suffix in their filename.
 
 `kod deploy` defaults its target platform to the local CLI platform; `--os`/`--arch`
 select another deployment target. Before copying containers or running Helm, Kod
@@ -125,7 +125,7 @@ The `.kodoci` wrapper is a single-target OCI wrapper around the exact `.kodpkg`;
 `latest` during resolution. The error names the image and, where `skopeo inspect`
 RepoTags are available, suggests a pinned tag using the same
 `SelectContainerTagFromRepoTags`/`SelectContainerTagFromInspect` selection order
-as S03. Pass `--allow-latest-tag` on the command to override the default.
+from the image-detection work. Pass `--allow-latest-tag` on the command to override the default.
 
 References pinned by digest (a non-empty digest, with digests enabled in values)
 are not subject to the tag ban. When `--no-digests` removes the digest from
@@ -204,7 +204,7 @@ installing a chart:
   `.kodpkg`/`.kodoci` `deploy` do not partially copy or invoke Helm. `.kodapp`
   local overlay and metadata references are validated during extraction.
 - **Target registry:** `-r/--registry` is required for `populate` and for
-  `.kodpkg`/`.kodoci` `deploy`; S09 validation rejects a missing registry before
+  `.kodpkg`/`.kodoci` `deploy`; preflight validation rejects a missing registry before
   unpacking or copying. `.kodapp` deploy remains registry-optional because images
   are already populated.
 - **Namespace permission:** when a deploy will install with Helm (not

@@ -8,6 +8,7 @@ This tutorial shows you how to package the CloudNativePG (CloudNative Postgres o
 - For all operations:-
     - You have [Installed kod](install.md)
     - You have [skopeo installed](https://github.com/containers/skopeo/blob/main/install.md)
+    - You have [ORAS CLI v1.5.0 or later installed](https://oras.land/docs/installation) and available on `PATH`; this is needed only for optional `.kodoci` OCI wrapper and registry operations, not for `.kodpkg`-only or `.kodapp`-only workflows
     - You have [helm installed](https://helm.sh/docs/intro/install/)
 - For building the package via `kod package`:-
     - Public internet connection so you can reach the helm chart and container images; OR

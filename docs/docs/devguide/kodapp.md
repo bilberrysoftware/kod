@@ -57,9 +57,7 @@ Helm, kubectl, a kubeconfig or cluster permissions.
    `.kodapp` metadata. `-s` and `--create-secret` remain deploy-time options and
    produce a temporary pull-secret overlay without modifying the `.kodapp`.
    `--no-digests` conflicts with a values file generated with digests unless the app
-   was populated with `--no-digests`. Legacy S07 `.kodapp` archives that store
-   original-to-populated container mappings in `kod-app.yaml` remain readable; Kod
-   derives an in-memory `kod-package-local.yaml` overlay from that mapping.
+   was populated with `--no-digests`.
 2. **`.kodoci`** — the validated inner `.kodpkg` is extracted temporarily and the
    existing auto-populate deploy path runs. This needs `skopeo` and registry write
    credentials.
@@ -91,13 +89,11 @@ package shape and adds the populated `local{...}` reference per container.
 `kod-app.yaml` records only the delta: format/version, `arch`, creation metadata,
 source package filename/format version/SHA-256, optional `.kodoci` wrapper metadata
 (filename, manifest digest and `.kodpkg` layer digest), registry host/project and
-values options. It does not repeat the package name, version, type, sources,
-container mappings or `wrapper.architecture`.
+values options. It does not repeat the package name, version, type, sources or
+container mappings.
 
 The `.kodapp` archive is a local xz-compressed tar archive, not an OCI artifact. It
-contains no container blobs and no credentials. Legacy S07 `.kodapp` archives with
-embedded `containers` mappings in `kod-app.yaml` remain readable through the
-compatibility path described above.
+contains no container blobs and no credentials.
 
 ## Local provenance overlay (`kod-package-local.yaml`)
 
@@ -172,18 +168,6 @@ values:
   noDigests: false
 ```
 
-### Relationship to S07 `.kodapp` container mappings
-
-S07's `.kodapp` recorded original-to-populated mappings under `containers` in
-`kod-app.yaml` using nested `original` and `populated` objects. The current layout
-represents that mapping solely by `kod-package-local.yaml`: `.kodapp` carries the
-preserved `kod-package.yaml`, the `kod-package-local.yaml` overlay and the minimal
-`kod-app.yaml` metadata delta, avoiding duplicate container mappings or package
-identity fields. Extraction validates `kod-package-local.yaml` against the kernel
-package exactly (arch, type, name, version, sources, original container order and
-references), and legacy S07 archives are still accepted both by extraction and by
-`kod deploy`.
-
 ### Architecture metadata
 
 `arch` is a top-level field in `kod-package.yaml`, `kod-package-local.yaml` and
@@ -196,13 +180,9 @@ input filename suffix (or local CLI OS) and top-level package `arch`, writes the
 overlay and minimal app metadata with the same `arch`, and validates all three
 agree. `kod package --oci` propagates the selected target architecture into the
 `.kodoci` wrapper annotations. `kod oci pack` rejects a conflicting explicit `--arch`
-when the package declares a top-level `arch` (legacy packages without `arch` keep
-the existing `--arch`/inference behaviour). `kod deploy` defaults its target
+when the package declares a top-level `arch`. `kod deploy` defaults its target
 platform to the local CLI platform and accepts `--os`/`--arch`; it rejects package
-metadata or filename platform mismatches clearly. Legacy packages and legacy
-`.kodapp` metadata without `arch` or a filename platform suffix remain readable and
-default to `runtime.GOARCH` (or to the package `arch` when comparing a legacy
-sidecar against a package that has one).
+metadata or filename platform mismatches clearly.
 
 ## Format metadata across generated files
 
@@ -216,16 +196,10 @@ Newly generated Kod YAML metadata files always carry `format` and `formatVersion
 | `kod-app.yaml` | `kod-app` | `1` |
 | `kod-compliance-report.yaml` | `kod-compliance-report` | `1` |
 
-Readers remain backward-compatible with older files lacking these keys: legacy
-`kod-package.yaml` files default to formatVersion `0.2.0` (and legacy `kodpkg`
-/`kodapp` aliases normalise on read), while other metadata defaults to the
-versions above. Legacy packages missing `arch` default to the current host
-architecture (`runtime.GOARCH`); new packages emit `arch` at the top of
-`kod-package.yaml`, `kod-package-local.yaml` and `kod-app.yaml` and validate
-consistency between them. `.kodoci` wrapper architecture annotations are derived
-from the package `arch`. `.kodoci` annotations remain `kodpkg` and carry the package
-formatVersion (`1` for new packages; legacy `0.2.0` wrapper metadata remains
-readable). Helm values files (`kod-values.yaml` and
+Packages emit `arch` at the top of `kod-package.yaml`, `kod-package-local.yaml` and
+`kod-app.yaml` and validate consistency between them. `.kodoci` wrapper architecture
+annotations are derived from the package `arch`. `.kodoci` annotations use `kodpkg`
+and carry the package formatVersion `1`. Helm values files (`kod-values.yaml` and
 `CHART-CHARTVER-values-00N.yaml`) are deliberately pure Helm values and never
 carry `format` or `formatVersion`. Samples are in `examples/`:
 `kod-package.yaml`, `kod-package-local.yaml`, `chart-1.0.0-hints.yaml`,

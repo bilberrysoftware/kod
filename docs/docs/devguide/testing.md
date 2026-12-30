@@ -2,7 +2,7 @@
 
 Kod has a hermetic default test suite for pull-request CI and an opt-in
 integration suite for tests that need external binaries, local registries or
-clusters. See the coverage matrix below and the [S15 test audit](#integration-tag-audit).
+clusters. See the coverage matrix below and the [integration-tag audit](#integration-tag-audit).
 
 ## Local commands
 

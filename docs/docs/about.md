@@ -12,7 +12,8 @@ All commands executed are outputted to the console, so you can choose to execute
 kod will prefer the OCI container images and artifact format, but does support the legacy dockerv2 format but will
 use whatever format it finds in the source URL.
 The external ORAS CLI is used for optional OCI wrapper (`.kodoci`) registry interactions, and `skopeo` is used for
-container image registry interactions.
+container image registry interactions. Optional `.kodoci` OCI wrapper and registry operations require the external
+ORAS CLI v1.5.0 or later to be available on `PATH`; they are not needed for `.kodpkg`-only or `.kodapp`-only workflows.
 
 ## Motivation
 
@@ -88,6 +89,7 @@ See [https://artifacthub.io/stats](https://artifacthub.io/stats) (top right) for
 Rather than re-invent the wheel, we use and support a number of other opensource tools:-
 
 - [`skopeo`](https://github.com/containers/skopeo) for downloading and uploading container images via the docker v2 protocol
+- [`ORAS CLI`](https://oras.land/docs/installation) v1.5.0 or later for optional `.kodoci` OCI wrapper pack/unpack/push/pull/inspect operations on `PATH` (not needed for container image copying, which uses `skopeo`)
 - [`helm`](https://helm.sh/) for templating, packaging, and deploying the helm charts
 - [`helmfile`](https://helmfile.readthedocs.io/en/latest/) (planned for v0.4.0) for sequencing the installations of multiple helm charts across namespaces
 - [`zot`](https://zotregistry.dev/) container and artifact registry as our target OCI registry for testing and validating kod. Other container registries are supported though

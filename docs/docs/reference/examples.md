@@ -138,7 +138,12 @@ kod package -r https://grafana.github.io/helm-charts -c loki --chart-version 7.8
 kod deploy -p /tmp/kod-loki-7.8.0-linux-amd64.kodpkg -n logging -d myloki -s zot --create-secret -r $REGISTRY
 ```
 
-### Traefik (packaging)
+Deployment was not verified in 0.3.0: the cached test package was missing the
+`quay.io/minio/minio` and `quay.io/minio/mc` archives and contained `latest`-tagged test images,
+so deployment validation rejected it. The packaging command above remains the tested packaging
+example.
+
+### Traefik
 
 Traefik chart 43.4.0 derives its default image in templates when values are null. Pin the image with
 `chartfiles/traefik/values.yaml` during packaging; `deployment.imagePullSecrets` is detected and written
@@ -146,27 +151,41 @@ to the generated deployment values file.
 
 ```sh
 kod package -r https://traefik.github.io/charts -c traefik --chart-version 43.4.0 -f chartfiles/traefik/values.yaml
+kod deploy -p /tmp/kod-traefik-43.4.0-linux-amd64.kodpkg -n ingress -d traefik -s kod-zot-pull -r $REGISTRY
 ```
 
-### OT Redis Operator (packaging)
+Deploy-verified in 0.3.0 through Zot. Ensure the `kod-zot-pull` pull secret exists in the target
+namespace (or use your own secret name). Without MetalLB on MicroK8s the Traefik LoadBalancer
+Service keeps a pending external IP; the release still deploys.
+
+### OT Redis Operator
 
 The OT Redis Operator chart uses `redisOperator.imageName`, `imageTag`, `initContainerImageTag` and
 `imagePullSecrets`. Kod detects both the operator and init-container image tags.
 
 ```sh
 kod package -r https://ot-container-kit.github.io/helm-charts -c redis-operator --chart-version 0.28.1
+kod deploy -p /tmp/kod-redis-operator-0.28.1-linux-amd64.kodpkg -n redis -d redis-operator -s kod-zot-pull -r $REGISTRY
 ```
 
-### Keycloakx (packaging)
+Deploy-verified in 0.3.0 through Zot.
+
+### Keycloakx
 
 `codecentric/keycloakx` is a non-Bitnami, non-OLM chart. Chart 7.4.1 includes a numeric `dbchecker.image.tag`
-which is now handled without a type conversion panic.
+which is handled safely. The chart requires a start command and database configuration; use the
+minimal offline values file `chartfiles/keycloakx/values.yaml` (`kc.sh start --http-port=8080
+--hostname-strict=false`, database vendor `dev-file`).
 
 ```sh
-kod package -r https://codecentric.github.io/helm-charts -c keycloakx --chart-version 7.4.1
+kod package -r https://codecentric.github.io/helm-charts -c keycloakx --chart-version 7.4.1 -f chartfiles/keycloakx/values.yaml
+kod deploy -p /tmp/kod-keycloakx-7.4.1-linux-amd64.kodpkg -n keycloak -d keycloakx -s kod-zot-pull -r $REGISTRY -f chartfiles/keycloakx/values.yaml
 ```
 
-### ECK Operator (packaging)
+Deploy-verified in 0.3.0 through Zot with the values file passed at deploy time; the same file is
+preserved when supplied during packaging.
+
+### ECK Operator
 
 ECK operator 3.6.0 packages the operator image automatically. Use `chartfiles/eck-operator/values.yaml`
 (a commented values file) to declare the installed Elasticsearch image for packaging without changing
@@ -174,12 +193,18 @@ the chart defaults.
 
 ```sh
 kod package -r https://helm.elastic.co -c eck-operator --chart-version 3.6.0 -f chartfiles/eck-operator/values.yaml
+kod deploy -p /tmp/kod-eck-operator-3.6.0-linux-amd64.kodpkg -n eck-operator -d eck-operator -s kod-zot-pull -r $REGISTRY
 ```
 
-### OPA Gatekeeper (packaging)
+Deploy-verified in 0.3.0 through Zot.
+
+### OPA Gatekeeper
 
 Gatekeeper chart 3.22.2 uses `image.repository` with `image.release` for the primary image tag; this
-is detected and mapped to the `release` tag path.
+is detected and mapped to the `release` tag path. Packaging is verified. Deployment was not verified
+in 0.3.0: the chart's `image.pullSecrets` and hook `pullSecrets` paths are not auto-detected by hints,
+so a deploy-time values file must set them; even with them set, the post-install namespace-label
+hook's webhook-probe init container did not complete in MicroK8s testing.
 
 ```sh
 kod package -r https://open-policy-agent.github.io/gatekeeper/charts -c gatekeeper --chart-version 3.22.2
@@ -189,8 +214,10 @@ kod package -r https://open-policy-agent.github.io/gatekeeper/charts -c gatekeep
 
 ```sh
 kod package -r oci://ghcr.io/konpyutaika/helm-charts/nifikop --chart-version 1.18.0
-kod deploy -p /tmp/kod-nifikop-1.18.0-linux-amd64.kodpkg -s zot -d nifi -r $REGISTRY
+kod deploy -p /tmp/kod-nifikop-1.18.0-linux-amd64.kodpkg -n nifikop -d nifikop -s kod-zot-pull -r $REGISTRY
 ```
+
+Deploy-verified in 0.3.0 through Zot.
 
 
 ## Your Example Here!
