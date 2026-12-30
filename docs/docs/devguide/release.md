@@ -9,21 +9,22 @@ publication.
 
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
-| `.github/workflows/ci.yaml` (`ci`) | `pull_request` and pushes to `main` | Runs formatting, `go vet` and hermetic tests; on pushes to `main` also builds the linux/amd64 `kod` binary, verifies `kod version` and checksum, and uploads `kod-linux-amd64-<commit>` with `kod` and `kod.sha256` as a 14-day diagnostic artifact (not a release) |
+| `.github/workflows/ci.yaml` (`ci`) | `pull_request` and pushes to `main` | Runs formatting, `go vet` and hermetic tests; on pushes to `main` also builds the linux/amd64 `kod` binary, verifies `kod version` and checksum, and uploads `kod-linux-amd64-<commit>` with `kod` and `kod.sha256` as a 14-day diagnostic artefact (not a release) |
 | `.github/workflows/draft-release.yaml` (`draft-release`) | manual `workflow_dispatch` on `main` with `version` (for example `v0.4.0`) | Builds the exact dispatched commit with the requested version injected, verifies `kod version` and `kod.sha256`, and creates a **draft** GitHub release targeting that commit with `kod` and `kod.sha256` attached; it never publishes |
 | `.github/workflows/notify-website.yaml` (`notify-website`) | non-prerelease `release: [published]` | Mints a short-lived `bilberry-kod-release-notifier` installation token and sends a `kod-release` `repository_dispatch` to `bilberrysoftware/bilberrysoftware.github.io` |
-| `.github/workflows/docs.yaml` (`docs`) | tag push | Builds the Kod documentation site artifact |
 | Website `.github/workflows/ci.yaml` | push/PR to `main`, manual dispatch, and `repository_dispatch` (`kod-release`) | Resolves the latest Kod release, builds the Kod docs subsite from that tag, and deploys the OSS website to `gh-pages` |
 
-The old tag-triggered GoReleaser release workflow was removed because GitHub
-releases are immutable: tags are created when a release is published, so a
-tag-push workflow cannot attach assets to an already-published immutable release.
+The old tag-triggered GoReleaser release workflow and the separate tag-triggered
+docs workflow were removed. GitHub releases are immutable: tags are created when
+a release is published, so a tag-push workflow cannot attach assets to an
+already-published immutable release. The OSS website repository now hosts and
+rebuilds the Kod docs subsite; Kod does not run a second docs build workflow.
 
 ## Release sequence
 
 1. **Merge the approved release PR** from `develop` to `main`. Ensure `ci` passes
    on the PR and on the resulting push to `main`. The `build-main` job produces
-   the diagnostic artifact; it does not create a tag or release.
+   the diagnostic artefact; it does not create a tag or release.
 2. **Review `main`** and confirm the application version and release content.
    The release workflow runs only from `main`.
 3. **Run the draft release workflow:** GitHub → Actions →

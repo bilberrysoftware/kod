@@ -72,7 +72,7 @@ jobs:
           sha256sum kod > kod.sha256
           cat kod.sha256
           sha256sum -c kod.sha256
-      - name: Upload main build artifact
+      - name: Upload main build artefact
         uses: actions/upload-artifact@v4
         with:
           name: kod-linux-amd64-${{ github.sha }}

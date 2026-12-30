@@ -28,7 +28,10 @@ is unavailable. The Zot/MicroK8s `.kodoci` harness remains opt-in via
 `go test ./...` runs. The Istio/Kiali MicroK8s/Zot harness is likewise opt-in via
 `integration-tests/istio-kiali/README.md` and skips cleanly when its tools, network,
 cluster or registry are unavailable. The GitHub Actions PR job runs only the hermetic commands
-above; the repository's `release` workflow remains tag-triggered.
+above; pushes to `main` also run the hermetic suite and upload a short-retention
+diagnostic build artefact. Release preparation is the manual `draft-release`
+workflow on `main`, which creates a draft release and never publishes it;
+publication triggers the website refresh. See the [Release process](release.md).
 
 ## Integration-tag audit
 
@@ -81,6 +84,6 @@ test
 The workflow runs `gofmt`, `go vet ./...` and `go test -count=1 ./...` on pull
 requests and pushes to `main`. On `main` pushes it also builds the linux/amd64
 `kod` binary, verifies its version and checksum, and uploads a short-retention
-`kod-linux-amd64-<commit>` diagnostic artifact; it does not create releases,
+`kod-linux-amd64-<commit>` diagnostic artefact; it does not create releases,
 tags, start containers or contact registries. Release preparation is a separate
 manual `workflow_dispatch` workflow; see the [Release process](release.md).
