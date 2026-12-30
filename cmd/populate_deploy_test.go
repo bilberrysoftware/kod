@@ -287,6 +287,11 @@ func TestPopulateAndDeployFromKodappIntegration(t *testing.T) {
 	if !strings.Contains(helmArgs, "upgrade") || !strings.Contains(helmArgs, "--install") || !strings.Contains(helmArgs, "demo") {
 		t.Fatalf("unexpected helm deploy arguments: %s", helmArgs)
 	}
+	packageValuesIdx := strings.Index(helmArgs, "charts/demo-1.0.0-values-001.yaml")
+	generatedValuesIdx := strings.Index(helmArgs, "charts/demo-1.0.0-values.yaml")
+	if packageValuesIdx < 0 || generatedValuesIdx < 0 || packageValuesIdx > generatedValuesIdx {
+		t.Fatalf("package-time values must precede generated deployment values: %s", helmArgs)
+	}
 	captureEntries, err := os.ReadDir(helmCapture)
 	if err != nil || len(captureEntries) == 0 {
 		t.Fatalf("helm values files were not passed to helm: %v", err)

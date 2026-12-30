@@ -40,6 +40,13 @@ func TestCheckExistingImageDigestConflict(t *testing.T) {
 	script := `#!/bin/sh
 printf '%s\n' "$@" >> "$SKOPEO_LOG"
 if [ "$1" = "inspect" ]; then
+  if [ "$2" = "--config" ]; then
+    case "$3" in
+      docker-archive:*) printf '%s' "$SOURCE_CONFIG" ;;
+      *) printf '%s' "$DEST_CONFIG" ;;
+    esac
+    exit 0
+  fi
   if [ "$INSPECT_EXIT" = "1" ]; then
     exit 1
   fi
@@ -51,12 +58,28 @@ exit 0
 	t.Setenv("PATH", binDir+":/usr/bin:/bin")
 	t.Setenv("SKOPEO_LOG", logPath)
 
-	t.Run("different digest rejected before copy", func(t *testing.T) {
+	const destInspect = "docker://registry.example/kod/containers/docker.io/example/app:1.0.0"
+	const srcInspect = "docker-archive:/tmp/example.tar"
+
+	t.Run("different digest and config rejected before copy", func(t *testing.T) {
 		t.Setenv("INSPECT_DIGEST", otherDigest)
 		t.Setenv("INSPECT_EXIT", "0")
-		err := checkExistingImageDigestConflict("docker://registry.example/kod/containers/docker.io/example/app:1.0.0", "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest)
+		t.Setenv("SOURCE_CONFIG", `{"architecture":"amd64","rootfs":{"diff_ids":["sha256:1111"]}}`)
+		t.Setenv("DEST_CONFIG", `{"architecture":"amd64","rootfs":{"diff_ids":["sha256:2222"]}}`)
+		err := checkExistingImageDigestConflict(destInspect, srcInspect, "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest)
 		if err == nil || !strings.Contains(err.Error(), sourceDigest) || !strings.Contains(err.Error(), otherDigest) || !strings.Contains(err.Error(), "refusing to overwrite") {
 			t.Fatalf("expected digest conflict error, got %v", err)
+		}
+		assertNoSkopeoCopy(t, logPath)
+	})
+
+	t.Run("different digest with identical config allowed", func(t *testing.T) {
+		t.Setenv("INSPECT_DIGEST", otherDigest)
+		t.Setenv("INSPECT_EXIT", "0")
+		t.Setenv("SOURCE_CONFIG", `{"architecture":"amd64","rootfs":{"diff_ids":["sha256:1111"]}}`)
+		t.Setenv("DEST_CONFIG", `{"architecture":"amd64","rootfs":{"diff_ids":["sha256:1111"]}}`)
+		if err := checkExistingImageDigestConflict(destInspect, srcInspect, "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest); err != nil {
+			t.Fatalf("identical image config should be allowed: %v", err)
 		}
 		assertNoSkopeoCopy(t, logPath)
 	})
@@ -64,7 +87,7 @@ exit 0
 	t.Run("identical digest allowed", func(t *testing.T) {
 		t.Setenv("INSPECT_DIGEST", sourceDigest)
 		t.Setenv("INSPECT_EXIT", "0")
-		if err := checkExistingImageDigestConflict("docker://registry.example/kod/containers/docker.io/example/app:1.0.0", "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest); err != nil {
+		if err := checkExistingImageDigestConflict(destInspect, srcInspect, "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest); err != nil {
 			t.Fatalf("identical digest should be allowed: %v", err)
 		}
 		assertNoSkopeoCopy(t, logPath)
@@ -73,7 +96,7 @@ exit 0
 	t.Run("absent destination allowed", func(t *testing.T) {
 		t.Setenv("INSPECT_DIGEST", "")
 		t.Setenv("INSPECT_EXIT", "1")
-		if err := checkExistingImageDigestConflict("docker://registry.example/kod/containers/docker.io/example/app:1.0.0", "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest); err != nil {
+		if err := checkExistingImageDigestConflict(destInspect, srcInspect, "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", sourceDigest); err != nil {
 			t.Fatalf("absent destination should be allowed: %v", err)
 		}
 	})
@@ -81,7 +104,7 @@ exit 0
 	t.Run("missing source digest skips inspect", func(t *testing.T) {
 		logPath = filepath.Join(t.TempDir(), "empty.log")
 		t.Setenv("SKOPEO_LOG", logPath)
-		if err := checkExistingImageDigestConflict("docker://registry.example/kod/containers/docker.io/example/app:1.0.0", "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", ""); err != nil {
+		if err := checkExistingImageDigestConflict(destInspect, srcInspect, "registry.example/kod/containers/docker.io/example/app:1.0.0", "docker.io/example/app:1.0.0", ""); err != nil {
 			t.Fatalf("missing source digest should be skipped: %v", err)
 		}
 		if _, err := os.Stat(logPath); err == nil {
@@ -110,6 +133,13 @@ func TestPopulateContainersDigestConflictBeforeCopy(t *testing.T) {
 	script := `#!/bin/sh
 printf '%s\n' "$@" >> "$SKOPEO_LOG"
 if [ "$1" = "inspect" ]; then
+  if [ "$2" = "--config" ]; then
+    case "$3" in
+      docker-archive:*) printf '%s' "source-config" ;;
+      *) printf '%s' "destination-config" ;;
+    esac
+    exit 0
+  fi
   printf '{"Digest":"%s"}\n' "$INSPECT_DIGEST"
   exit 0
 fi
@@ -164,5 +194,55 @@ exit 0
 				t.Fatalf("skopeo copy invoked = %v, want %v (copy log: %s)", hasCopy, tc.wantCopy, copyBytes)
 			}
 		})
+	}
+}
+
+func TestPopulateContainersUpdatesDigestToDestination(t *testing.T) {
+	sourceDigest := "sha256:" + strings.Repeat("a", 64)
+	destDigest := "sha256:" + strings.Repeat("d", 64)
+	script := `#!/bin/sh
+printf '%s\n' "$@" >> "$SKOPEO_LOG"
+if [ "$1" = "inspect" ]; then
+  if [ -f "$SKOPEO_LOG" ] && grep -q '^copy' "$SKOPEO_LOG"; then
+    printf '{"Digest":"%s"}\n' "$DEST_DIGEST"
+    exit 0
+  fi
+  exit 1
+fi
+if [ "$1" = "copy" ]; then
+  exit 0
+fi
+exit 0
+`
+	folder := t.TempDir()
+	binDir := t.TempDir()
+	installFakeCommand(t, binDir, "skopeo", script)
+	skopeoLog := filepath.Join(t.TempDir(), "skopeo.log")
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	t.Setenv("SKOPEO_LOG", skopeoLog)
+	t.Setenv("DEST_DIGEST", destDigest)
+
+	ctr := types.ContainerImage{Registry: "docker.io", Repository: "example/app", Tag: "1.0.0", Digest: sourceDigest}
+	containerDir := filepath.Join(folder, "containers", "docker.io", "example", "app")
+	if err := os.MkdirAll(containerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(containerDir, "1.0.0.tar"), []byte("fake archive\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pkg := types.Package{Type: "helm", Name: "demo", Version: "1.0.0", Containers: []types.ContainerImage{ctr}}
+	hints := types.HintsFile{Images: []types.ContainerImageHint{{
+		ParentPath:     "image",
+		RegistryPath:   "registry",
+		RepositoryPath: "repository",
+		TagPath:        "tag",
+		DigestPath:     "digest",
+		PackagedImage:  types.ContainerImage{Registry: "docker.io", Repository: "example/app", Tag: "1.0.0", Digest: sourceDigest},
+	}}}
+	if _, _, err := populateContainersIntoRegistry(folder, pkg, &hints, "https://registry.example", "kod/containers", true); err != nil {
+		t.Fatalf("populate failed: %v", err)
+	}
+	if len(hints.Images) != 1 || hints.Images[0].PackagedImage.Digest != destDigest {
+		t.Fatalf("hint digest = %#v, want destination digest %s", hints.Images, destDigest)
 	}
 }

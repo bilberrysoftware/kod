@@ -271,8 +271,9 @@ Examples:
 			defer wg.Done()
 			chartPath := filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version)
 
-			cmdArgs := []string{"upgrade", "--install", deploymentName, chartPath, "-n", targetNamespace, "--create-namespace", "-f", valuesPath}
-			// Add in any extra CHARTNAME-CHARTVER-values-00x.yaml files
+			cmdArgs := []string{"upgrade", "--install", deploymentName, chartPath, "-n", targetNamespace, "--create-namespace"}
+			// Package-time CHARTNAME-CHARTVER-values-00x.yaml files are applied first so
+			// the generated image-location values always override their image references.
 			count := 1
 			vfName := filepath.Join(tmpFolder, "charts", fmt.Sprintf("%s-%s-values-%03d.yaml", kodPackage.Name, kodPackage.Version, count))
 			_, err := os.Stat(vfName)
@@ -283,11 +284,12 @@ Examples:
 				cmdArgs = append(cmdArgs, vfName)
 				// Now check for the next file
 				count += 1
-				vfName := filepath.Join(tmpFolder, "charts", fmt.Sprintf("%s-%s-values-%03d.yaml", kodPackage.Name, kodPackage.Version, count))
-				_, err := os.Stat(vfName)
+				vfName = filepath.Join(tmpFolder, "charts", fmt.Sprintf("%s-%s-values-%03d.yaml", kodPackage.Name, kodPackage.Version, count))
+				_, err = os.Stat(vfName)
 				found = err == nil
 			}
-			// Include -f values file overrides from command line appended too after our values file
+			cmdArgs = append(cmdArgs, "-f", valuesPath)
+			// Deploy-time -f values are applied last so the operator can override everything.
 			for _, vf := range valuesFiles {
 				cmdArgs = append(cmdArgs, "-f")
 				cmdArgs = append(cmdArgs, vf)

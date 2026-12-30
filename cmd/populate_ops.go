@@ -148,7 +148,7 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 			fmt.Println("WARNING: Container archive doesn't exist. Skipping copy of this archive. Archive path:", ctrPath)
 			continue
 		}
-		if err := checkExistingImageDigestConflict("docker://"+finalPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
+		if err := checkExistingImageDigestConflict("docker://"+finalPath, "docker-archive:"+ctrPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
 			return containerFileMap, fallbackTagPaths, err
 		}
 		containerFileMap[regPath+"/"+repoPath+":"+ctr.Tag] = ctrPath
@@ -164,6 +164,19 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 		if err := skopeoExec.Run(); err != nil {
 			fmt.Println("Error running skopeo copy. Try skopeo login", registryUrl, "first?", err, "details:", skopeoOutput.String())
 			return containerFileMap, fallbackTagPaths, fmt.Errorf("error running skopeo copy: %w", err)
+		}
+		// Registries may rewrite the manifest when accepting a copied archive, so
+		// pin generated values to the digest actually present in the destination.
+		localDigest, inspectErr := inspectSkopeoDigest("docker://" + finalPath)
+		if inspectErr == nil && strings.TrimSpace(localDigest) != "" {
+			for hIdx, hint := range hints.Images {
+				if hint.PackagedImage.Registry == regPath &&
+					hint.PackagedImage.Repository == repoPath &&
+					hint.PackagedImage.Tag == ctr.Tag {
+					hint.PackagedImage.Digest = strings.TrimSpace(localDigest)
+					hints.Images[hIdx] = hint
+				}
+			}
 		}
 	}
 	return containerFileMap, fallbackTagPaths, nil
