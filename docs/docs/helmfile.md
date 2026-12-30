@@ -75,7 +75,7 @@ kod package -c ./helmfile.yaml
 ```
 
 Optional packaging flags include `--namespaces FILE` to embed a validated
-[`kod-namespaces.yaml`](#namespace-configuration-and-teardown), `--oci` to also
+[`kod-namespaces.yaml`](reference/examples.md#namespace-configuration), `--oci` to also
 create a `.kodoci` wrapper, `-f state-values.yaml` for Helmfile state values,
 `--os`/`--arch` for one target platform, and `--hide-registries` for registry
 name hiding.
@@ -87,9 +87,11 @@ Helmfile under `helmfile/`, materialised release values under
 container archives under `containers/`. If supplied, the original
 `kod-namespaces.yaml` bytes are stored at the package root.
 
-A minimal Helmfile for the
+### Helmfile website Getting Started example
+
+The minimal Helmfile from the
 [Helmfile Getting Started](https://helmfile.readthedocs.io/en/latest/#getting-started)
-example:
+example is:
 
 ```yaml
 repositories:
@@ -211,85 +213,14 @@ tag-only image references where required.
 
 ## Namespace configuration and teardown
 
-Namespace configuration is opt-in through `kod-namespaces.yaml`. Generate a
-starter file (or use [`examples/kod-namespaces.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/kod-namespaces.yaml)):
+Namespace generation, validation, optional `--namespaces` packaging, ownership
+labels and `kod destroy` cleanup are covered generally in
+[Namespace configuration](reference/examples.md#namespace-configuration) and
+[kod destroy](reference/examples.md#kod-destroy).
 
-```sh
-kod generate namespaces -n myapp --istio
-```
-
-`kod generate namespaces` writes `kod-namespaces.yaml` in the current directory
-and refuses to overwrite an existing file. With no options it writes a commented
-example entry; repeat `-n/--namespace` to pre-fill entries in argument order, and
-add `--istio` to set the `istio-injection: enabled` label on each pre-filled
-entry. The file format is strict:
-
-```yaml
-format: kod-namespaces
-formatVersion: "1"
-namespaces:
-  - name: myapp
-    labels:
-      istio-injection: enabled
-    annotations:
-      example.com/owner: platform-team
-```
-
-Each namespace entry requires a valid Kubernetes namespace name and optional
-string `labels` and `annotations` maps. Duplicate names, unknown fields,
-non-string values and reserved Kod ownership keys are rejected. Reserved labels
-are `app.kubernetes.io/managed-by`, `app.kubernetes.io/name` and
-`app.kubernetes.io/instance`; annotations under `kod.bilberrysoftware.com/` are
-also reserved.
-
-Validate and embed the original file bytes unchanged with `--namespaces`:
-
-```sh
-kod package -c examples/istio-kiali/helmfile.yaml --namespaces kod-namespaces.yaml
-```
-
-At deploy time Kod processes entries in file order after unpacking and validating
-the package, and before container copying and Helm/Helmfile execution (and before
-Helmfile hooks). Missing namespaces are created with `kubectl` and receive the
-user's labels and annotations followed by Kod ownership metadata:
-
-- labels `app.kubernetes.io/managed-by: kod`,
-  `app.kubernetes.io/name: <package name>` and
-  `app.kubernetes.io/instance: <deployment identity>`;
-- annotation `kod.bilberrysoftware.com/package-version: <package version>`.
-
-Deployment identity is the Helmfile package name. Existing namespaces are left
-completely unchanged: no labels, annotations or ownership metadata are added.
-`--no-install` and `kod populate` do not create or change cluster namespaces.
-
-To have release namespaces owned and later removed by `kod destroy`, list them in
-`kod-namespaces.yaml` as well. Namespaces created only by Helmfile's
-`createNamespace: true` are not Kod-owned and are left behind by `kod destroy`.
-Do not add the `istio-injection` label to Istio control-plane or gateway
-namespaces unless your own installation requires it.
-
-Tear down a Helmfile deployment and its Kod-owned namespaces with `kod destroy`:
-
-```sh
-kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
-```
-
-For Helmfile packages, `kod destroy` rebuilds the offline state from the
-preserved Helmfile and runs `helmfile destroy --file <state> --skip-deps
---skip-refresh` (preserving Helmfile's reverse release order and hooks), then
-queries namespaces by the full ownership label selector for the package and
-instance and deletes only those matches. It does not fall back to the current
-`kod-namespaces.yaml` list, so pre-existing or unlabelled namespaces survive.
-`-f/--values` passes the same Helmfile state-values override files used at
-deploy. `-d` and explicit `-n` are rejected for Helmfile destroy. Release
-removal failure aborts before namespace deletion.
-
-If the package has no namespace configuration and Helmfile created namespaces
-through `createNamespace: true`, `kod destroy` removes the releases but leaves
-those namespaces; delete test namespaces explicitly after confirming no releases
-remain. Helmfile and Helm uninstall also leave namespace-scoped resources created
-outside releases to their owners; Helm's resource policy retains the Istio CRDs
-installed by `istio-base`.
+Helmfile-specific note: namespaces created only by Helmfile's
+`createNamespace: true` are not Kod-owned and remain after `kod destroy`; list
+them in `kod-namespaces.yaml` if you want Kod to create, own and remove them.
 
 ## Limitations
 
@@ -303,9 +234,6 @@ installed by `istio-base`.
   Helmfile releases.
 - Chart image overrides are generated once per unique chart and apply to all
   releases of that chart; per-release configuration belongs in release values.
-- Only namespaces explicitly listed in `kod-namespaces.yaml` and created by Kod
-  carry ownership metadata. Namespaces created by Helm/Helmfile or already
-  existing are not removed by `kod destroy`.
 - Ingress `LoadBalancer` services may remain pending an external IP on clusters
   without a load-balancer controller such as MetalLB; this affects service
   exposure rather than release installation.
@@ -342,40 +270,26 @@ three times; `istio-base` installs 15 Istio CRDs; `istiod` injects the local
 `proxyv2` image into the gateway pods. Kiali is deployed in `istio-system` for
 readiness only; no Istio `Gateway` or `VirtualService` resources are created.
 
-A release-less application namespace can be pre-labelled with the Istio injection
-label from the checked-in
-[`examples/kod-namespaces.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/kod-namespaces.yaml),
-equivalent to `kod generate namespaces -n myapp --istio`:
+Namespace configuration is optional for this example; see
+[Namespace configuration](reference/examples.md#namespace-configuration) for
+`kod-namespaces.yaml` generation, the checked-in example and ownership rules.
+Namespaces created only by the Helmfile `createNamespace: true` setting remain
+after `kod destroy`.
 
-```yaml
-format: kod-namespaces
-formatVersion: "1"
-namespaces:
-  - name: myapp
-    labels:
-      istio-injection: enabled
-    annotations:
-      example.com/owner: platform-team
-```
-
-To package, deploy and tear down the example:
+To package and deploy the example:
 
 ```sh
 helm repo add istio https://blob.istio.io/istio-release/charts
 helm repo add kiali https://kiali.org/helm-charts
-kod generate namespaces -n myapp --istio
-kod package -c examples/istio-kiali/helmfile.yaml --namespaces kod-namespaces.yaml
+kod package -c examples/istio-kiali/helmfile.yaml
 kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
   -r https://registry.example.com:5000 -s kod-zot-pull --create-secret --cleanup
-kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
 ```
 
-Add entries for `istio-system`, `istio-egress-gateway-system`,
-`istio-admin-ingress-gateway-system` and `istio-app-ingress-gateway-system` to
-`kod-namespaces.yaml` (with empty `labels: {}`/`annotations: {}`) if you want Kod
-to create and own those release namespaces so `kod destroy` removes them too.
-Namespaces created only by Helmfile's `createNamespace: true` remain after
-destroy.
+To include namespace configuration, pass `--namespaces kod-namespaces.yaml` when
+packaging; see [Namespace configuration](reference/examples.md#namespace-configuration)
+and [kod destroy](reference/examples.md#kod-destroy).
+
 
 The package contains four unique charts, six releases and three archived images
 (`docker.io/istio/pilot:1.32.2`, `docker.io/istio/proxyv2:1.32.2` and
