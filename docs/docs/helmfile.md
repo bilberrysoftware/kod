@@ -38,6 +38,14 @@ kod package -c ./helmfile.yaml
 - Inline release values and local release values files are preserved in the
   package. Release order, release names, namespaces, `createNamespace` and chart
   versions are recorded in `kod-package.yaml` under `helmfile`.
+- `kod-package.yaml` also records a nested `deploy.list`: the strict-ordered
+  explicit installable allow-list. Each entry has `name`, `namespace`, `chart`
+  (packaged chart key) and `version`. Bundled chart dependencies remain available
+  to Helm and their images are packaged, but are not added to `helmfile.charts`,
+  `helmfile.releases` or `deploy.list` unless explicitly referenced as Helmfile
+  releases. The preserved original Helmfile remains authoritative for release
+  order and `needs`/conditions; deploy runs the `helmfile` CLI against an offline
+  state derived from it with only chart/value paths rewritten.
 - The package uses the existing `.kodpkg` archive and `format`/`formatVersion: "1"`
   and top-level `arch` conventions; `--oci` still creates an unchanged `.kodoci`
   wrapper. `kod populate` creates a `.kodapp` with per-chart image values and the

@@ -17,6 +17,7 @@ type Package struct {
 	Sources       []string         `yaml:"sources,omitempty"`
 	Containers    []ContainerImage `yaml:"containers,omitempty"`
 	Helmfile      *HelmfilePackage `yaml:"helmfile,omitempty"`
+	Deploy        *DeploySpec      `yaml:"deploy,omitempty"`
 }
 
 /*

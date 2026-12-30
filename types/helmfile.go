@@ -28,3 +28,17 @@ type HelmfileRelease struct {
 	ChartVersion    string   `yaml:"chartVersion,omitempty"`
 	Values          []string `yaml:"values,omitempty"`
 }
+
+// DeploySpec records the explicit ordered installable entries for a package.
+// For Helmfile packages this is the planning deploy:list contract; it is
+// optional and normally omitted for single-chart packages.
+type DeploySpec struct {
+	List []DeployListEntry `yaml:"list"`
+}
+
+type DeployListEntry struct {
+	Name      string `yaml:"name"`
+	Namespace string `yaml:"namespace"`
+	Chart     string `yaml:"chart"`
+	Version   string `yaml:"version"`
+}

@@ -25,18 +25,6 @@ type helmfileChartHints struct {
 	Values map[string]interface{}
 }
 
-type offlineHelmfileRelease struct {
-	Name            string   `yaml:"name"`
-	Namespace       string   `yaml:"namespace,omitempty"`
-	CreateNamespace bool     `yaml:"createNamespace,omitempty"`
-	Chart           string   `yaml:"chart"`
-	Values          []string `yaml:"values,omitempty"`
-}
-
-type offlineHelmfile struct {
-	Releases []offlineHelmfileRelease `yaml:"releases"`
-}
-
 func loadHelmfileChartHints(tmpFolder string, kodPackage types.Package) ([]helmfileChartHints, error) {
 	if kodPackage.Helmfile == nil {
 		return nil, fmt.Errorf("helmfile package is missing helmfile metadata")
@@ -136,32 +124,67 @@ func writeOfflineHelmfile(tmpFolder string, kodPackage types.Package, generatedV
 	if kodPackage.Helmfile == nil {
 		return "", fmt.Errorf("helmfile package is missing helmfile metadata")
 	}
-	state := offlineHelmfile{Releases: make([]offlineHelmfileRelease, 0, len(kodPackage.Helmfile.Releases))}
-	for _, release := range kodPackage.Helmfile.Releases {
-		chartPath := filepath.Join(tmpFolder, "charts", release.ChartKey)
-		if _, err := os.Stat(filepath.Join(chartPath, "Chart.yaml")); err != nil {
-			return "", fmt.Errorf("packaged chart %q for release %q is missing: %w", release.ChartKey, release.Name, err)
+	if kodPackage.Deploy == nil || len(kodPackage.Deploy.List) == 0 {
+		return "", fmt.Errorf("helmfile package is missing deploy.list")
+	}
+	helmfilePath := filepath.Join(tmpFolder, filepath.FromSlash(kodPackage.Helmfile.File))
+	originalBytes, err := os.ReadFile(helmfilePath)
+	if err != nil {
+		return "", fmt.Errorf("preserved Helmfile %q cannot be read: %w", kodPackage.Helmfile.File, err)
+	}
+	raw := map[string]interface{}{}
+	if err := yaml.Unmarshal(originalBytes, &raw); err != nil {
+		return "", fmt.Errorf("failed parsing preserved Helmfile: %w", err)
+	}
+	rawReleases, ok := raw["releases"].([]interface{})
+	if !ok {
+		return "", fmt.Errorf("preserved Helmfile has no releases list")
+	}
+	if len(rawReleases) != len(kodPackage.Deploy.List) || len(rawReleases) != len(kodPackage.Helmfile.Releases) {
+		return "", fmt.Errorf("preserved Helmfile releases count %d does not match deploy.list %d / helmfile.releases %d", len(rawReleases), len(kodPackage.Deploy.List), len(kodPackage.Helmfile.Releases))
+	}
+	// Remote repository definitions are chart-resolution inputs; local packaged
+	// chart paths replace them for offline execution. All other Helmfile fields
+	// (needs, conditions, labels, namespaces, ordering) are preserved verbatim.
+	delete(raw, "repositories")
+	for idx, rawEntry := range rawReleases {
+		releaseMap, ok := rawEntry.(map[string]interface{})
+		if !ok {
+			return "", fmt.Errorf("preserved Helmfile release %d is not a mapping", idx+1)
 		}
-		values := make([]string, 0, len(release.Values)+1)
-		for _, relValue := range release.Values {
+		entry := kodPackage.Deploy.List[idx]
+		metaRelease := kodPackage.Helmfile.Releases[idx]
+		if rawName, ok := releaseMap["name"].(string); ok && strings.TrimSpace(rawName) != "" && rawName != entry.Name {
+			return "", fmt.Errorf("preserved Helmfile release %d name %q does not match deploy.list entry %q", idx+1, rawName, entry.Name)
+		}
+		if metaRelease.Name != entry.Name || metaRelease.ChartKey != entry.Chart || metaRelease.ChartVersion != entry.Version || metaRelease.Namespace != entry.Namespace {
+			return "", fmt.Errorf("deploy.list entry %q does not match preserved Helmfile release record", entry.Name)
+		}
+		chartPath := filepath.Join(tmpFolder, "charts", entry.Chart)
+		if _, err := os.Stat(filepath.Join(chartPath, "Chart.yaml")); err != nil {
+			return "", fmt.Errorf("packaged chart %q for release %q is missing: %w", entry.Chart, entry.Name, err)
+		}
+		releaseMap["chart"] = chartPath
+		values := make([]string, 0, len(metaRelease.Values)+1)
+		for _, relValue := range metaRelease.Values {
 			values = append(values, filepath.Join(tmpFolder, filepath.FromSlash(relValue)))
 		}
-		if generated, ok := generatedValues[release.ChartKey]; ok {
+		if generated, ok := generatedValues[entry.Chart]; ok {
 			values = append(values, generated)
 		}
-		state.Releases = append(state.Releases, offlineHelmfileRelease{
-			Name:            release.Name,
-			Namespace:       release.Namespace,
-			CreateNamespace: release.CreateNamespace,
-			Chart:           chartPath,
-			Values:          values,
-		})
+		if len(values) > 0 {
+			releaseMap["values"] = values
+		} else {
+			delete(releaseMap, "values")
+		}
+		rawReleases[idx] = releaseMap
 	}
+	raw["releases"] = rawReleases
 	statePath := filepath.Join(tmpFolder, "helmfile", "deploy-helmfile.yaml")
 	if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
 		return "", err
 	}
-	data, err := yaml.Marshal(state)
+	data, err := yaml.Marshal(raw)
 	if err != nil {
 		return "", err
 	}

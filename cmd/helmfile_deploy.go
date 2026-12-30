@@ -8,7 +8,6 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"kod/internal"
 	"kod/types"
@@ -78,15 +77,4 @@ func deployHelmfileFromPackage(tmpFolder string, kodPackage types.Package, combi
 		return err
 	}
 	return executeHelmfileDeployment(tmpFolder, kodPackage, chartHints, generatedValues, deployValuesFiles, additionalImagePullSecrets, createSecret, skipInstall, cleanup, namespaceChanged, deploymentName)
-}
-
-func helmfileDeployValuesSummary(kodPackage types.Package) string {
-	if kodPackage.Helmfile == nil {
-		return ""
-	}
-	names := make([]string, 0, len(kodPackage.Helmfile.Releases))
-	for _, release := range kodPackage.Helmfile.Releases {
-		names = append(names, release.Name)
-	}
-	return strings.Join(names, ", ")
 }

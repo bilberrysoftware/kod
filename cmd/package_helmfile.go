@@ -579,6 +579,15 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 		Charts:   charts,
 		Releases: releaseResults,
 	}
+	deployEntries := make([]types.DeployListEntry, 0, len(releaseResults))
+	for _, release := range releaseResults {
+		deployEntries = append(deployEntries, types.DeployListEntry{
+			Name:      release.Name,
+			Namespace: release.Namespace,
+			Chart:     release.ChartKey,
+			Version:   release.ChartVersion,
+		})
+	}
 	pkgDef := types.Package{
 		Format:        types.KodpkgFormat,
 		FormatVersion: types.KodpkgFormatVersion,
@@ -589,8 +598,12 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 		Sources:       []string{filepath.Base(absHelmfile)},
 		Containers:    allContainers.Containers,
 		Helmfile:      helmfileMeta,
+		Deploy:        &types.DeploySpec{List: deployEntries},
 	}
 	if err := internal.ValidatePackageMetadata(&pkgDef); err != nil {
+		return result, err
+	}
+	if err := internal.ValidateHelmfilePackageFiles(tempPath, &pkgDef); err != nil {
 		return result, err
 	}
 	pkgBytes, err := yaml.Marshal(pkgDef)

@@ -214,6 +214,8 @@ Kod v0.4.0 supports packaging and offline deployment of **one Helmfile per packa
 `helmfile sync` against package-local chart paths/values with no remote repository
 access. Release names/namespaces come from the Helmfile, so explicit `-d` and `-n`
 are rejected for Helmfile packages; `-f` is the Helmfile state-values override file.
-Multiple independent Helmfiles and dependency-chart deployment lists are not yet
-supported in this release.
+Helmfile packages carry an explicit `deploy.list` of installable releases;
+bundled chart dependencies remain available to Helm and their images are packaged
+but are not deployed as independent releases. Multiple independent Helmfiles are
+not supported in this release.
 

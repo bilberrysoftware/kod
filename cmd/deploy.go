@@ -62,7 +62,9 @@ Single Helmfile packages (type helmfile) are deployed offline with the external
 Helmfile CLI 1.0.0 or later on PATH using helmfile sync against packaged local charts
 and values (no repository access during deploy). Release names and namespaces come
 from the Helmfile; -n and -d are rejected for Helmfile packages, and -f is the
-Helmfile state-values overrides file.
+Helmfile state-values overrides file. Helmfile packages must contain a valid
+strict-ordered deploy.list matching the preserved Helmfile releases; dependency
+subcharts are never deployed as independent releases.
 
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'

@@ -129,6 +129,15 @@ explicit `-n/--namespace` and `-d/--deployment` are rejected during deploy befor
 sync. `package -f` and `deploy -f` are Helmfile state-values override files for Helmfile inputs, while
 `-f` remains per-chart Helm values for chart packages.
 
+`kod-package.yaml` for `type: helmfile` requires a nested `deploy.list` with ordered entries containing
+`name`, `namespace`, `chart` and `version`. Validation before copying or `helmfile sync` (and on `.kodapp`
+extraction) rejects a missing/empty list, missing/duplicate/unknown release entries, namespace/chart/version
+mismatches, order mismatches against `helmfile.releases` (and the preserved Helmfile), dependency-only chart
+keys, and missing packaged chart or values files. Single-chart `type: helm` packages may omit `deploy.list`;
+if supplied it must contain exactly one matching entry. The preserved original Helmfile remains authoritative
+for `needs`/conditions and release order; deploy always uses the `helmfile` CLI with chart/value paths
+rewritten for offline use and never scans `charts/` for installable releases.
+
 ## No-latest-tag policy
 
 `package`, `populate` and `deploy` reject container images whose tag is `latest`

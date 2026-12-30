@@ -49,6 +49,9 @@ order/namespaces and values are preserved, and every unique chart/image is packa
 once. The external Helmfile CLI 1.0.0 or later must be on PATH (no automatic download).
 -r/--registry and --chart-version are not used for Helmfile input. -f/--values on
 package refers to Helmfile state-values files, not per-chart Helm values.
+Helmfile packages record an explicit deploy.list (name, namespace, chart, version)
+for the Helmfile's installable releases; bundled dependency subcharts stay available
+to Helm and are packaged but are not listed or deployed as independent releases.
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
 rejected by default; pass --allow-latest-tag to allow them explicitly. If a package

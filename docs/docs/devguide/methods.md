@@ -10,10 +10,18 @@ The original Helmfile is preserved and releases are recorded in `kod-package.yam
 in order, with release names, namespaces, `createNamespace`, packaged chart keys/versions and
 materialised release values. Each unique chart is processed through the same Helm/subchart detection
 and image packaging pipeline, with images packaged once and local-registry overrides generated per chart.
-At deploy, Kod builds a package-local offline Helmfile state file pointing at packaged charts and values,
-then runs `helmfile sync` with `--concurrency 1` and repository/dependency refresh disabled. Release
-names and namespaces come from the Helmfile; explicit `-d` and `-n` are rejected for Helmfile packages,
-and `deploy -f` is passed as a Helmfile state-values override file (also used by `package -f`).
+Helmfile packages also carry a nested `deploy.list` in `kod-package.yaml`: the strict-ordered explicit
+installable allow-list derived from the Helmfile's own releases. Each entry records `name`, `namespace`,
+`chart` (packaged chart key) and `version`; it maps one-to-one to `helmfile.releases` in preserved Helmfile
+order. Bundled chart dependencies remain available to Helm and their images are packaged, but they are not
+added to `helmfile.charts`, `helmfile.releases` or `deploy.list` unless explicitly referenced as Helmfile
+releases. `deploy.list` is required for `type: helmfile` and optional/omitted for single-chart `type: helm`
+packages (if supplied it must match the single package chart). The preserved original Helmfile remains
+authoritative for release order and `needs`/conditions; at deploy Kod derives an offline state from it by
+rewriting only chart/value paths, then runs `helmfile sync` with `--concurrency 1` and repository/dependency
+refresh disabled. Release names and namespaces come from the Helmfile; explicit `-d` and `-n` are rejected
+for Helmfile packages, and `deploy -f` is passed as a Helmfile state-values override file (also used by
+`package -f`).
 
 ## Helm chart processing
 

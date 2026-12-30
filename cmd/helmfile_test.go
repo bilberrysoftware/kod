@@ -398,3 +398,260 @@ exit 0
 		t.Fatalf("helmfile list did not receive state values file:\n%s", logBytes)
 	}
 }
+
+func writeHelmfileParentWithDependency(t *testing.T, root string) {
+	t.Helper()
+	parentDir := filepath.Join(root, "parent")
+	depDir := filepath.Join(parentDir, "charts", "dep")
+	if err := os.MkdirAll(depDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	parentChart := `apiVersion: v2
+name: parent
+version: 2.0.0
+appVersion: "2.0.0"
+type: application
+dependencies:
+  - name: dep
+    version: 1.0.0
+    repository: https://example.invalid/charts
+`
+	if err := os.WriteFile(filepath.Join(parentDir, "Chart.yaml"), []byte(parentChart), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parentDir, "values.yaml"), []byte("image:\n  registry: docker.io\n  repository: example/parent\n  tag: 2.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	depChart := "apiVersion: v2\nname: dep\nversion: 1.0.0\nappVersion: \"1.0.0\"\ntype: application\n"
+	if err := os.WriteFile(filepath.Join(depDir, "Chart.yaml"), []byte(depChart), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(depDir, "values.yaml"), []byte("image:\n  registry: docker.io\n  repository: example/dep\n  tag: 1.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPackageHelmfileKeepsDependencyOutOfDeployListAndPackagesImages(t *testing.T) {
+	setupHelmfileTestTools(t)
+	oldAllow, oldWrong := packageAllowLatestTag, packageWrongArchWarnOnly
+	packageAllowLatestTag, packageWrongArchWarnOnly = false, false
+	t.Cleanup(func() { packageAllowLatestTag, packageWrongArchWarnOnly = oldAllow, oldWrong })
+
+	root := t.TempDir()
+	writeHelmfileParentWithDependency(t, root)
+	helmfilePath := filepath.Join(root, "helmfile.yaml")
+	if err := os.WriteFile(helmfilePath, []byte("releases:\n  - name: parent-release\n    namespace: parent-ns\n    chart: ./parent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := packageHelmfile(helmfilePath, nil, "linux", "amd64", nil, false)
+	if err != nil {
+		t.Fatalf("packageHelmfile dependency fixture failed: %v", err)
+	}
+	if len(result.Charts) != 1 || result.Charts[0].Key != "parent-2.0.0" {
+		t.Fatalf("dependency chart promoted into helmfile charts: %#v", result.Charts)
+	}
+	if len(result.Releases) != 1 || result.Releases[0].ChartKey != "parent-2.0.0" {
+		t.Fatalf("unexpected releases: %#v", result.Releases)
+	}
+	tmpFolder, err := internal.DoUnpack(context.Background(), result.PackagePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(tmpFolder)
+	metaBytes, err := os.ReadFile(filepath.Join(tmpFolder, "kod-package.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := types.Package{}
+	if err := yaml.Unmarshal(metaBytes, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.Deploy == nil || len(meta.Deploy.List) != 1 {
+		t.Fatalf("missing/short deploy.list: %#v", meta.Deploy)
+	}
+	entry := meta.Deploy.List[0]
+	if entry.Name != "parent-release" || entry.Namespace != "parent-ns" || entry.Chart != "parent-2.0.0" || entry.Version != "2.0.0" {
+		t.Fatalf("unexpected deploy.list entry: %#v", entry)
+	}
+	if len(meta.Helmfile.Charts) != 1 || meta.Helmfile.Charts[0].Key != "parent-2.0.0" {
+		t.Fatalf("dependency chart present in helmfile.charts: %#v", meta.Helmfile.Charts)
+	}
+	repos := map[string]bool{}
+	for _, ctr := range meta.Containers {
+		repos[ctr.Repository] = true
+	}
+	if !repos["example/parent"] || !repos["example/dep"] {
+		t.Fatalf("dependency images were not packaged: %#v", meta.Containers)
+	}
+	if _, err := os.Stat(filepath.Join(tmpFolder, "charts", "dep-1.0.0", "Chart.yaml")); err != nil {
+		t.Fatalf("dependency chart folder not available to Helm: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tmpFolder, "charts", "parent-2.0.0", "charts", "dep")); err != nil {
+		t.Fatalf("parent dependency link not preserved: %v", err)
+	}
+}
+
+func TestOfflineHelmfilePreservesNeedsAndConditions(t *testing.T) {
+	setupHelmfileTestTools(t)
+	oldAllow, oldWrong := packageAllowLatestTag, packageWrongArchWarnOnly
+	packageAllowLatestTag, packageWrongArchWarnOnly = false, false
+	t.Cleanup(func() { packageAllowLatestTag, packageWrongArchWarnOnly = oldAllow, oldWrong })
+
+	root := t.TempDir()
+	writeHelmfileTestChart(t, root, "chart", "1.0.0")
+	helmfilePath := filepath.Join(root, "helmfile.yaml")
+	content := `repositories:
+  - name: example
+    url: https://example.invalid/charts
+releases:
+  - name: first
+    namespace: ns
+    chart: ./chart
+  - name: second
+    namespace: ns
+    chart: ./chart
+    needs:
+      - ns/first
+    condition: second.enabled
+    labels:
+      tier: test
+`
+	if err := os.WriteFile(helmfilePath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := packageHelmfile(helmfilePath, nil, "linux", "amd64", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpFolder, err := internal.DoUnpack(context.Background(), result.PackagePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(tmpFolder)
+	meta, _, err := loadPackageAndHints(tmpFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statePath, err := writeOfflineHelmfile(tmpFolder, meta, map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateBytes, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := string(stateBytes)
+	for _, want := range []string{"needs:", "- ns/first", "condition: second.enabled", "tier: test"} {
+		if !strings.Contains(state, want) {
+			t.Fatalf("offline state did not preserve Helmfile semantics %q:\n%s", want, state)
+		}
+	}
+	if strings.Contains(state, "repositories:") {
+		t.Fatalf("offline state should not contain remote repositories:\n%s", state)
+	}
+	if strings.Contains(state, "dep-1.0.0") {
+		t.Fatalf("unexpected dependency chart in offline state:\n%s", state)
+	}
+}
+
+func TestDeployListValidationRejectsInvalidLists(t *testing.T) {
+	base := types.Package{
+		Format:        types.KodpkgFormat,
+		FormatVersion: types.KodpkgFormatVersion,
+		Arch:          "amd64",
+		Type:          "helmfile",
+		Name:          "demo",
+		Version:       "1.0.0",
+		Helmfile: &types.HelmfilePackage{
+			File:   "helmfile/helmfile.yaml",
+			Charts: []types.HelmfileChart{{Key: "chart-1.0.0", Name: "chart", Version: "1.0.0"}},
+			Releases: []types.HelmfileRelease{
+				{Name: "first", Namespace: "ns", ChartKey: "chart-1.0.0", ChartVersion: "1.0.0"},
+				{Name: "second", Namespace: "ns", ChartKey: "chart-1.0.0", ChartVersion: "1.0.0"},
+			},
+		},
+		Deploy: &types.DeploySpec{List: []types.DeployListEntry{
+			{Name: "first", Namespace: "ns", Chart: "chart-1.0.0", Version: "1.0.0"},
+			{Name: "second", Namespace: "ns", Chart: "chart-1.0.0", Version: "1.0.0"},
+		}},
+	}
+	if err := internal.ValidatePackageMetadata(&base); err != nil {
+		t.Fatalf("valid repeated-chart deploy.list rejected: %v", err)
+	}
+	cases := []struct {
+		name   string
+		mutate func(*types.Package)
+		want   string
+	}{
+		{"missing deploy list", func(p *types.Package) { p.Deploy = nil }, "missing deploy.list"},
+		{"empty deploy list", func(p *types.Package) { p.Deploy.List = nil }, "must not be empty"},
+		{"missing release entry", func(p *types.Package) { p.Deploy.List = p.Deploy.List[:1] }, "deploy.list has 1 entries"},
+		{"duplicate release entry", func(p *types.Package) { p.Deploy.List[1].Name = "first" }, "duplicates release name"},
+		{"unknown release entry", func(p *types.Package) { p.Deploy.List[1].Name = "unknown" }, "does not match Helmfile release"},
+		{"namespace mismatch", func(p *types.Package) { p.Deploy.List[1].Namespace = "other" }, "namespace"},
+		{"chart mismatch", func(p *types.Package) { p.Deploy.List[1].Chart = "missing-1.0.0" }, "chart"},
+		{"version mismatch", func(p *types.Package) { p.Deploy.List[1].Version = "9.9.9" }, "version"},
+		{"order mismatch", func(p *types.Package) { p.Deploy.List[0], p.Deploy.List[1] = p.Deploy.List[1], p.Deploy.List[0] }, "does not match Helmfile release"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := base
+			pkgCopy := pkg
+			helmfileCopy := *base.Helmfile
+			helmfileCopy.Charts = append([]types.HelmfileChart(nil), base.Helmfile.Charts...)
+			helmfileCopy.Releases = append([]types.HelmfileRelease(nil), base.Helmfile.Releases...)
+			pkgCopy.Helmfile = &helmfileCopy
+			entries := append([]types.DeployListEntry(nil), base.Deploy.List...)
+			pkgCopy.Deploy = &types.DeploySpec{List: entries}
+			tc.mutate(&pkgCopy)
+			err := internal.ValidatePackageMetadata(&pkgCopy)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSingleChartDeployListOptionalAndValidated(t *testing.T) {
+	pkg := types.Package{Format: types.KodpkgFormat, FormatVersion: types.KodpkgFormatVersion, Arch: "amd64", Type: "helm", Name: "demo", Version: "1.0.0"}
+	if err := internal.ValidatePackageMetadata(&pkg); err != nil {
+		t.Fatalf("single-chart package without deploy.list should pass: %v", err)
+	}
+	pkg.Deploy = &types.DeploySpec{List: []types.DeployListEntry{{Name: "demo", Chart: "demo-1.0.0", Version: "1.0.0"}}}
+	if err := internal.ValidatePackageMetadata(&pkg); err != nil {
+		t.Fatalf("valid optional single-chart deploy.list rejected: %v", err)
+	}
+	pkg.Deploy.List = append(pkg.Deploy.List, types.DeployListEntry{Name: "other", Chart: "demo-1.0.0", Version: "1.0.0"})
+	if err := internal.ValidatePackageMetadata(&pkg); err == nil {
+		t.Fatal("expected multiple single-chart deploy.list entries to fail")
+	}
+}
+
+func TestValidateHelmfilePackageFilesDetectsMissingFiles(t *testing.T) {
+	setupHelmfileTestTools(t)
+	oldAllow, oldWrong := packageAllowLatestTag, packageWrongArchWarnOnly
+	packageAllowLatestTag, packageWrongArchWarnOnly = false, false
+	t.Cleanup(func() { packageAllowLatestTag, packageWrongArchWarnOnly = oldAllow, oldWrong })
+	_, helmfilePath := writeHelmfileTestInput(t)
+	result, err := packageHelmfile(helmfilePath, nil, "linux", "amd64", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := internal.DoUnpack(context.Background(), result.PackagePath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(folder)
+	metaBytes, _ := os.ReadFile(filepath.Join(folder, "kod-package.yaml"))
+	meta := types.Package{}
+	if err := yaml.Unmarshal(metaBytes, &meta); err != nil {
+		t.Fatal(err)
+	}
+	valuesPath := filepath.Join(folder, filepath.FromSlash(meta.Helmfile.Releases[0].Values[0]))
+	if err := os.Remove(valuesPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := internal.ValidateHelmfilePackageFiles(folder, &meta); err == nil || !strings.Contains(err.Error(), "values file") {
+		t.Fatalf("expected missing values file error, got %v", err)
+	}
+}

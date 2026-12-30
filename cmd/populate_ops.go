@@ -57,6 +57,9 @@ func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, erro
 	if err := internal.ValidatePackageMetadata(&kodPackage); err != nil {
 		return kodPackage, types.HintsFile{}, err
 	}
+	if err := internal.ValidateHelmfilePackageFiles(tmpFolder, &kodPackage); err != nil {
+		return kodPackage, types.HintsFile{}, err
+	}
 	hints := types.HintsFile{}
 	if kodPackage.Type == "helmfile" {
 		charts, chartHintsErr := loadHelmfileChartHints(tmpFolder, kodPackage)
