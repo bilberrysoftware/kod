@@ -1,0 +1,129 @@
+name: draft-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag/version to create as a draft, for example v0.4.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+  draft-release:
+    name: draft-release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Verify workflow is running from main
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_NAME}" != "main" ]; then
+            echo "::error::Draft releases must be created by workflow_dispatch from main"
+            exit 1
+          fi
+
+      - name: Validate version input
+        id: version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="$RELEASE_VERSION"
+          if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must look like v0.4.0 (received: ${version})"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the dispatched main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify tag and release do not already exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null 2>&1; then
+            echo "::error::Tag ${VERSION} already exists; refusing to create a draft release over an existing tag"
+            exit 1
+          fi
+          existing_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "$VERSION" <<< "$existing_tags"; then
+            echo "::error::Release ${VERSION} already exists (draft or published); refusing to modify it"
+            exit 1
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build kod for linux/amd64 with release version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -trimpath \
+            -ldflags "-s -w -X kod/cmd.version=${VERSION}" \
+            -o dist/kod .
+          chmod +x dist/kod
+          test -x dist/kod
+          version_output="$(./dist/kod version)"
+          echo "$version_output"
+          if [ "$version_output" != "kod ${VERSION}" ]; then
+            echo "::error::Built binary version mismatch: expected 'kod ${VERSION}', got '${version_output}'"
+            exit 1
+          fi
+
+      - name: Write and verify checksum
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum kod > kod.sha256
+          cat kod.sha256
+          sha256sum -c kod.sha256
+
+      - name: Create draft release with assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "${VERSION}" dist/kod dist/kod.sha256 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft \
+            --target "${GITHUB_SHA}" \
+            --title "${VERSION}" \
+            --generate-notes
+
+      - name: Verify draft release state and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" \
+            --json isDraft,tagName,targetCommitish,assets,url > release.json
+          jq -e --arg version "${VERSION}" \
+            '.isDraft == true and .tagName == $version and ((.assets | map(.name) | sort) == ["kod", "kod.sha256"])' \
+            release.json >/dev/null
+          echo "Draft release created and NOT published:"
+          jq -r '.url' release.json
+          echo "Assets:"
+          jq -r '.assets[].name' release.json

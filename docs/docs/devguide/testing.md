@@ -78,7 +78,9 @@ job name `test`). The required status check to enable on protected branches is:
 test
 ```
 
-The workflow runs only `gofmt`, `go vet ./...` and `go test -count=1 ./...`; it
-does not download release binaries, start containers or contact registries. The
-workflow YAML is committed locally for Adam/Guppy to enable in branch protection
-or rulesets after the branch is pushed.
+The workflow runs `gofmt`, `go vet ./...` and `go test -count=1 ./...` on pull
+requests and pushes to `main`. On `main` pushes it also builds the linux/amd64
+`kod` binary, verifies its version and checksum, and uploads a short-retention
+`kod-linux-amd64-<commit>` diagnostic artifact; it does not create releases,
+tags, start containers or contact registries. Release preparation is a separate
+manual `workflow_dispatch` workflow; see the [Release process](release.md).
