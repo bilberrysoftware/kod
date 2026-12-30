@@ -32,7 +32,11 @@ first.
         - [ ] Fix expected bug where target version containers are not packaged or identified
     - [ ] Test kiali
     - [ ] Test end to end
-- [ ] Add option on deploy to istio-enable any newly created namespaces (or generically label them - E.g. useful for kyverno and egress namespace labels too)
+- [X] Add namespace configuration, generation, labelling and teardown
+    - [X] `kod generate namespaces` creates `kod-namespaces.yaml` with optional `-n` entries and an `--istio` `istio-injection: enabled` label
+    - [X] `kod package --namespaces FILE` validates and embeds the original bytes unchanged in `.kodpkg`, `.kodoci` and `.kodapp`
+    - [X] `kod deploy` creates declared namespaces and applies user labels/annotations plus Kod ownership metadata before Helm/Helmfile
+    - [X] `kod destroy` removes releases then only Kod-owned namespaces using the full ownership labels; pre-existing namespaces survive
 - [ ] Update helmfile documentation how-to pages
 
 ### v0.5.0 release - Usability and compliance improvements

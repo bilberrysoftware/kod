@@ -28,6 +28,7 @@ type packageInputs struct {
 	ChartVersion      string
 	ChartVersionSet   bool
 	ValuesFiles       []string
+	NamespacesFile    string
 	HideRegistries    []string
 	PackageOCI        bool
 	TargetOS          string
@@ -35,6 +36,14 @@ type packageInputs struct {
 	TargetArch        string
 	TargetArchSet     bool
 	WrongArchWarnOnly bool
+}
+
+type destroyInputs struct {
+	PackagePath    string
+	DeploymentName string
+	Namespace      string
+	NamespaceSet   bool
+	ValuesFiles    []string
 }
 
 type populateInputs struct {
@@ -472,7 +481,46 @@ func validatePackageInputs(in packageInputs) error {
 	if err := validateValuesFilesInput(in.ValuesFiles, "-f/--values"); err != nil {
 		return err
 	}
+	if strings.TrimSpace(in.NamespacesFile) != "" {
+		if err := validateExistingFile(in.NamespacesFile, "--namespaces"); err != nil {
+			return err
+		}
+		if _, _, err := internal.LoadNamespacesFile(in.NamespacesFile); err != nil {
+			return fmt.Errorf("--namespaces %q: %w", in.NamespacesFile, err)
+		}
+	}
 	if err := validateHideRegistriesInput(in.HideRegistries); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateDestroyInputs(in destroyInputs) error {
+	if strings.TrimSpace(in.PackagePath) == "" {
+		return errors.New("-p/--package is required (path to a .kodpkg, .kodoci or .kodapp file)")
+	}
+	lower := strings.ToLower(strings.TrimSpace(in.PackagePath))
+	if !strings.HasSuffix(lower, ".kodpkg") && !strings.HasSuffix(lower, ".kodoci") && !strings.HasSuffix(lower, ".kodapp") {
+		return fmt.Errorf("-p/--package %q must end with .kodpkg, .kodoci or .kodapp", in.PackagePath)
+	}
+	if err := validateExistingFile(in.PackagePath, "-p/--package", ".kodpkg", ".kodoci", ".kodapp"); err != nil {
+		return err
+	}
+	deploymentNameAllowedEmpty := strings.HasSuffix(lower, ".kodapp") || strings.HasSuffix(lower, ".kodoci")
+	if !deploymentNameAllowedEmpty && strings.HasSuffix(lower, ".kodpkg") {
+		if packageType, typeErr := internal.KodpkgPackageType(in.PackagePath); typeErr == nil && packageType == "helmfile" {
+			deploymentNameAllowedEmpty = true
+		}
+	}
+	if !(deploymentNameAllowedEmpty && strings.TrimSpace(in.DeploymentName) == "") {
+		if err := validateHelmReleaseName(in.DeploymentName); err != nil {
+			return err
+		}
+	}
+	if err := validateNamespaceName(in.Namespace); err != nil {
+		return err
+	}
+	if err := validateValuesFilesInput(in.ValuesFiles, "-f/--values"); err != nil {
 		return err
 	}
 	return nil

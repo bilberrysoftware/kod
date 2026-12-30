@@ -38,6 +38,7 @@ above; the repository's `release` workflow remains tag-triggered.
 | `internal/oci_registry_integration_test.go` `TestOCIPushPullZotRoundTrip` / `startTestZot` | ORAS CLI and Zot binary | `//go:build integration` |
 | `internal/imagesearch_realcharts_integration_test.go` `TestRealChartContainerDetectionBaselineIntegration` | Helm CLI and network access to pinned chart archives (skips if unavailable) | `//go:build integration` |
 | `internal/s03_realcharts_integration_test.go` `TestS03RealChartContainerDetectionIntegration` | Helm CLI and network access to pinned Istio/Kiali chart archives (skips if unavailable) | `//go:build integration` |
+| `cmd/s04_namespaces_integration_test.go` `TestKodociWrapperPreservesNamespacesFile` | ORAS CLI (skips if unavailable) | `//go:build integration` |
 | `cmd/package_input_integration_test.go` `TestResolveKodpkgInputValidKodoci` | ORAS CLI | `//go:build integration` |
 | `cmd/populate_deploy_integration_test.go` `TestPopulateFromKodociInput`, `TestDeployKodociAutoDetectStillWorks` | ORAS CLI (with fake skopeo/helm/kubectl) | `//go:build integration` |
 | `features/integration.feature` | ORAS CLI | `@integration` (excluded from default Godog run) |
@@ -62,6 +63,7 @@ cluster.
 | `populate` and `.kodapp` generation | `cmd/populate_deploy_test.go` (`TestPopulateAndDeployFromKodappIntegration`, `TestPopulateNoDigestsOption`, `TestPopulateLegacyKodpkgWithoutArchRemainsReadable`), `cmd/preconditions_test.go`, `cmd/validation_test.go`, `internal/kodapp_test.go`, `internal/kodpackagelocal_test.go`, `features/workflows.feature` (provenance scenario) | `TestPopulateFromKodociInput` |
 | `deploy` `.kodpkg`/`.kodapp` workflow | `cmd/populate_deploy_test.go` (`TestDeployKodpkgAutoPopulateStillWorks`, `TestPopulateAndDeployFromKodappIntegration`), `cmd/preconditions_test.go`, `cmd/platform_test.go`, `cmd/digestconflict_test.go`, `cmd/latesttag_test.go`, `internal/kubectl_test.go`, `cmd/validation_test.go` | `TestDeployKodociAutoDetectStillWorks` |
 | `deploy` preconditions (auth, images, registry, namespace) | `cmd/preconditions_test.go`, `internal/kubectl_test.go`, `cmd/validation_test.go` | — |
+| `generate namespaces`, namespace packaging and `destroy` | `cmd/s04_generate_test.go`, `cmd/s04_namespaces_test.go`, `cmd/s04_deploy_destroy_test.go`, `internal/namespaces_test.go` | `TestKodociWrapperPreservesNamespacesFile` (ORAS CLI, skipped when unavailable) |
 | `unpack` `.kodpkg`/`.kodoci` input | `cmd/validation_test.go`, `cmd/package_input_test.go`, `internal/oci_test.go`, `features/workflows.feature` | `TestResolveKodpkgInputValidKodoci` |
 | `version` | `cmd/version_test.go` | — |
 | Generated formats and sample schemas | `internal/kodpackagelocal_test.go`, `internal/kodapp_test.go`, `cmd/package_metadata_test.go`, `cmd/package_test.go` | — |

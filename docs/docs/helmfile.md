@@ -123,6 +123,32 @@ kod deploy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg \
 - Deploy uses only packaged charts and values; it does not contact remote chart
   repositories or download Helm plugins.
 
+## Namespace configuration and teardown
+
+Generate an opt-in namespace configuration file (or use
+[`examples/kod-namespaces.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/kod-namespaces.yaml)),
+validate and embed it unchanged at packaging time, and let deploy create and
+label any namespaces Kod owns before Helmfile runs:
+
+```sh
+kod generate namespaces -n myapp --istio
+kod package -c examples/istio-kiali/helmfile.yaml --namespaces kod-namespaces.yaml
+kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
+  -r https://zot.kod.test:5000 -s kod-zot-pull --create-secret
+kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
+```
+
+`kod deploy` applies entries in file order before container copying and before
+`helmfile sync`. Only namespaces Kod creates receive the ownership labels
+`app.kubernetes.io/managed-by: kod`, `app.kubernetes.io/name: <package>` and
+`app.kubernetes.io/instance: <package>` (plus annotation
+`kod.bilberrysoftware.com/package-version`); pre-existing namespaces are left
+untouched. `kod destroy` removes the Helmfile releases first and then deletes
+only namespaces matching that full ownership selector; it preserves pre-existing
+or unlabelled namespaces, including a namespace listed in the package file that
+already existed. Helmfile packages reject `-d` and explicit `-n` for destroy,
+and `-f/--values` passes Helmfile state-values override files.
+
 ## Cleaning up a test deployment
 
 For an offline package-generated state file, `helmfile destroy` needs

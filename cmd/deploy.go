@@ -201,12 +201,24 @@ Examples:
 					fmt.Println("Error:", err)
 					os.Exit(1)
 				}
+				if !skipInstall {
+					if err := applyDeployNamespaces(tmpFolder, kodPackage, deploymentName); err != nil {
+						fmt.Println("Error:", err)
+						os.Exit(1)
+					}
+				}
 				if err := deployHelmfileFromKodapp(tmpFolder, kodPackage, filepath.Join(tmpFolder, appResult.Metadata.Values.File), additionalImagePullSecrets, valuesFiles, createSecret, skipInstall, cleanup, cmd.Flags().Changed("namespace"), deploymentName); err != nil {
 					fmt.Println("Error:", err)
 					os.Exit(1)
 				}
 				fmt.Println("Done.")
 				return
+			}
+			if !skipInstall {
+				if err := applyDeployNamespaces(tmpFolder, kodPackage, deploymentName); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
 			}
 			valuesFile, loadErr := loadValuesFile(filepath.Join(tmpFolder, appResult.Metadata.Values.File))
 			if loadErr != nil {
@@ -267,6 +279,12 @@ Examples:
 					os.Exit(1)
 				}
 				if err := internal.CheckHelmfileVersion(); err != nil {
+					fmt.Println("Error:", err)
+					os.Exit(1)
+				}
+			}
+			if !skipInstall {
+				if err := applyDeployNamespaces(tmpFolder, kodPackage, deploymentName); err != nil {
 					fmt.Println("Error:", err)
 					os.Exit(1)
 				}

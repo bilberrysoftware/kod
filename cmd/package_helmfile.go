@@ -415,6 +415,10 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 }
 
 func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
+	return packageHelmfileWithNamespaces(helmfilePath, stateValuesFiles, nil, targetOS, targetArch, registryRegexp, oci)
+}
+
+func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
 	result := helmfilePackageResult{}
 	absHelmfile, err := filepath.Abs(helmfilePath)
 	if err != nil {
@@ -648,6 +652,11 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 	warnPath := filepath.Join(tempPath, "kod-compliance-report.yaml")
 	if err := os.WriteFile(warnPath, warnBytes, 0o644); err != nil {
 		return result, err
+	}
+	if len(namespacesBytes) > 0 {
+		if err := os.WriteFile(filepath.Join(tempPath, types.KodNamespacesFileName), namespacesBytes, 0o644); err != nil {
+			return result, fmt.Errorf("error writing embedded namespaces file: %w", err)
+		}
 	}
 
 	firstFolder := "kod-" + packageName + "-" + packageVersion

@@ -1,0 +1,9 @@
+# Example namespace configuration for 'kod package --namespaces'.
+format: kod-namespaces
+formatVersion: "1"
+namespaces:
+  - name: myapp
+    labels:
+      istio-injection: enabled
+    annotations:
+      example.com/owner: platform-team

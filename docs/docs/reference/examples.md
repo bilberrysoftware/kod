@@ -244,6 +244,25 @@ Zot registry. The ingress `LoadBalancer` services remain pending an external IP
 on MicroK8s without MetalLB. See [`examples/istio-kiali/README.md`](https://github.com/bilberrysoftware/kod/blob/main/examples/istio-kiali/README.md)
 for the layout and cleanup notes.
 
+### Namespace configuration and teardown
+
+Generate a namespace configuration file, package it with the original bytes
+embedded unchanged, and let deploy create and label Kod-owned namespaces before
+Helm or Helmfile runs:
+
+```sh
+kod generate namespaces -n myapp --istio
+kod package -c examples/istio-kiali/helmfile.yaml --namespaces kod-namespaces.yaml
+kod deploy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg \
+  -r $REGISTRY -s kod-zot-pull --create-secret
+kod destroy -p /tmp/kod-istio-kiali-<version>-linux-amd64.kodpkg
+```
+
+The checked-in [`examples/kod-namespaces.yaml`](https://github.com/bilberrysoftware/kod/blob/main/examples/kod-namespaces.yaml)
+shows `myapp` with the `istio-injection: enabled` label. `kod destroy` removes
+the releases and only namespaces carrying the package and deployment ownership
+labels; pre-existing namespaces are left untouched.
+
 
 ## Your Example Here!
 

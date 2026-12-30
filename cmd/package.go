@@ -28,6 +28,7 @@ var chartPath string
 var chartRegistry string
 var chartVersion string
 var hideRegistries []string
+var packageNamespacesFile string
 var packageOCI bool
 var packageAllowLatestTag bool
 var packageTargetOS string
@@ -75,6 +76,7 @@ Examples:
   kod package -c ./charts/my-local-chart --chart-version 1.2.3                       # Validate the version of a local chart
   kod package -c ./charts/my-local-chart --os linux --arch arm64                     # Package for one target platform (linux-arm64)
   kod package -c ./charts/my-local-chart --arch arm64 --wrong-arch-warn-only         # Warn instead of failing on unavailable image architecture
+  kod package -c ./charts/my-local-chart --namespaces ./kod-namespaces.yaml          # Embed validated namespace configuration unchanged
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validatePackageInputs(packageInputs{
@@ -83,6 +85,7 @@ Examples:
 			ChartVersion:      chartVersion,
 			ChartVersionSet:   cmd.Flags().Changed("chart-version"),
 			ValuesFiles:       valuesFiles,
+			NamespacesFile:    packageNamespacesFile,
 			HideRegistries:    hideRegistries,
 			PackageOCI:        packageOCI,
 			TargetOS:          packageTargetOS,
@@ -98,6 +101,15 @@ Examples:
 		if targetErr != nil {
 			fmt.Println("Error:", targetErr)
 			os.Exit(1)
+		}
+		var namespacesBytes []byte
+		if strings.TrimSpace(packageNamespacesFile) != "" {
+			_, data, namespacesErr := internal.LoadNamespacesFile(packageNamespacesFile)
+			if namespacesErr != nil {
+				fmt.Println("Error:", namespacesErr)
+				os.Exit(1)
+			}
+			namespacesBytes = data
 		}
 		isHelmfileInput := internal.IsHelmfileInput(chartPath)
 		if isHelmfileInput {
@@ -140,7 +152,7 @@ Examples:
 		}
 
 		if isHelmfileInput {
-			result, err := packageHelmfile(chartPath, valuesFiles, targetOS, targetArch, registryRegexp, packageOCI)
+			result, err := packageHelmfileWithNamespaces(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI)
 			if err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
@@ -778,6 +790,15 @@ Examples:
 		}
 		fmt.Println("Written compliance report to temporary file", warnFilePath)
 
+		if len(namespacesBytes) > 0 {
+			namespacesPath := filepath.Join(tempPath, types.KodNamespacesFileName)
+			if err := os.WriteFile(namespacesPath, namespacesBytes, 0o644); err != nil {
+				fmt.Println("Error writing embedded namespaces file:", err)
+				os.Exit(1)
+			}
+			fmt.Println("Embedded namespaces configuration from", packageNamespacesFile)
+		}
+
 		fmt.Println("\xF0\x9F\x93\xA6 Creating final package archive (.kodpkg) ...")
 
 		//firstFolder := filepath.Base(folderName)
@@ -880,6 +901,7 @@ func init() {
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
 	packageCmd.Flags().StringVarP(&chartVersion, "chart-version", "v", "", "Helm chart version to package (for HTTPS/OCI repositories and to validate a pinned local chart version)")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "Helm values file(s) for chart packages, or Helmfile state-values override file(s) for Helmfile packages")
+	packageCmd.Flags().StringVar(&packageNamespacesFile, "namespaces", "", "Path to a kod-namespaces.yaml namespace configuration file to validate and embed unchanged in the package")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
 	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
