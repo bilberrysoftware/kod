@@ -4,8 +4,9 @@ This page describes the internal workings of kod.
 
 ## Helmfile processing
 
-Planned for v0.4.0: support for installing multiple charts via a Helmfile. We shall add a description of how
-this works here when completed. Generally though, the helmfile just executes multiple
+Planned for v0.4.0 (not yet implemented): support for installing multiple charts via a Helmfile. When
+enabled, Kod will require the external Helmfile CLI 1.0.0 or later on `PATH` (tested minimum; no
+automatic download). We shall add a description of how this works here when completed. Generally though, the helmfile just executes multiple
 installations of Helm charts, so the below behaviour will be consistent when helmfile is used (although with
 a helmfile based values overrides file system, rather than helm hints/values file based).
 

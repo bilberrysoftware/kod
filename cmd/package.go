@@ -37,10 +37,14 @@ var packageWrongArchWarnOnly bool
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
 	Use:   "package",
-	Short: "Packages an individual Helm chart or helmfile",
+	Short: "Packages an individual Helm chart (single Helmfile support planned for v0.4.0)",
 	Args:  cobra.NoArgs,
-	Long: `Creates a deployable package archive consistent of the helm chart or helm file
-and all of its constituent container images.
+	Long: `Creates a deployable package archive consisting of a Helm chart and all of its
+constituent container images.
+
+Single Helmfile packaging is planned for v0.4.0 and is not yet supported by this
+command. When enabled it will require the external Helmfile CLI 1.0.0 or later on
+PATH (no automatic download).
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
 rejected by default; pass --allow-latest-tag to allow them explicitly. If a package

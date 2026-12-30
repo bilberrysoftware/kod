@@ -58,6 +58,11 @@ another deployment target, and mismatches fail clearly. Kod checks skopeo login,
 package container archives and namespace existence/create permission before copying
 or installing.
 
+Single Helmfile packages (type helmfile) are planned for v0.4.0 and are not yet
+deployable; when enabled they will require the external Helmfile CLI 1.0.0 or later
+on PATH. Helmfile packages will define release namespaces themselves; -n and -d
+will be rejected for them, and -f will be the Helmfile overrides file.
+
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot -j public_copy  # As above, but use the /public_copy/ project folder for containers instead of /kod/containers/

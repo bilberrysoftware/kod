@@ -208,5 +208,7 @@ for HTTPS and OCI chart repositories, including `--chart-version`/`-v`), and for
 
 ## Helmfile features
 
-Helmfile support is not yet implemented; it is planned for v0.4.0.
+Helmfile support is not yet implemented; it is planned for v0.4.0. The reusable
+Helmfile CLI preflight requires the external `helmfile` binary (tested minimum
+1.0.0) on `PATH` and fails fast without downloading tools.
 
