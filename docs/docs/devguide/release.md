@@ -79,3 +79,23 @@ To rotate the key, create a new private key on the App, update
 `OSS_SITE_APP_PRIVATE_KEY`, then revoke the old key. To revoke access, uninstall
 the App from the website repository, remove the Kod repository secrets, and
 delete the key.
+
+## Supply-chain pins
+
+Third-party actions are pinned to full commit SHAs (with the release version in
+a comment) and updated through reviewed Dependabot pull requests configured in
+`.github/dependabot.yml` for the `github-actions` and `gomod` ecosystems:
+
+| Action | Pin |
+|--------|-----|
+| `actions/checkout` | `11d5960a326750d5838078e36cf38b85af677262` (v4) |
+| `actions/setup-go` | `40f1582b2485089dde7abd97c1529aa768e1baff` (v5) |
+| `actions/upload-artifact` | `ea165f8d65b6e75b540449e92b4886f43607fa02` (v4) |
+| `actions/create-github-app-token` | `fee1f7d63c2ff003460e3d139729b119787bc349` (v2) |
+
+All workflow checkouts set `persist-credentials: false`; the `draft-release`
+and `notify-website` workflows pass tokens explicitly through `GH_TOKEN`.
+The `bilberry-kod-release-notifier` App must remain installed only on
+`bilberrysoftware/bilberrysoftware.github.io` with `Contents: write` and
+`Metadata: read` permissions; `notify-website.yaml` narrows the minted token
+with `repositories: bilberrysoftware.github.io`.
