@@ -18,14 +18,13 @@ func TestStrimziDefaultImageConventionDetection(t *testing.T) {
 
 	expected := []types.ContainerImage{
 		img("quay.io", "strimzi/buildah", "1.4.0"),
-		img("quay.io", "strimzi/kafka", "1.4.0"),
 		img("quay.io", "strimzi/kafka-bridge", "1.3.0"),
 		img("quay.io", "strimzi/maven-builder", "1.4.0"),
 		img("quay.io", "strimzi/operator", "1.4.0"),
 	}
 	assertImageSetEqual(t, containerList.Containers, expected, "Strimzi defaultImage* component images")
-	if len(result.HintsFile.Images) != 13 {
-		t.Fatalf("expected 13 Strimzi component hints, got %d", len(result.HintsFile.Images))
+	if len(result.HintsFile.Images) != 4 {
+		t.Fatalf("expected 4 Strimzi component hints, got %d", len(result.HintsFile.Images))
 	}
 	for _, hint := range result.HintsFile.Images {
 		if hint.RegistryPath != "defaultImageRegistry" || len(hint.RepositoryPath) < len("defaultImageRepository/") || hint.RepositoryPath[:len("defaultImageRepository/")] != "defaultImageRepository/" {

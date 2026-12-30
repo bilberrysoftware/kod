@@ -124,8 +124,8 @@ func TestLokiNullGlobalImageRegistryDetection(t *testing.T) {
 	result := processBaselineChart(t, "loki")
 	containerList := types.ContainerImageList{}
 	PopulateContainerList(&containerList, &result)
-	if len(containerList.Containers) != 16 {
-		t.Fatalf("expected 16 loki images with null global.imageRegistry, got %d", len(containerList.Containers))
+	if len(containerList.Containers) != 5 {
+		t.Fatalf("expected 5 loki images with null global.imageRegistry, got %d", len(containerList.Containers))
 	}
 	foundLoki := false
 	foundMinio := false

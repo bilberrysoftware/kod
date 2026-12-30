@@ -17,6 +17,9 @@ go test -tags=integration -count=1 ./...
 
 # Only the integration-tagged Godog scenarios (with an ORAS-capable PATH; scenarios skip cleanly if ORAS is absent)
 go test -tags=integration -count=1 -run TestFeatures -v .
+
+# Real upstream chart detection baseline (downloads pinned archives to temporary directories, verifies SHA-256 checksums, skips when Helm/network is unavailable)
+go test -tags=integration -count=1 ./internal -run TestRealChartContainerDetectionBaselineIntegration -v
 ```
 
 Tests that need external tools skip cleanly when their required binary or fixture
@@ -31,6 +34,7 @@ above; the repository's `release` workflow remains tag-triggered.
 |--------------|---------------------|---------|
 | `internal/oci_integration_test.go` `TestPackOCIFromKodpkgWithORAS` | ORAS CLI | `//go:build integration` |
 | `internal/oci_registry_integration_test.go` `TestOCIPushPullZotRoundTrip` / `startTestZot` | ORAS CLI and Zot binary | `//go:build integration` |
+| `internal/imagesearch_realcharts_integration_test.go` `TestRealChartContainerDetectionBaselineIntegration` | Helm CLI and network access to pinned chart archives (skips if unavailable) | `//go:build integration` |
 | `cmd/package_input_integration_test.go` `TestResolveKodpkgInputValidKodoci` | ORAS CLI | `//go:build integration` |
 | `cmd/populate_deploy_integration_test.go` `TestPopulateFromKodociInput`, `TestDeployKodociAutoDetectStillWorks` | ORAS CLI (with fake skopeo/helm/kubectl) | `//go:build integration` |
 | `features/integration.feature` | ORAS CLI | `@integration` (excluded from default Godog run) |
@@ -45,7 +49,7 @@ cluster.
 | Command / feature | Primary hermetic coverage | Integration coverage (optional) |
 |-------------------|---------------------------|---------------------------------|
 | `package` local/remote chart input, validation, flags | `cmd/validation_test.go`, `cmd/package_test.go`, `cmd/package_version_test.go`, `cmd/package_metadata_test.go`, `cmd/platform_test.go`, `cmd/latesttag_test.go` | `kod package --oci` needs ORAS; covered by wrapper integration tests |
-| Chart processing, subcharts, hints, image detection | `internal/chartpackaging_test.go`, `internal/subcharts_test.go`, `internal/hints_test.go`, `internal/hintsync_test.go`, `internal/imagesearch_baseline_test.go`, `internal/imagesearch_g2_test.go`, `internal/s04_test.go`, `internal/s05_test.go`, `internal/commentedvalues_test.go`, `internal/customhints_test.go`, `internal/globalhints_test.go`, `features/workflows.feature` | — |
+| Chart processing, subcharts, hints, image detection | `internal/chartpackaging_test.go`, `internal/subcharts_test.go`, `internal/hints_test.go`, `internal/hintsync_test.go`, `internal/imagesearch_baseline_test.go`, `internal/imagesearch_g2_test.go`, `internal/s04_test.go`, `internal/s05_test.go`, `internal/commentedvalues_test.go`, `internal/customhints_test.go`, `internal/globalhints_test.go`, `features/workflows.feature` | `TestRealChartContainerDetectionBaselineIntegration` (pinned real chart archives, opt-in and skipped when unavailable) |
 | `package` latest/digest/version policies | `internal/imageversion_test.go`, `internal/containerdigest_test.go`, `internal/containerimages_test.go`, `cmd/latesttag_test.go`, `cmd/digestconflict_test.go`, `features/workflows.feature` | — |
 | Platform/arch selection and archive naming | `internal/platform_test.go`, `cmd/platform_test.go`, `cmd/populate_deploy_test.go`, `cmd/oci_test.go`, `features/workflows.feature` | — |
 | `oci pack` | `cmd/validation_test.go`, `cmd/oci_test.go`, `internal/oci_test.go` (`TestPackOCIFromKodpkgRequiresOras`, `TestPackOCIFromKodpkgValidatesInputBeforeORAS`) | `TestPackOCIFromKodpkgWithORAS`, `features/integration.feature` |
