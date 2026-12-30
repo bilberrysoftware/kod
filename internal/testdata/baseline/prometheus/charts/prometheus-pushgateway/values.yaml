@@ -1,0 +1,7 @@
+global:
+  imagePullSecrets: []
+image:
+  registry: ""
+  repository: quay.io/example/pushgateway
+  tag: ""
+imagePullSecrets: []

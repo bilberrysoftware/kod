@@ -1,0 +1,5 @@
+apiVersion: v2
+name: prometheus-windows-exporter
+version: 0.12.6
+appVersion: "0.31.6"
+type: application

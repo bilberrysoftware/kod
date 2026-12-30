@@ -1,0 +1,5 @@
+apiVersion: v2
+name: redis-ha
+version: 4.34.11
+appVersion: "8.2.1"
+type: application

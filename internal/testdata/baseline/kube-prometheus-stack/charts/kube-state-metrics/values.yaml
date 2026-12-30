@@ -1,0 +1,5 @@
+image:
+  registry: registry.k8s.io
+  repository: example/kube-state-metrics
+  tag: ""
+imagePullSecrets: []

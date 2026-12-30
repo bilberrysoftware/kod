@@ -1,0 +1,4 @@
+image:
+  repository: docker.elastic.co/eck/eck-operator
+  tag: null
+  digest: null

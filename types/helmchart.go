@@ -1,5 +1,6 @@
 /*
 Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
 */
 package types
 
@@ -8,6 +9,7 @@ package types
  */
 type HelmChartDependency struct {
 	Name       string `yaml:"name"`
+	Alias      string `yaml:"alias,omitempty"`
 	Version    string `yaml:"version"`
 	Repository string `yaml:"repository"`
 }

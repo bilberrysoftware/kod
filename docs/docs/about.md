@@ -1,16 +1,19 @@
 # About kod
 
-The Kubernetes Offline Deployment (kod) tool allows you to package a helm chart or helmfile and their dependencies
-and publish them to a Kubernetes cluster in an offline, air-gapped, environment.
+The Kubernetes Offline Deployment (kod) tool allows you to package a Helm chart and its dependencies
+and publish them to a Kubernetes cluster in an offline, air-gapped environment. Helmfile support is planned
+for v0.4.0.
 
-This tool stays as close to `helm` and `helmfile` as possible, and tries not to introduce any side effects in how
+This tool stays as close to `helm` as possible (with `helmfile` planned), and tries not to introduce any side effects in how
 it operates. It does not hamper the deployer at all by restricting namespaces, container registries, or any
 other aspect of a deployment. It does not install any additional webhooks or CRD into the target Kubernetes cluster.
 All commands executed are outputted to the console, so you can choose to execute them yourself in future.
 
 kod will prefer the OCI container images and artifact format, but does support the legacy dockerv2 format but will
 use whatever format it finds in the source URL.
-`reglclient` is used for OCI registry interactions, and `skopeo` is used for dockerv2 registry interactions.
+The external ORAS CLI is used for optional OCI wrapper (`.kodoci`) registry interactions, and `skopeo` is used for
+container image registry interactions. Optional `.kodoci` OCI wrapper and registry operations require the external
+ORAS CLI v1.5.0 or later to be available on `PATH`; they are not needed for `.kodpkg`-only or `.kodapp`-only workflows.
 
 ## Motivation
 
@@ -53,8 +56,8 @@ A few key principles are at play in kod:-
 - Don't modify the target k8s environment
 - Handle any complexity as much as we can in the kod command itself
 - Allow overrides in a helm-friendly way where we need to customise behaviour to a package (E.g. when they use weird value names for container registry, repository, tag and digest)
-- Wrap other tools that do jobs well rather than create our own (E.g. skopeo, helm, helmfile, and the zot container registry)
-- Target the OCI container image format and artifact format and protocols as much as possible (COMING SOON IN v0.6.0)
+- Wrap other tools that do jobs well rather than create our own (E.g. skopeo, ORAS, helm, helmfile, and the zot container registry)
+- Target the OCI container image format and artifact format and protocols as much as possible (the optional `.kodoci` OCI wrapper is available now; broader OCI deployment-asset workflows are planned)
 - Ensure packages are self-describing, requiring no external information to 'just work'
 - Don't assume our container image sources are always public - allows a helm values override on packaging to target a local container registry (E.g. to fetch pre-scanned, authorised container images)
 
@@ -73,21 +76,22 @@ and may also specify a specific container image SHA256 hash in an image.digest p
 
 See the [Validated Charts page](./reference/validated.md) for a comprehensive list.
 
-Other automated mechanisms for finding container image references will be added over time. You will
-be able to override this in future for troublesome packages using a kod-hints.yaml file.
+Other automated mechanisms for finding container image references are added over time. For troublesome
+charts, supplement or override discovery with a chart-local `kod-hints.yaml` custom hints file, or use
+commented YAML image declarations in a `kod package -f` values file.
 
-The kod project will try and ensure that at least the top ten monthly viewed charts on artifacts hub always
-work OOTB. See [https://artifacthub.io/stats](https://artifacthub.io/stats) 
-(top right) for that list. We will also provide a mechanism and
-how-to for getting any helm chart working with kod using the hints file.
+The kod project tries to ensure that the top ten monthly viewed charts on Artifact Hub work out of the box.
+See [https://artifacthub.io/stats](https://artifacthub.io/stats) (top right) for that list. See the
+[Validated Charts page](./reference/validated.md) for current packaging and deployment support.
 
 ## Tools we use
 
 Rather than re-invent the wheel, we use and support a number of other opensource tools:-
 
 - [`skopeo`](https://github.com/containers/skopeo) for downloading and uploading container images via the docker v2 protocol
+- [`ORAS CLI`](https://oras.land/docs/installation) v1.5.0 or later for optional `.kodoci` OCI wrapper pack/unpack/push/pull/inspect operations on `PATH` (not needed for container image copying, which uses `skopeo`)
 - [`helm`](https://helm.sh/) for templating, packaging, and deploying the helm charts
-- [`helmfile`](https://helmfile.readthedocs.io/en/latest/) (Soon!) for sequencing the installations of multiple helm charts across namespaces
+- [`helmfile`](https://helmfile.readthedocs.io/en/latest/) (planned for v0.4.0) for sequencing the installations of multiple helm charts across namespaces
 - [`zot`](https://zotregistry.dev/) container and artifact registry as our target OCI registry for testing and validating kod. Other container registries are supported though
 
 Other tools are available... We just don't use them with kod. (E.g. `docker save`)
@@ -142,19 +146,10 @@ This is easy to do and quite common in GoLang CLI applications. (E.g. kubectl ex
 
 ### How do you do testing?
 
-We plan to use the [Concourse](https://concourse-ci.org/) CD tool for all testing, and to rebuild and retest when an upstream dependency
-changes. This lets us be completely hands-off for minor patch builds, whilst supporting and testing the latest
-versions of our tooling. We'll provide a link to our public pipelines once crafted. We will also use GitHub actions,
-but this is purely to carry out GoLang code checks and run unit tests for the CLI tool itself, not perform
-release build creation or carry out complex integration testing. Concourse is better suited to that.
-
-This is possible because Concourse is a declarative, dependency driven CD tool and builds when any upstream
-dependency changes. It doesn't rely on a code update from ourselves to instigate any of this version
-compatibility testing, instead watching for any upstream change, not just a change to our source code.
-
-Concourse is a 'generic thing runner' and can run on any platform, natively or in Kubernetes, providing a very
-rich build and test environment. We have Concourse runners on Windows, Mac, and Linux Ubuntu automating the creation
-and testing of our software against Kubernetes clusters and Ubuntu VMs.
+GitHub Actions runs a hermetic pull-request job (Go formatting, `go vet`, unit tests and Godog scenarios that need
+no external systems). Tests needing external tooling (ORAS, Zot, registries or clusters) are tagged `integration`
+and run separately/opt-in; see the [Testing and CI page](devguide/testing.md) and `integration-tests/kodoci/README.md`.
+We also run manual and VM-based validation against local registries and clusters.
 
 ### What's your background and why the choice of technologies?
 

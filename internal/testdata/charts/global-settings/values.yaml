@@ -1,0 +1,4 @@
+global:
+  imageRegistry: registry.example.internal
+  imagePullSecrets:
+    - name: root-pull-secret

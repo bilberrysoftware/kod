@@ -1,0 +1,5 @@
+image:
+  repository: ghcr.io/konpyutaika/docker-images/nifikop
+  tag: v1.18.0-release
+  imagePullSecrets:
+    enabled: false

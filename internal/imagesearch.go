@@ -1,3 +1,8 @@
+/*
+Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
+*/
+
 package internal
 
 import (
@@ -5,8 +10,28 @@ import (
 	"kod/types"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 )
+
+func imageValueAsString(value interface{}) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return strings.TrimSpace(typed)
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case float32:
+		return strconv.FormatFloat(float64(typed), 'f', -1, 32)
+	case int:
+		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
+	default:
+		return strings.TrimSpace(fmt.Sprint(typed))
+	}
+}
 
 /*
  * Find a container image reference directly below the given values.yaml element
@@ -27,7 +52,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 	vImageRepository := vImage["repository"] // TODO change this to be more dynamic in future versions
 	vImageRegistryStr := ""
 	if vImageRepository != nil {
-		vImageRepositoryStr := strings.TrimSpace(vImageRepository.(string))
+		vImageRepositoryStr := imageValueAsString(vImageRepository)
 		if vImageRepositoryStr != "" {
 			hint.RepositoryPath = "repository" // TODO change this to be more dynamic in future versions
 
@@ -42,7 +67,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					hint.DigestPath = "repository.@"
 				}
 			} else {
-				vImageDigestStr = vImageDigest.(string)
+				vImageDigestStr = imageValueAsString(vImageDigest)
 				hint.DigestPath = "digest"
 			}
 			if vImageRegistry == nil {
@@ -74,7 +99,7 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					//hint.RegistryPath = "repository./"
 				}
 			} else {
-				vImageRegistryStr = strings.TrimSpace(vImageRegistry.(string))
+				vImageRegistryStr = imageValueAsString(vImageRegistry)
 				hint.RegistryPath = "registry"
 				// It's possible to have a blank registry but have the registry in the repository flag (See prometheus/pushgateway)
 				if "" == vImageRegistryStr {
@@ -101,6 +126,14 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 				}
 			}
 			vImageTag := vImage["tag"] // TODO change this to be more dynamic in future versions
+			vImageTagKey := "tag"
+			if imageValueAsString(vImageTag) == "" {
+				// Some charts use a sibling release field (for example OPA Gatekeeper)
+				if releaseTag := vImage["release"]; releaseTag != nil && imageValueAsString(releaseTag) != "" {
+					vImageTag = releaseTag
+					vImageTagKey = "release"
+				}
+			}
 			vImageTagStr := ""
 			if vImageTag == nil {
 				// Get Tag from the last part of the repository (now that we've removed digest
@@ -111,8 +144,8 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					hint.TagPath = "repository.:"
 				}
 			} else {
-				vImageTagStr = strings.TrimSpace(vImageTag.(string))
-				hint.TagPath = "tag"
+				vImageTagStr = imageValueAsString(vImageTag)
+				hint.TagPath = vImageTagKey
 			}
 			// Last catch all for tag
 			if vImageTagStr == "" {
@@ -227,6 +260,7 @@ func FindContainerImagesByGlobalRegistryAndComponentName(chartDef types.HelmChar
 	vImageRegistryStr := ""
 	vImageRepositoryStr := ""
 	repositoryField := "imageNamespace"
+	registryField := "imageRegistry"
 	if vImageRegistry != nil {
 		vImageRegistryStr = strings.TrimSpace(vImageRegistry.(string))
 	}
@@ -240,14 +274,41 @@ func FindContainerImagesByGlobalRegistryAndComponentName(chartDef types.HelmChar
 			vImageRepositoryStr = strings.TrimSpace(vImageRepository.(string))
 		}
 	}
+	// Also support the Strimzi convention of top-level defaultImageRegistry,
+	// defaultImageRepository and defaultImageTag with component image.name values.
+	if vImageRegistryStr == "" {
+		if defaultRegistry := vImage["defaultImageRegistry"]; defaultRegistry != nil {
+			if value, ok := defaultRegistry.(string); ok {
+				vImageRegistryStr = strings.TrimSpace(value)
+				if vImageRegistryStr != "" {
+					registryField = "defaultImageRegistry"
+				}
+			}
+		}
+	}
+	if vImageRepositoryStr == "" {
+		if defaultRepository := vImage["defaultImageRepository"]; defaultRepository != nil {
+			if value, ok := defaultRepository.(string); ok {
+				vImageRepositoryStr = strings.TrimSpace(value)
+				if vImageRepositoryStr != "" {
+					repositoryField = "defaultImageRepository"
+				}
+			}
+		}
+	}
 	if vImageRegistryStr == "" || vImageRepositoryStr == "" {
 		// Not a valid match, return
 		fmt.Println(" - Evaluation looking for top level imageRegistry AND (imageRepository OR imageNamespace) is negative. Skipping container search for this discovery method.")
 		return nil
 	}
+	tagChartDef := chartDef
+	if defaultTag := vImage["defaultImageTag"]; defaultTag != nil {
+		if value, ok := defaultTag.(string); ok && strings.TrimSpace(value) != "" {
+			tagChartDef.AppVersion = strings.TrimSpace(value)
+		}
+	}
 	// Then search for COMPONENT.image.name
-	// TODO look for non blank overrides, COMPONENT.image.tag and COMPONENT.image.digest, or default to Chart.AppVersion
-	return FindContainerImageByComponentNameSearchGivenPath(chartDef, parentPath, valuesMap, "imageRegistry", vImageRegistryStr, repositoryField, vImageRepositoryStr, containers, hints)
+	return FindContainerImageByComponentNameSearchGivenPath(tagChartDef, parentPath, valuesMap, registryField, vImageRegistryStr, repositoryField, vImageRepositoryStr, containers, hints)
 }
 
 /*

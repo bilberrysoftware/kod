@@ -1,0 +1,10 @@
+# Minimal offline Keycloak configuration for the codecentric/keycloakx chart.
+# The chart requires an explicit command to start Keycloak and a database
+# configuration; dev-file keeps validation self-contained without external storage.
+command:
+  - "/opt/keycloak/bin/kc.sh"
+  - "start"
+  - "--http-port=8080"
+  - "--hostname-strict=false"
+database:
+  vendor: dev-file

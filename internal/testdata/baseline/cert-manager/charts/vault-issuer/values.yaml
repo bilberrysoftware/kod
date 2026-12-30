@@ -1,0 +1,6 @@
+imageRegistry: quay.io
+imageNamespace: jetstack
+image:
+  repository: ""
+  name: vault-issuer
+  tag: v0.2.1

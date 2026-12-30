@@ -1,0 +1,10 @@
+standard:
+  image:
+    registry: docker.io
+    repository: example/ignored-app
+    tag: "9.9.9"
+app:
+  containerRef:
+    registryBase: quay.io
+    repoName: example/special-app
+    version: "1.2.3"

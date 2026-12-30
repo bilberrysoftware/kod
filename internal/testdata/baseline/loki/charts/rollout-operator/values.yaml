@@ -1,0 +1,5 @@
+image:
+  registry: docker.io
+  repository: grafana/rollout-operator
+  tag: ""
+imagePullSecrets: []

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: rollout-operator
+version: 0.52.0
+appVersion: "v0.40.0"
+type: application
+dependencies:
+  - name: crds
+    version: 0.1.0
+    repository: ""

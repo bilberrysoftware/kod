@@ -1,0 +1,12 @@
+imagePullSecrets: []
+server:
+  image:
+    registry: ""
+    repository: quay.io/example/prometheus
+    tag: ""
+configmapReload:
+  prometheus:
+    image:
+      registry: quay.io
+      repository: example/prometheus-config-reloader
+      tag: v0.90.1

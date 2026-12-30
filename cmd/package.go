@@ -1,5 +1,6 @@
 /*
 Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
 */
 package cmd
 
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -24,21 +26,68 @@ import (
 
 var chartPath string
 var chartRegistry string
+var chartVersion string
+var hideRegistries []string
+var packageOCI bool
+var packageAllowLatestTag bool
+var packageTargetOS string
+var packageTargetArch string
+var packageWrongArchWarnOnly bool
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
 	Use:   "package",
 	Short: "Packages an individual Helm chart or helmfile",
+	Args:  cobra.NoArgs,
 	Long: `Creates a deployable package archive consistent of the helm chart or helm file
 and all of its constituent container images.
+
+Container images using the 'latest' tag (or an absent tag resolving to latest) are
+rejected by default; pass --allow-latest-tag to allow them explicitly. If a package
+uses multiple tags or digests of the same container image repository, Kod prints a
+warning and continues.
+
+Target OS/architecture default to the local CLI platform; use --arch/--os to package for one
+other target platform. Generated .kodpkg/.kodoci filenames include -<os>-<arch>.
+Images without the target architecture fail by default; --wrong-arch-warn-only downgrades
+that to a warning.
 
 Examples:
   kod package -c ./charts/my-local-chart-folder                                     # Packages from a local unzipped Helm chart folder
   kod package -c ./charts/my-local-chart.tgz                                        # Packages from a local Helm chart archive tgz file
   kod package -r https://ot-container-kit.github.io/helm-charts/ -c redis-operator  # Packages from a remote HTTPS based Helm chart repository
   kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop                   # Packages from a remote OCI based registry
+  kod package -c ./charts/my-local-chart --oci                                      # Also writes a local OCI wrapper (.kodoci)
+  kod package -c ./charts/my-local-chart -H 'myinternalregistry.local'              # Hide matching registry hostname in packaged output
+  kod package -c ./charts/my-local-chart -H 'internal.local' -H '.*'                 # Repeatable regex entries; .* hides all registries
+  kod package -r oci://ghcr.io/prometheus-community/charts/prometheus --chart-version 29.4.0  # Pin a chart version from an OCI repository
+  kod package -c ./charts/my-local-chart --chart-version 1.2.3                       # Validate the version of a local chart
+  kod package -c ./charts/my-local-chart --os linux --arch arm64                     # Package for one target platform (linux-arm64)
+  kod package -c ./charts/my-local-chart --arch arm64 --wrong-arch-warn-only         # Warn instead of failing on unavailable image architecture
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if err := validatePackageInputs(packageInputs{
+			ChartPath:         chartPath,
+			ChartRegistry:     chartRegistry,
+			ChartVersion:      chartVersion,
+			ChartVersionSet:   cmd.Flags().Changed("chart-version"),
+			ValuesFiles:       valuesFiles,
+			HideRegistries:    hideRegistries,
+			PackageOCI:        packageOCI,
+			TargetOS:          packageTargetOS,
+			TargetOSSet:       cmd.Flags().Changed("os"),
+			TargetArch:        packageTargetArch,
+			TargetArchSet:     cmd.Flags().Changed("arch"),
+			WrongArchWarnOnly: packageWrongArchWarnOnly,
+		}); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		targetOS, targetArch, targetErr := internal.ResolveTargetPlatform(packageTargetOS, packageTargetArch, cmd.Flags().Changed("os"), cmd.Flags().Changed("arch"))
+		if targetErr != nil {
+			fmt.Println("Error:", targetErr)
+			os.Exit(1)
+		}
 
 		// sanity check that our dependent commands exist
 		if !internal.CommandExists("skopeo") {
@@ -49,8 +98,20 @@ Examples:
 			fmt.Println("helm not installed. Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
+		if packageOCI {
+			if err := internal.CheckOrasVersion(); err != nil {
+				fmt.Println("Error: --oci requires the ORAS CLI:", err)
+				os.Exit(1)
+			}
+		}
 
-		// TODO sanity check parameter values
+		registryRegexp, hideRegistryErrors := compileHideRegistryRegexps(hideRegistries)
+		for _, msg := range hideRegistryErrors {
+			fmt.Println(msg)
+		}
+		if len(hideRegistryErrors) > 0 {
+			os.Exit(1)
+		}
 
 		// Default chartFolder to chartPath
 		chartFolder := chartPath
@@ -73,7 +134,7 @@ Examples:
 			//   - helm install nifikop oci://ghcr.io/konpyutaika/helm-charts/nifikop --namespace=nifi --version 0.13.0 ...
 
 			// Generate temporary file name
-			predNameString := chartRegistry + chartPath
+			predNameString := chartDownloadKey(chartRegistry, chartPath, chartVersion)
 			h := sha256.New()
 			h.Write([]byte(predNameString))
 			predictableNameHash := h.Sum(nil)
@@ -144,7 +205,7 @@ Examples:
 					//}
 
 					// Now save the chart to our temporary archive
-					helmPullExec := exec.Command("helm", "pull", predictableName+"/"+chartPath, "--untar", "--untardir", chartFolder)
+					helmPullExec := exec.Command("helm", helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
 					fmt.Println("Executing", helmPullExec.String())
 					var helmPullOutput internal.SaveOutput
 					helmPullOutput.Prefix = "\xF0\x9F\x8C\x90 "
@@ -187,7 +248,7 @@ Examples:
 					if nil == err {
 						fmt.Println("Chart folder already exists. Skipping download. Folder:", chartFolder)
 					} else {
-						helmPullExec := exec.Command("helm", "pull", chartRegistry, "--untar", "--untardir", chartFolder)
+						helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
 						fmt.Println("Executing", helmPullExec.String())
 						helmPullOutput, err := helmPullExec.Output()
 						if err != nil {
@@ -263,12 +324,22 @@ Examples:
 		}
 		topLevelResult := types.HelmChartProcessingResult{}
 		folderName, chartDef, err := internal.ProcessChartFolder(valuesFiles, "", true, absChartFolder, true, &topLevelResult)
+		if versionErr := validatePackageChartVersion(chartVersion, chartDef); versionErr != nil {
+			fmt.Println("Error:", versionErr)
+			os.Exit(1)
+		}
 
 		containerList := types.ContainerImageList{}
 		internal.PopulateContainerList(&containerList, &topLevelResult)
 
 		//tempPath := filepath.Join(os.TempDir(), folderName)
 		tempPath := folderName // already created for us by above call
+
+		hideMatchedRegistriesInContainers(containerList.Containers, registryRegexp)
+		if err := rewriteHintsFilesForHiddenRegistries(filepath.Join(tempPath, "charts"), registryRegexp); err != nil {
+			fmt.Println("Error rewriting hints files for hidden registries:", err)
+			os.Exit(1)
+		}
 
 		// TODO ensure we only mention each container image once in containers
 		// Some things like Kafka, kube-prometheus-stack use the same container image with different runtime settings, and refer to it multiple times in the same chart
@@ -283,49 +354,72 @@ Examples:
 			os.Exit(1)
 		}
 		for ctrIdx, ctr := range containerList.Containers {
-			cf := filepath.Join(ctrFolder, ctr.Registry)
+			declaredDigest := strings.TrimSpace(ctr.Digest)
+			// Correct missing ctr.Registry first
+
+			// try to inspect the container image now to list available tags
+			// WARNING: Not specifying a version actually looks for a 'latest' tag, you MUST specify a version if known
+			if "" == ctr.Registry {
+				slashIdx := strings.Index(ctr.Repository, "/")
+				needsFqdn := -1 == slashIdx
+				fmt.Println(fmt.Sprintf("DEBUG: slash Index: '%d'", slashIdx))
+				if !needsFqdn {
+					strToCompare := ctr.Repository[:slashIdx]
+					//var fqdnRE = regexp.MustCompile("(?=^.{4,253}$)(^((?!-)[a-zA-Z0-9-]{1,63}(?<!-)\\.)+[a-zA-Z]{2,63}$)") // FAILS TO COMPILE IN GOLANG REGEXP
+					var fqdnRE = regexp.MustCompile("^[a-zA-Z0-9._-]+[a-zA-Z0-9](\\.[a-zA-Z0-9._-]+[a-zA-Z0-9])+$")
+					needsFqdn = !fqdnRE.MatchString(strToCompare)
+					fmt.Println(fmt.Sprintf("DEBUG: strToCompare: '%s' matched? %t", strToCompare, needsFqdn))
+				}
+				if needsFqdn {
+					fmt.Println(fmt.Sprintf("WARNING: Container registry blank for %s. Defaulting to docker.io", ctr.Repository))
+					ctr.Registry = "docker.io"
+				}
+			}
+
+			sourceRegistry := ctr.Registry
+			if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
+				ctr.Registry = "" // hide registry hostname from package YAML and archive path
+			}
+			containerList.Containers[ctrIdx] = ctr
+
+			cf := ctrFolder
+			if "" != ctr.Registry {
+				cf = filepath.Join(ctrFolder, ctr.Registry)
+			}
 			ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
 			_, err = os.Stat(ctrFile)
 			if err == nil {
-				fmt.Println("Container folder exists, skipping skopeo copy to", ctrFile)
+				if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", packageAllowLatestTag); policyErr != nil {
+					fmt.Println("Error:", policyErr)
+					os.Exit(1)
+				}
+				if conflictErr := checkExistingImageDigestConflict("docker-archive:"+ctrFile, "", ctrFile, containerImageReference(types.ContainerImage{Registry: sourceRegistry, Repository: ctr.Repository, Tag: ctr.Tag}), declaredDigest); conflictErr != nil {
+					fmt.Println("Error:", conflictErr)
+					os.Exit(1)
+				}
+				fmt.Println("Container file exists, skipping skopeo copy to", ctrFile)
 			} else {
 				parent := filepath.Dir(ctrFile)
 				err = os.MkdirAll(parent, os.ModePerm)
 				if err != nil {
-					fmt.Println("Error creating container folder:", ctrFile, "error:", err)
+					fmt.Println("Error creating container file:", ctrFile, "error:", err)
 					os.Exit(1)
 				}
 
-				// try to inspect the container image now to list available tags
-				// WARNING: Not specifying a version actually looks for a 'latest' tag, you MUST specify a version if known
-				if "" == ctr.Registry {
-					slashIdx := strings.Index(ctr.Repository, "/")
-					needsFqdn := -1 == slashIdx
-					fmt.Println(fmt.Sprintf("DEBUG: slash Index: '%d'", slashIdx))
-					if !needsFqdn {
-						strToCompare := ctr.Repository[:slashIdx]
-						//var fqdnRE = regexp.MustCompile("(?=^.{4,253}$)(^((?!-)[a-zA-Z0-9-]{1,63}(?<!-)\\.)+[a-zA-Z]{2,63}$)") // FAILS TO COMPILE IN GOLANG REGEXP
-						var fqdnRE = regexp.MustCompile("^[a-zA-Z0-9._-]+[a-zA-Z0-9](\\.[a-zA-Z0-9._-]+[a-zA-Z0-9])+$")
-						needsFqdn = !fqdnRE.MatchString(strToCompare)
-						fmt.Println(fmt.Sprintf("DEBUG: strToCompare: '%s' matched? %t", strToCompare, needsFqdn))
-					}
-					if needsFqdn {
-						fmt.Println(fmt.Sprintf("WARNING: Container registry blank for %s. Defaulting to docker.io", ctr.Repository))
-						ctr.Registry = "docker.io"
-					}
-				}
-				imageUnversionedPath := "docker://" + ctr.Registry + "/" + ctr.Repository
+				imageUnversionedPath := "docker://" + sourceRegistry + "/" + ctr.Repository
 				imagePath := imageUnversionedPath
+				requestedTag := ctr.Tag
+				inspectedTag := ctr.Tag
 				if ctr.Tag != "" {
 					imagePath += ":" + ctr.Tag
 				}
-				skopeoInspectExec := exec.Command("skopeo", "inspect", imagePath)
+				skopeoInspectExec := exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
 				fmt.Println("Executing", skopeoInspectExec.String())
 				var skopeoInspectOutput internal.SaveOutput
 				skopeoInspectOutput.NoEchoToStdOut = true
 				skopeoInspectExec.Stdin = os.Stdin
 				skopeoInspectExec.Stdout = &skopeoInspectOutput
-				skopeoInspectExec.Stderr = os.Stderr
+				skopeoInspectExec.Stderr = &skopeoInspectOutput
 				err = skopeoInspectExec.Run()
 				// if this fails, try version prepended with 'v' (Thank kube-state-metrics for this workaround)
 				if err != nil {
@@ -338,10 +432,10 @@ Examples:
 						imagePath = imageUnversionedPath + ":v" + ctr.Tag
 					}
 					skopeoInspectOutput.Clear()
-					skopeoInspectExec = exec.Command("skopeo", "inspect", imagePath)
+					skopeoInspectExec = exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
-					skopeoInspectExec.Stderr = os.Stderr
+					skopeoInspectExec.Stderr = &skopeoInspectOutput
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						msg := ""
@@ -354,6 +448,7 @@ Examples:
 								ctr.Repository, ctr.Tag, "v"+ctr.Tag)
 							ctr.Tag = "v" + ctr.Tag
 						}
+						inspectedTag = ctr.Tag
 						warnings = append(warnings, types.ComplianceWarning{
 							Type:      types.ReferencedTypeHelmChart,
 							Reference: chartDef.Name + ":" + chartDef.Version,
@@ -369,10 +464,10 @@ Examples:
 					fmt.Println("Attempting workaround of using 'latest' version...")
 					skopeoInspectOutput.Clear()
 					imagePath = imageUnversionedPath + ":latest"
-					skopeoInspectExec = exec.Command("skopeo", "inspect", imagePath)
+					skopeoInspectExec = exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
-					skopeoInspectExec.Stderr = os.Stderr
+					skopeoInspectExec.Stderr = &skopeoInspectOutput
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						warnings = append(warnings, types.ComplianceWarning{
@@ -383,6 +478,7 @@ Examples:
 							Detail: skopeoInspectOutput.String(),
 						})
 						ctr.Tag = "latest"
+						inspectedTag = "latest"
 						ctrFile = filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 					}
 				}
@@ -392,10 +488,10 @@ Examples:
 					fmt.Println("Attempting workaround of using 'master' version...")
 					skopeoInspectOutput.Clear()
 					imagePath = imageUnversionedPath + ":master"
-					skopeoInspectExec = exec.Command("skopeo", "inspect", imagePath)
+					skopeoInspectExec = exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
-					skopeoInspectExec.Stderr = os.Stderr
+					skopeoInspectExec.Stderr = &skopeoInspectOutput
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						warnings = append(warnings, types.ComplianceWarning{
@@ -406,12 +502,26 @@ Examples:
 							Detail: skopeoInspectOutput.String(),
 						})
 						ctr.Tag = "master"
+						inspectedTag = "master"
 						ctrFile = filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 					}
 				}
 				// If this fails, give up
 				var inspectWorked = true
 				if err != nil {
+					if internal.IsWrongArchitectureMessage(skopeoInspectOutput.String()) {
+						imageRef := sourceRegistry + "/" + ctr.Repository
+						if ctr.Tag != "" {
+							imageRef += ":" + ctr.Tag
+						}
+						archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
+						if packageWrongArchWarnOnly {
+							fmt.Println("WARNING:", archErr, "(continuing because --wrong-arch-warn-only was set)")
+						} else {
+							fmt.Println("Error:", archErr, "(use --wrong-arch-warn-only to warn and continue)")
+							os.Exit(1)
+						}
+					}
 					fmt.Println("Error inspecting skopeo image:", ctrFile, "at url:", imagePath, "error:", err, "details:", skopeoInspectOutput.String())
 					warnings = append(warnings, types.ComplianceWarning{
 						Type:      types.ReferencedTypeHelmChart,
@@ -429,6 +539,56 @@ Examples:
 					err = yaml.Unmarshal(skopeoInspectOutput.SavedOutput, &inspectData)
 					if err != nil {
 						fmt.Println("Error unmarshaling inspect result:", ctrFile, "error:", err)
+						os.Exit(1)
+					}
+					// Choose the requested version, latest, or first listed (most recent) tag
+					// from the registry's RepoTags, then inspect that tag for its digest before copy.
+					selectedTag := internal.SelectContainerTagFromInspect(requestedTag, inspectData)
+					if selectedTag != "" && selectedTag != inspectedTag {
+						selectedImagePath := imageUnversionedPath + ":" + selectedTag
+						selectedInspectOutput := internal.SaveOutput{NoEchoToStdOut: true}
+						selectedInspectExec := exec.Command("skopeo", skopeoInspectPlatformArgs(selectedImagePath, targetOS, targetArch)...)
+						fmt.Println("Executing", selectedInspectExec.String())
+						selectedInspectExec.Stdin = os.Stdin
+						selectedInspectExec.Stdout = &selectedInspectOutput
+						selectedInspectExec.Stderr = &selectedInspectOutput
+						if selectedErr := selectedInspectExec.Run(); selectedErr != nil {
+							fmt.Println("WARNING: Could not inspect selected tag", selectedTag, "at url:", selectedImagePath, "error:", selectedErr, "details:", selectedInspectOutput.String())
+						} else {
+							selectedInspectData := types.SkopeoInspectResult{}
+							if selectedErr := yaml.Unmarshal(selectedInspectOutput.SavedOutput, &selectedInspectData); selectedErr != nil {
+								fmt.Println("WARNING: Could not unmarshal inspect result for selected tag", selectedTag, "error:", selectedErr)
+							} else {
+								if requestedTag != "" && selectedTag != requestedTag {
+									warnings = append(warnings, types.ComplianceWarning{
+										Type:      types.ReferencedTypeHelmChart,
+										Reference: chartDef.Name + ":" + chartDef.Version,
+										Message: fmt.Sprintf("You are incorrectly using a container tag version for '%s' of '%s' when it should be '%s'. Please fix this.",
+											ctr.Repository, requestedTag, selectedTag),
+										Detail: selectedInspectOutput.String(),
+									})
+								}
+								inspectData = selectedInspectData
+								ctr.Tag = selectedTag
+								inspectedTag = selectedTag
+							}
+						}
+					}
+					imageRefForArch := sourceRegistry + "/" + ctr.Repository
+					if ctr.Tag != "" {
+						imageRefForArch += ":" + ctr.Tag
+					}
+					if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
+						if packageWrongArchWarnOnly {
+							fmt.Println("WARNING:", archErr.Error(), "(continuing because --wrong-arch-warn-only was set)")
+						} else {
+							fmt.Println("Error:", archErr.Error(), "(use --wrong-arch-warn-only to warn and continue)")
+							os.Exit(1)
+						}
+					}
+					suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
+					if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
+						fmt.Println("Error:", policyErr)
 						os.Exit(1)
 					}
 					// If Digest already set, validate the digest is the SAME
@@ -455,27 +615,53 @@ Examples:
 						fmt.Println("Container folder exists, skipping skopeo copy to", ctrFile)
 					} else {
 						// Now invoke skopeo - skopeo copy docker://quay.io/buildah/stable docker-archive:///tmp/kod-redis-1.2.3/containers/docker.io/redis/1.2.3
-						srcPath := "docker://" + ctr.Registry + "/" + ctr.Repository + ":" + ctr.Tag
+						srcPath := "docker://" + sourceRegistry + "/" + ctr.Repository + ":" + ctr.Tag
 						if ctr.Digest != "" {
-							srcPath = "docker://" + ctr.Registry + "/" + ctr.Repository + "@" + ctr.Digest
+							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + "@" + ctr.Digest
 						}
-						skopeoExec := exec.Command("skopeo", "copy", srcPath, "docker-archive:"+ctrFile, "--retry-times", "5")
+						skopeoExec := exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
 						var skopeoOutput internal.SaveOutput
 						skopeoOutput.Prefix = "\xF0\x9F\x9A\xA2 "
 						skopeoExec.Stdin = os.Stdin
 						skopeoExec.Stdout = &skopeoOutput
-						skopeoExec.Stderr = os.Stderr
+						skopeoExec.Stderr = &skopeoOutput
 						fmt.Println("Executing", skopeoExec.String())
 						err := skopeoExec.Run()
 						if err != nil {
 							fmt.Println("Error running skopeo copy:", err, "details:", skopeoOutput.String())
+							if internal.IsWrongArchitectureMessage(skopeoOutput.String()) {
+								imageRef := sourceRegistry + "/" + ctr.Repository
+								if ctr.Tag != "" {
+									imageRef += ":" + ctr.Tag
+								}
+								archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
+								if packageWrongArchWarnOnly {
+									fmt.Println("WARNING:", archErr, "(continuing because --wrong-arch-warn-only was set)")
+								} else {
+									fmt.Println("Error:", archErr, "(use --wrong-arch-warn-only to warn and continue)")
+									os.Exit(1)
+								}
+							}
+							if !packageAllowLatestTag && declaredDigest == "" {
+								imageRef := sourceRegistry + "/" + ctr.Repository
+								suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
+								msg := fmt.Sprintf("container image %q copy failed and fallback to the 'latest' tag is disabled", imageRef)
+								if suggestedTag != "" {
+									msg += fmt.Sprintf("; pin a specific tag (for example %q)", suggestedTag)
+								} else {
+									msg += "; pin a specific version tag or digest"
+								}
+								msg += ", or pass --allow-latest-tag to allow it"
+								fmt.Println("Error:", msg)
+								os.Exit(1)
+							}
 							fmt.Println("Trying backup approach of using tag 'latest' (Needed for many Bitnami container images)")
-							srcPath = "docker://" + ctr.Registry + "/" + ctr.Repository + ":latest"
+							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + ":latest"
 							skopeoOutput.Clear()
-							skopeoExec = exec.Command("skopeo", "copy", srcPath, "docker-archive:"+ctrFile, "--retry-times", "5")
+							skopeoExec = exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
 							skopeoExec.Stdin = os.Stdin
 							skopeoExec.Stdout = &skopeoOutput
-							skopeoExec.Stderr = os.Stderr
+							skopeoExec.Stderr = &skopeoOutput
 							fmt.Println("Executing", skopeoExec.String())
 
 							err = skopeoExec.Run()
@@ -516,15 +702,18 @@ Examples:
 			// TODO if there's an error, delete the folder so it downloads on the next execution
 		}
 
+		for _, versionWarning := range internal.DetectContainerVersionWarnings(containerList.Containers) {
+			fmt.Println(versionWarning.Message())
+		}
+		containerList.Containers = internal.DeduplicateContainerImages(containerList.Containers)
+		if err := internal.SynchroniseHintsWithContainers(filepath.Join(tempPath, "charts"), containerList.Containers); err != nil {
+			fmt.Println("Error synchronising hints files with packaged containers:", err)
+			os.Exit(1)
+		}
+
 		// Now write our summary file - done here so container digests are known
 		fmt.Println("Writing kod package file...")
-		pkgDef := types.Package{
-			Name:       chartDef.Name,
-			Version:    chartDef.Version,
-			Type:       "helm",
-			Sources:    chartDef.Sources,
-			Containers: containerList.Containers,
-		}
+		pkgDef := newPackageDefinition(chartDef, containerList.Containers, targetArch)
 		pkgBytes, err := yaml.Marshal(pkgDef)
 		if err != nil {
 			fmt.Println("Error marshalling kod-package.yaml", err)
@@ -539,11 +728,7 @@ Examples:
 		fmt.Println("Written package definition to temporary file", packageFilePath)
 
 		fmt.Println("Writing compliance report file...")
-		warnBytes, err := yaml.Marshal(types.ComplianceReport{
-			GeneratedBy:        "kod",
-			Generated:          time.Now().Format(time.RFC3339),
-			ComplianceWarnings: warnings,
-		})
+		warnBytes, err := yaml.Marshal(newComplianceReport(time.Now().Format(time.RFC3339), warnings))
 		if err != nil {
 			fmt.Println("Error marshalling kod-compliance-report.yaml", err)
 			os.Exit(1)
@@ -560,7 +745,7 @@ Examples:
 
 		//firstFolder := filepath.Base(folderName)
 		firstFolder := "kod-" + chartDef.Name + "-" + chartDef.Version
-		packagePath := filepath.Join(os.TempDir(), "kod-"+chartDef.Name+"-"+chartDef.Version+".kodpkg")
+		packagePath := internal.ArchiveFilenameForPlatform(filepath.Join(os.TempDir(), "kod-"+chartDef.Name+"-"+chartDef.Version+".kodpkg"), targetOS, targetArch)
 
 		// Using tar command as a much faster option than the archives module
 		// Also added progress dots as per DoUnpack command use of tar
@@ -623,6 +808,21 @@ Examples:
 		}
 
 		fmt.Println("Package written to", packagePath)
+		if packageOCI {
+			fmt.Println("Creating OCI wrapper (.kodoci) ...")
+			ociResult, ociErr := internal.PackOCIFromKodpkg(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", internal.OCIPackOptions{
+				Architecture:       targetArch,
+				ArchitectureSource: "package",
+				CreatorVersion:     version,
+				PlatformFilename:   true,
+			})
+			if ociErr != nil {
+				fmt.Println("Error creating OCI wrapper:", ociErr)
+				os.Exit(1)
+			}
+			fmt.Println("OCI wrapper written to", ociResult.OutputPath)
+			fmt.Println("OCI manifest digest:", ociResult.ManifestDigest)
+		}
 		fmt.Println("Done.")
 	},
 }
@@ -641,5 +841,67 @@ func init() {
 	// packageCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	packageCmd.Flags().StringVarP(&chartPath, "chart", "c", ".", "Folder path containing the local helm chart to package, or the repository path if a remote chart (See -r)")
 	packageCmd.Flags().StringVarP(&chartRegistry, "registry", "r", "", "Registry URL of helm or OCI repo if the chart is remote")
+	packageCmd.Flags().StringVarP(&chartVersion, "chart-version", "v", "", "Helm chart version to package (for HTTPS/OCI repositories and to validate a pinned local chart version)")
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "The helm values file(s) to use to baseline a deployment during the packaging process")
+	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
+	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
+	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	packageCmd.Flags().StringVar(&packageTargetOS, "os", runtime.GOOS, "Target operating system for the package and generated filename suffix (one platform per invocation)")
+	packageCmd.Flags().StringVar(&packageTargetArch, "arch", runtime.GOARCH, "Target architecture for the package and generated filename suffix (one architecture per invocation; --arch=all is not supported)")
+	packageCmd.Flags().BoolVar(&packageWrongArchWarnOnly, "wrong-arch-warn-only", false, "Warn instead of failing when a requested container image does not support the target platform")
+}
+
+func chartDownloadKey(registry, chartPath, version string) string {
+	key := registry + chartPath
+	if version = strings.TrimSpace(version); version != "" {
+		key += "@" + version
+	}
+	return key
+}
+
+func appendChartVersionArgs(args []string, version string) []string {
+	if version = strings.TrimSpace(version); version != "" {
+		args = append(args, "--version", version)
+	}
+	return args
+}
+
+func helmPullArgs(chartRef, chartFolder, version string) []string {
+	args := []string{"pull", chartRef}
+	args = appendChartVersionArgs(args, version)
+	return append(args, "--untar", "--untardir", chartFolder)
+}
+
+func validatePackageChartVersion(requestedVersion string, chartDef types.HelmChart) error {
+	requestedVersion = strings.TrimSpace(requestedVersion)
+	if requestedVersion == "" {
+		return nil
+	}
+	if chartDef.Version != requestedVersion {
+		return fmt.Errorf("chart %q version is %q but --chart-version requested %q", chartDef.Name, chartDef.Version, requestedVersion)
+	}
+	return nil
+}
+
+// compileHideRegistryRegexps validates and compiles the --hide-registries patterns.
+func compileHideRegistryRegexps(registries []string) ([]*regexp.Regexp, []string) {
+	var registryRegexp []*regexp.Regexp
+	var errs []string
+	for _, reg := range registries {
+		if strings.TrimSpace(reg) == "" {
+			errs = append(errs, "ERROR: --hide-registries REGISTRY must not be empty")
+			continue
+		}
+		if strings.HasPrefix(reg, "https://") || strings.HasPrefix(reg, "http://") || strings.HasPrefix(reg, "oci://") {
+			errs = append(errs, "ERROR: --hide-registries REGISTRY must not start with https:// or http:// or oci://")
+			continue
+		}
+		re, err := regexp.Compile("^" + reg + "$")
+		if err != nil {
+			errs = append(errs, "Error compiling hide-registries regexp, registry: "+reg+", error: "+err.Error())
+			continue
+		}
+		registryRegexp = append(registryRegexp, re)
+	}
+	return registryRegexp, errs
 }

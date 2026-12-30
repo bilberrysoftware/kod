@@ -1,0 +1,242 @@
+# Command input validation
+
+Kod validates command inputs in a shared preflight layer before running external
+tools (`skopeo`, `helm` and, where noted, ORAS) or starting side effects such as
+copying images or writing archives.
+Validation failures print an actionable error and exit non-zero without leaving
+partial `.kodpkg`, `.kodoci` or `.kodapp` files.
+
+The shared helpers live in `cmd/validation.go`; command-specific checks run at the
+start of each command's `Run` function, before dependency checks, registry login,
+unpacking or archive creation. Existing valid commands and documented defaults are
+unchanged.
+
+## Command input inventory
+
+| Command | Input | Required | Default | Validation and sensible rules |
+|---------|-------|----------|---------|-------------------------------|
+| `package` | `-c/--chart` | yes (value) | `.` | Local path must exist and be a directory, `.tgz` or `.tar.gz`; for remote `-r`, must be a chart name/path (not `.`) for `https://`/`http://` and must not contain traversal or unsupported characters |
+| `package` | `-r/--registry` | no | (local chart) | If present must start with `https://`, `http://` or `oci://`, have a host, include the chart path for `oci://`, and contain no credentials, query or fragment |
+| `package` | `-v/--chart-version` | no | none | If provided must be non-empty, without leading/trailing whitespace, whitespace, control characters, `/`, `\\`, leading `-` or `..`; local charts are also checked against `Chart.yaml` |
+| `package` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
+| `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
+| `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
+| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images; default rejects them with a pinned-tag suggestion |
+| `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
+| `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
+| `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
+| `oci pack` | `-p/--package` | yes | none | Existing regular `.kodpkg` file |
+| `oci pack` | `-o/--output` | no | beside input as `.kodoci` | If provided must end in `.kodoci` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename OS (or local CLI OS) and selected arch |
+| `oci pack` | `--arch` | no | inferred | If provided must be non-empty and a supported architecture/alias; must agree with package top-level `arch` when present; `-<os>-<arch>` is applied to the generated `.kodoci` filename |
+| `oci unpack` | `-p/--package` | yes | none | Existing regular `.kodoci` file |
+| `oci unpack` | `-o/--output` | no | `.` | If it exists it must be a directory, not a file |
+| `oci push` | `-p/--package` | yes | none | Existing regular `.kodoci` file |
+| `oci push` | destination argument | yes, exactly one | none | `registry/repo:tag` reference; tag required, digest not accepted, no scheme or credentials; validated by the shared OCI reference validator |
+| `oci push` | `--registry-config` | no | none | If provided must be an existing regular file |
+| `oci push` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS after local wrapper validation |
+| `oci pull` | source argument | yes, exactly one | none | `registry/repo[:tag|@sha256:digest]` reference; tag or digest required, no scheme or credentials |
+| `oci pull` | `-o/--output` | no | `kod-<name>-<version>-<os>-<arch>.kodoci` | If provided must end in `.kodoci`, must not exist, and must not be a directory; `-<os>-<arch>` is appended before the extension |
+| `oci pull` | `--registry-config` | no | none | Existing regular file if provided |
+| `oci pull` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS |
+| `oci inspect` | `-p/--package` | yes | none | Existing regular `.kodoci` file; offline |
+| `oci inspect` | `--json` | no | `false` | Boolean output selector |
+| `populate` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected as already populated |
+| `populate` | `-r/--registry` | yes | none | Host or `http://`/`https://` URL with optional port; no credentials, query, fragment or path |
+| `populate` | `-j/--project` | no | `kod/containers` | If provided must have valid non-empty path segments (no `.`/`..`), no whitespace/control characters or `\\?#@:` |
+| `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>-<os>-<arch>.kodapp` | If provided must end in `.kodapp` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename platform (or local CLI OS) and package `arch` |
+| `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
+| `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
+| `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
+| `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |
+| `deploy` | `-n/--namespace` | no | `default` | Valid DNS-1123 label, maximum 63 characters |
+| `deploy` | `-r/--registry` | yes for `.kodpkg`/`.kodoci`; optional for `.kodapp` | none | If present, host or `http://`/`https://` URL with optional port, no credentials/query/fragment/path; for `.kodapp` must match recorded registry when supplied |
+| `deploy` | `-j/--project` | no | `kod/containers` | Valid project path; for `.kodapp` must match recorded project when supplied |
+| `deploy` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
+| `deploy` | `-s/--imagePullSecrets` | no, repeatable | none | Every entry must be a valid Kubernetes secret name (DNS-1123 subdomain) |
+| `deploy` | `--no-install`, `--cleanup`, `--insecure-no-verify`, `--wait`, `--create-secret`, `--no-digests` | no | `false` | Booleans; `--create-secret` uses the first `-s` name and warns if none is given; `--no-digests` conflicts with `.kodapp` values generated with digests |
+| `deploy` | `--allow-latest-tag` | no | `false` | Bool; allows latest-tag images in `.kodpkg`/`.kodoci` copies and `.kodapp` local overlays; default rejects them |
+| `deploy` | `--os` | no | local CLI OS | Deployment target OS to validate against the recorded package platform; mismatches fail clearly |
+| `deploy` | `--arch` | no | local CLI arch | Deployment target architecture to validate against package `arch` and any filename platform suffix; mismatches fail clearly |
+| `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
+| `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
+
+`deploy` and `populate` do not have `--json`; the only current `--json` option is
+`oci inspect --json`. The `oci` parent command has subcommands only.
+
+## Target platform, architecture and archive naming
+
+Kod builds and deploys one target platform per invocation. `kod package` defaults
+to the local CLI `GOOS`/`GOARCH`; `--os` and `--arch` override the target for that
+invocation. `--arch=all` and `--arch=multi` are not supported: run Kod once for each
+target platform. `kod package --oci` propagates the selected `arch` into the
+`.kodoci` wrapper annotation and writes top-level `arch` consistently into
+`kod-package.yaml`, `kod-package-local.yaml` and `kod-app.yaml`.
+
+Every generated `.kodpkg`, `.kodoci` and `.kodapp` filename appends `-<os>-<arch>`
+before the extension, retaining existing prefixes such as `kod-`:
+
+```text
+kod-demo-1.0.0-linux-amd64.kodpkg
+kod-demo-1.0.0-linux-amd64.kodoci
+kod-demo-1.0.0-linux-amd64.kodapp
+```
+
+Explicit `-o` paths in `populate`, `oci pack` and `oci pull` retain their base name
+and receive the same platform suffix rather than duplicating an existing suffix.
+`kod populate` derives the platform from the input package filename suffix (or the
+local CLI OS when absent) and the package's top-level `arch`; the `.kodapp` metadata
+and local overlay keep that same `arch`. Packages and app archives carry the
+platform suffix in their filename.
+
+`kod deploy` defaults its target platform to the local CLI platform; `--os`/`--arch`
+select another deployment target. Before copying containers or running Helm, Kod
+validates the `.kodpkg`/`.kodoci`/`.kodapp` top-level `arch` and any platform
+recorded in the archive/package filename against that target and rejects
+mismatches with a clear error. No emulation is attempted and a single-target
+package must not be assumed to contain other platform variants.
+
+During `kod package`, `skopeo inspect`/`copy` use the selected target platform
+overrides. If an image reports a different OS/architecture or its manifest has no
+matching platform, packaging fails by default and names the image and target
+platform. `--wrong-arch-warn-only` downgrades that specific failure to a warning and
+continues, for charts that conditionally reference images for other architectures.
+
+```sh
+# Package once per target platform (example explicit target)
+kod package -c ./charts/demo --os linux --arch arm64
+kod package -c ./charts/demo --oci
+
+# Cross-arch populate/deploy (filenames carry -linux-arm64)
+kod populate -p ./kod-demo-1.0.0-linux-arm64.kodpkg -r https://registry.example:5000
+kod deploy -p ./kod-demo-1.0.0-linux-arm64.kodapp -n demo -d demo --os linux --arch arm64
+
+# Package despite an image unavailable for the requested architecture
+kod package -c ./charts/demo --arch arm64 --wrong-arch-warn-only
+```
+
+The `.kodoci` wrapper is a single-target OCI wrapper around the exact `.kodpkg`;
+`kod oci pack --arch` keeps its shared architecture validation and does not add
+`--arch=all` or multi-variant packaging.
+
+## No-latest-tag policy
+
+`package`, `populate` and `deploy` reject container images whose tag is `latest`
+(explicit or differing only by case) or whose tag is absent and resolves to
+`latest` during resolution. The error names the image and, where `skopeo inspect`
+RepoTags are available, suggests a pinned tag using the same
+`SelectContainerTagFromRepoTags`/`SelectContainerTagFromInspect` selection order
+from the image-detection work. Pass `--allow-latest-tag` on the command to override the default.
+
+References pinned by digest (a non-empty digest, with digests enabled in values)
+are not subject to the tag ban. When `--no-digests` removes the digest from
+deployment values, latest tags are rejected unless `--allow-latest-tag` is set.
+`populate` validates the package container list before any `skopeo copy`;
+`deploy` validates package containers for `.kodpkg`/`.kodoci` and the local
+overlay container references for `.kodapp` before Helm runs; `package` validates
+the resolved tag and suggested pinned tag before copying the image.
+
+```sh
+# Rejected by default when the chart resolves to latest
+kod package -c ./charts/demo
+
+# Explicit override for packaging, populating or deploying a latest-tag image
+kod package -c ./charts/demo --allow-latest-tag
+kod populate -p ./kod-demo-1.0.0-linux-amd64.kodpkg -r https://registry.example:5000 --allow-latest-tag
+kod deploy -p ./kod-demo-1.0.0-linux-amd64.kodapp -n demo -d demo --allow-latest-tag
+```
+
+The `.kodoci` wrapper commands (`oci pack`, `oci unpack`, `oci push`, `oci pull`,
+`oci inspect`) operate on an already-built package/wrapper and do not resolve or
+copy container images, so they remain outside this rule and do not register
+`--allow-latest-tag`. `kod unpack` and `kod version` are also outside it.
+
+## Container digest conflicts on copy
+
+Before copying a packaged container image into the target registry (`populate`
+and the `.kodpkg`/`.kodoci` `deploy` copy path), Kod inspects the destination
+reference (`skopeo inspect docker://<registry>/<project>/<original-registry>/<repo>:<tag>`).
+If the destination already exists with a different digest from the packaged
+source digest, Kod fails before invoking `skopeo copy`, naming both references and
+both digests; the existing destination image is not overwritten. Identical
+digests proceed normally, and a missing destination or missing digest data leaves
+the copy path unchanged.
+
+`kod package` also checks an existing cached `docker-archive` container file when
+a digest is recorded for the image; conflicting archive content is rejected before
+it is reused. This rule is separate from `.kodoci` wrapper manifest/layer digest
+validation, which remains owned by the OCI wrapper/ORAS path. Kod does not prune
+registries or delete existing images.
+
+```text
+Error: container image conflict: source "docker.io/example/app:1.0.0" has digest sha256:... but existing destination "registry.example/kod/containers/docker.io/example/app:1.0.0" has digest sha256:...; refusing to overwrite the existing image
+```
+
+## Multiple container versions warning
+
+During `kod package` image resolution, Kod groups the package's container images
+by registry/repository identity. If one repository appears with more than one
+distinct tag or digest, Kod prints a warning listing the shared repository and the
+differing versions/references, then continues with exit code 0. Repeated identical
+images (same tag and digest) and different repositories or registries do not
+produce a warning. Kod does not merge, rewrite or block packages because of the
+warning.
+
+```text
+WARNING: multiple versions of container image repository "docker.io/library/busybox" were found: 1.37.0@sha256:..., 1.38.0@sha256:...; review whether a single version is intended
+```
+
+This warning applies to chart/package image resolution only. `kod populate` and
+`kod deploy` consume already-resolved package metadata, and the `kod oci` wrapper
+commands do not resolve container image versions, so they are outside this check.
+
+## Runtime preconditions for populate and deploy
+
+Beyond input validation, Kod checks runtime preconditions before copying images or
+installing a chart:
+
+- **Registry login:** `populate` and `.kodpkg`/`.kodoci` `deploy` run
+  `skopeo login --get-login <registry>` before unpacking or copying. A missing or
+  expired login fails with the registry and a `skopeo login` hint; no image copy
+  is attempted.
+- **Missing package images:** before any copy, every container listed in
+  `kod-package.yaml` must have its packaged archive under `containers/`. A missing
+  archive fails with the image reference and expected path; `populate` and
+  `.kodpkg`/`.kodoci` `deploy` do not partially copy or invoke Helm. `.kodapp`
+  local overlay and metadata references are validated during extraction.
+- **Target registry:** `-r/--registry` is required for `populate` and for
+  `.kodpkg`/`.kodoci` `deploy`; preflight validation rejects a missing registry before
+  unpacking or copying. `.kodapp` deploy remains registry-optional because images
+  are already populated.
+- **Namespace permission:** when a deploy will install with Helm (not
+  `--no-install`), Kod runs `kubectl get namespace <namespace>` and, if it does not
+  exist, `kubectl auth can-i create namespaces`. If the namespace is missing and
+  the account cannot create it, deploy fails before unpack/copy/Helm with an
+  actionable message. If creation is allowed, Helm's existing `--create-namespace`
+  behaviour creates it. `--no-install` skips this cluster check.
+
+These checks fail non-zero without side effects (no partial registry copy or Helm
+attempt). `kod oci push`/`pull` retain their existing ORAS availability and
+registry error propagation; ORAS authentication failures are outside this
+precondition layer.
+
+## Ordering and side effects
+
+The preflight order is:
+
+1. Required value, extension, path, URL/reference, name and option validation.
+2. External tool availability (`skopeo`, `helm`, and `oras` for `--oci` / registry
+   `oci` operations).
+3. Local archive/wrapper validation and metadata reading (`kod-package.yaml`,
+   `.kodapp` metadata and local overlay).
+4. Side effects (registry login/copy, archive creation or Helm installation).
+
+A failure in step 1 returns before any `skopeo`, `helm`, ORAS push/pull command or
+archive write. In particular, an invalid `package --oci` invocation fails before
+any image copy or `.kodpkg`/`.kodoci` output, and OCI pack/push/pull validate the
+package path, output path, architecture, registry references and registry config
+before invoking ORAS. Shared OCI reference, architecture and registry-config
+validation is reused from the `internal` OCI code rather than reimplemented in the
+command layer.
+
+Table-driven tests for each command live in `cmd/validation_test.go`; the OCI input
+ordering test is in `internal/oci_test.go`.

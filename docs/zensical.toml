@@ -1,0 +1,95 @@
+[project]
+site_name = "The Kubernetes Offline Deployment (kod) tool documentation"
+site_url = "https://oss.bilberrysoftware.com/kod"
+site_description = "Documentation for the Kubernetes Offline Deployment (kod) tool"
+copyright = "Copyright &copy; 2026 kod Project Contributors"
+repo_url = "https://github.com/bilberrysoftware/kod"
+repo_name = "bilberrysoftware/kod"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Getting Started" = [
+    { "Overview" = "index.md" },
+    { "About" = "about.md" },
+    { "Installation" = "install.md" },
+    { "Quick Start" = "quickstart.md" },
+    { "helmfile Support" = "helmfile.md" },
+  ] },
+  { "Reference" = [
+    { "Reference" = "reference/index.md" },
+    { "Command Examples" = "reference/examples.md" },
+    { "Validated Charts" = "reference/validated.md" },
+    { "Zot Commands" = "reference/zot.md" },
+  ] },
+  { "Developer's Guide" = [
+    { "Overview" = "devguide/index.md" },
+    { "Feature planning" = "devguide/planning.md" },
+    { "Architecture" = "devguide/architecture.md" },
+    { "Populate and deploy roles" = "devguide/kodapp.md" },
+    { "Command input validation" = "devguide/validation.md" },
+    { "Testing and CI" = "devguide/testing.md" },
+  ] },
+]
+
+[project.theme]
+logo = "images/logo.png"
+favicon = "images/favicon.png"
+language = "en"
+features = [
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.expand",
+  "navigation.path",
+  "navigation.indexes",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "toc.follow",
+  "search.suggest",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "deep purple"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "deep purple"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}

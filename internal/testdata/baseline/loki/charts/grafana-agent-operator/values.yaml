@@ -1,0 +1,4 @@
+image:
+  registry: docker.io
+  repository: grafana/agent-operator
+  tag: v0.44.2
