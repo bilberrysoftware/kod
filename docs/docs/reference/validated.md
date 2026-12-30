@@ -2,11 +2,11 @@
 
 Below is the validation progress and the tested working versions of kod that support them.
 
-As of kod v0.3.0:
+As of kod v0.4.0:
 
 - 9 of the top 10 charts package successfully (ingress-nginx is retired by its owner)
 - 8 of those are deploy-verified
-- 4 additional `personal needs` charts package successfully; 3 are deploy-verified
+- 6 additional `personal needs` charts package successfully; 5 are deploy-verified
 
 Packaging verification means `kod package` produced a package and container discovery/archives were checked.
 Deployment verification means the deployed chart was tested with kod's generated values and containers.
@@ -14,6 +14,8 @@ The 0.3.0 chart work (Traefik, OT Redis Operator, Loki, keycloakx, OPA Gatekeepe
 NiFiKop package re-verification) covers the package work below. Traefik, OT Redis Operator, keycloakx,
 ECK Operator and NiFiKop were deploy-verified in 0.3.0 on a MicroK8s cluster with a local Zot registry.
 Loki and OPA Gatekeeper deployment checks did not complete and remain unverified; see the notes.
+The 0.4.0 Helmfile example was deploy-verified on MicroK8s/Zot with Istio 1.32.2 (base, istiod and
+three gateway releases) and Kiali 2.36.1, including namespace configuration and teardown paths.
 Downloaded-folder sizes below are measured from the combined unpacked `charts/` and `containers/`
 directories and the final `.kodpkg` file, in MiB/GiB.
 
@@ -29,8 +31,8 @@ directories and the final `.kodpkg` file, in MiB/GiB.
 | Artifact.io top ten | loki                  | 0.3.0         | ?            | 973.6 MiB download, 241.4 MiB kodpkg. Package verified with chart 7.8.0 and `chartfiles/loki/values.yaml`. Uses null instead of "" for `global.imageRegistry`; null is handled safely. Upstream quay.io MinIO images were unavailable at package time (MinIO disabled in example values). Deploy not verified in 0.3.0: the cached package lacks the MinIO archives and contains `latest`-tagged test images. | [Helm](https://grafana.github.io/helm-charts) - [GitHub](https://github.com/grafana/helm-charts/tree/main/charts/loki) |
 | Artifact.io top ten | keycloak              | 0.3.0         | 0.3.0        | 2.48 GiB download, 893.5 MiB kodpkg. Non-Bitnami, non-OLM chart `codecentric/keycloakx` 7.4.1 package verified (numeric `dbchecker.image.tag` handled safely). Deploy-verified in 0.3.0 on MicroK8s/Zot with `chartfiles/keycloakx/values.yaml` for the required start command and dev-file database. | [Helm](https://codecentric.github.io/helm-charts) - [GitHub](https://github.com/codecentric/helm-charts) |
 | Artifact.io top ten | prometheus            | 0.2.0         | 0.2.0        | 719MiB download, 224MiB kodpkg. Requires `package -f chartfiles/prometheus/values.yaml` | [OCI](oci://ghcr.io/prometheus-community/charts/prometheus) - [Helm](https://prometheus-community.github.io/helm-charts/prometheus) - [GitHub]                                                                                          |
-| Personal Needs      | istio                 | ?             | ?            | Support aimed at v0.4.0 via helmfile: base, istiod, gateway                                                                                            | [Helm-base](https://istio-release.storage.googleapis.com/charts/base) - [Helm-istiod](https://istio-release.storage.googleapis.com/charts/istiod) - [Helm-gateway](https://istio-release.storage.googleapis.com/charts/gateway) - [GitHub] |
-| Personal Needs      | kiali                 | ?             | ?            | Support aimed at v0.4.0 via helmfile.                                                                                                                 | [Helm](https://kiali.org/helm-charts/kiali-server) - [GitHub]                                                                                                                                                                        |
+| Personal Needs      | istio                 | 0.4.0         | 0.4.0        | Helmfile example verified on MicroK8s/Zot with 1.32.2 `base`, `istiod` and three `gateway` releases (egress ClusterIP; admin and app ingress LoadBalancer, external IPs pending). Uses `examples/istio-kiali/helmfile.yaml` and `chartfiles/istio/`; proxyv2 injection and pull-secret format detection covered. | [Helm-base](https://blob.istio.io/istio-release/charts) - [GitHub](https://github.com/istio/istio) |
+| Personal Needs      | kiali                 | 0.4.0         | 0.4.0        | Kiali 2.36.1 deployed in `istio-system` with the Istio Helmfile example and verified readiness-only on MicroK8s/Zot (`deployment.image_pull_secrets` string-list detection). Ingress exposure via Istio Gateway/VirtualService is out of scope. | [Helm](https://kiali.org/helm-charts/kiali-server) - [GitHub](https://github.com/kiali/kiali) |
 | Personal Needs      | kafka operator        | ?             | ?            | Strimzi detection convention is covered in packaging tests; full chart package/deploy not yet verified.                                               | [OCI](oci://quay.io/strimzi-helm/strimzi-kafka-operator) - [GitHub]                                                                                                                                                                  |
 | Personal Needs      | NiFiKop operator      | 0.2.0         | 0.3.0        | 79.8 MiB download, 28.3 MiB kodpkg. Chart 1.18.0 package re-verified in 0.3.0; nested `image.imagePullSecrets` hint retained. Deploy-verified in 0.3.0 on MicroK8s/Zot. | [OCI](oci://ghcr.io/konpyutaika/helm-charts/nifikop) - [GitHub](https://github.com/konpyutaika/nifikop) |
 | Personal Needs      | elastic cloud Operator | 0.2.0         | 0.3.0        | 1.54 GiB download, 619.5 MiB kodpkg. ECK operator 3.6.0 package re-verified in 0.3.0; `chartfiles/eck-operator/values.yaml` declares the installed Elasticsearch image for packaging. Deploy-verified in 0.3.0 on MicroK8s/Zot. | [Helm](https://helm.elastic.co/eck-operator) - [GitHub](https://github.com/elastic/cloud-on-k8s) |
@@ -98,7 +100,6 @@ The top-ten monthly most viewed charts on [Artifact Hub](https://artifacthub.io/
 v0.3.0 (ingress-nginx is retired). The next validation steps are:
 
 - deployment verification for charts package-verified in 0.3.0 that remain unverified (Loki and OPA Gatekeeper)
-- v0.4.0 helmfile support for multi-chart workflows such as Istio (base, istiod, gateway) and Kiali
 - further personal-needs operator work (Strimzi Kafka Operator packaging, RabbitMQ if a non-Bitnami chart becomes
   available, MongoDB non-Bitnami chart)
 - keeping ECK and NiFiKop package/deploy verification current as charts change
@@ -208,5 +209,16 @@ for HTTPS and OCI chart repositories, including `--chart-version`/`-v`), and for
 
 ## Helmfile features
 
-Helmfile support is not yet implemented; it is planned for v0.4.0.
+Kod supports packaging and offline deployment of **one Helmfile per package**
+(see [Helmfile support](../helmfile.md)). The external Helmfile CLI is required on
+`PATH`; the tested minimum is 1.0.0 (validated with 1.0.0 and 1.10.0). Deploy uses
+`helmfile sync` against package-local chart paths/values with no remote repository
+access. Release names/namespaces come from the Helmfile, so explicit `-d` and `-n`
+are rejected for Helmfile packages; `-f` is the Helmfile state-values override file.
+Helmfile packages carry an explicit `deploy.list` of installable releases;
+bundled chart dependencies remain available to Helm and their images are packaged
+but are not deployed as independent releases. Optional `kod-namespaces.yaml`
+configuration creates and labels namespaces before Helmfile runs, and `kod destroy`
+removes releases and Kod-owned namespaces. Multiple independent Helmfiles are not
+supported.
 

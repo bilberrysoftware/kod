@@ -1,0 +1,33 @@
+name: notify-website
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mint website repository token
+        id: app-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.OSS_SITE_APP_ID }}
+          private-key: ${{ secrets.OSS_SITE_APP_PRIVATE_KEY }}
+          owner: bilberrysoftware
+          repositories: bilberrysoftware.github.io
+
+      - name: Dispatch website rebuild
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          EVENT_TYPE: kod-release
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          SITE_REPO: bilberrysoftware/bilberrysoftware.github.io
+        run: |
+          payload="$(jq -n --arg event "$EVENT_TYPE" --arg tag "$RELEASE_TAG" \
+            '{event_type: $event, client_payload: {tag: $tag}}')"
+          printf '%s' "$payload" | gh api --method POST "repos/$SITE_REPO/dispatches" --input -

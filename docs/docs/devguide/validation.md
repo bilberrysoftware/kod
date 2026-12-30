@@ -19,12 +19,16 @@ unchanged.
 | `package` | `-r/--registry` | no | (local chart) | If present must start with `https://`, `http://` or `oci://`, have a host, include the chart path for `oci://`, and contain no credentials, query or fragment |
 | `package` | `-v/--chart-version` | no | none | If provided must be non-empty, without leading/trailing whitespace, whitespace, control characters, `/`, `\\`, leading `-` or `..`; local charts are also checked against `Chart.yaml` |
 | `package` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
+| `package` | `--namespaces` | no | none | Existing regular file; parsed and validated strictly as `kod-namespaces` before packaging; original bytes are embedded unchanged |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
 | `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images; default rejects them with a pinned-tag suggestion |
 | `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
 | `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
 | `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
+| `generate namespaces` | `-n/--namespace` | no, repeatable | none | Valid Kubernetes namespace names; empty, invalid and duplicate names rejected; entries preserve argument order |
+| `generate namespaces` | `--istio` | no | `false` | Adds `istio-injection: enabled` to every pre-filled entry; requires at least one `-n/--namespace` |
+| `generate namespaces` | output file | n/a | `kod-namespaces.yaml` in current directory | Refuses to overwrite an existing file |
 | `oci pack` | `-p/--package` | yes | none | Existing regular `.kodpkg` file |
 | `oci pack` | `-o/--output` | no | beside input as `.kodoci` | If provided must end in `.kodoci` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename OS (or local CLI OS) and selected arch |
 | `oci pack` | `--arch` | no | inferred | If provided must be non-empty and a supported architecture/alias; must agree with package top-level `arch` when present; `-<os>-<arch>` is applied to the generated `.kodoci` filename |
@@ -57,6 +61,10 @@ unchanged.
 | `deploy` | `--allow-latest-tag` | no | `false` | Bool; allows latest-tag images in `.kodpkg`/`.kodoci` copies and `.kodapp` local overlays; default rejects them |
 | `deploy` | `--os` | no | local CLI OS | Deployment target OS to validate against the recorded package platform; mismatches fail clearly |
 | `deploy` | `--arch` | no | local CLI arch | Deployment target architecture to validate against package `arch` and any filename platform suffix; mismatches fail clearly |
+| `destroy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
+| `destroy` | `-d/--deployment` | chart packages yes; Helmfile rejected | none | Valid Helm release name; rejected for Helmfile packages |
+| `destroy` | `-n/--namespace` | no | `default` | Valid Kubernetes namespace name; rejected when explicitly set for Helmfile packages |
+| `destroy` | `-f/--values` | no, repeatable | none | Existing regular Helmfile state-values override files |
 | `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
 | `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
 
@@ -117,6 +125,26 @@ kod package -c ./charts/demo --arch arm64 --wrong-arch-warn-only
 The `.kodoci` wrapper is a single-target OCI wrapper around the exact `.kodpkg`;
 `kod oci pack --arch` keeps its shared architecture validation and does not add
 `--arch=all` or multi-variant packaging.
+
+## Helmfile validation
+
+For a local Helmfile input (`kod package -c ./helmfile.yaml`), Kod first runs the reusable Helmfile CLI
+preflight (present on `PATH`, version 1.0.0 or later; no automatic download), then rejects
+`-r/--registry` and `--chart-version` before any chart download or copy. Helmfile input parsing validates
+repositories, unique release names, required chart references and supported values entries; unsupported
+dynamic constructs (`bases`, `environments`, `templates`, `hooks`) fail clearly. For a Helmfile package,
+explicit `-n/--namespace` and `-d/--deployment` are rejected during deploy before image copying or Helmfile
+sync. `package -f` and `deploy -f` are Helmfile state-values override files for Helmfile inputs, while
+`-f` remains per-chart Helm values for chart packages.
+
+`kod-package.yaml` for `type: helmfile` requires a nested `deploy.list` with ordered entries containing
+`name`, `namespace`, `chart` and `version`. Validation before copying or `helmfile sync` (and on `.kodapp`
+extraction) rejects a missing/empty list, missing/duplicate/unknown release entries, namespace/chart/version
+mismatches, order mismatches against `helmfile.releases` (and the preserved Helmfile), dependency-only chart
+keys, and missing packaged chart or values files. Single-chart `type: helm` packages may omit `deploy.list`;
+if supplied it must contain exactly one matching entry. The preserved original Helmfile remains authoritative
+for `needs`/conditions and release order; deploy always uses the `helmfile` CLI with chart/value paths
+rewritten for offline use and never scans `charts/` for installable releases.
 
 ## No-latest-tag policy
 

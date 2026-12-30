@@ -1,0 +1,62 @@
+# Pinned Istio 1.32.2 plus Kiali 2.36.1 offline example.
+# Order: base CRDs, istiod, egress gateway, administrative ingress gateway,
+# application ingress gateway, then Kiali (readiness only; no Gateway or
+# VirtualService exposure in this example).
+repositories:
+  - name: istio
+    url: https://blob.istio.io/istio-release/charts
+  - name: kiali
+    url: https://kiali.org/helm-charts
+releases:
+  - name: istio-base
+    namespace: istio-system
+    createNamespace: true
+    chart: istio/base
+    version: 1.32.2
+    values:
+      - ../../chartfiles/istio/base-values.yaml
+  - name: istiod
+    namespace: istio-system
+    createNamespace: true
+    chart: istio/istiod
+    version: 1.32.2
+    values:
+      - ../../chartfiles/istio/istiod-values.yaml
+    needs:
+      - istio-system/istio-base
+  - name: istio-egress-gateway
+    namespace: istio-egress-gateway-system
+    createNamespace: true
+    chart: istio/gateway
+    version: 1.32.2
+    values:
+      - ../../chartfiles/istio/egress-gateway-values.yaml
+    needs:
+      - istio-system/istiod
+  - name: istio-admin-ingress-gateway
+    namespace: istio-admin-ingress-gateway-system
+    createNamespace: true
+    chart: istio/gateway
+    version: 1.32.2
+    values:
+      - ../../chartfiles/istio/admin-ingress-gateway-values.yaml
+    needs:
+      - istio-egress-gateway-system/istio-egress-gateway
+  - name: istio-app-ingress-gateway
+    namespace: istio-app-ingress-gateway-system
+    createNamespace: true
+    chart: istio/gateway
+    version: 1.32.2
+    values:
+      - ../../chartfiles/istio/app-ingress-gateway-values.yaml
+    needs:
+      - istio-admin-ingress-gateway-system/istio-admin-ingress-gateway
+  - name: kiali
+    namespace: istio-system
+    createNamespace: true
+    chart: kiali/kiali-server
+    version: 2.36.1
+    values:
+      - ../../chartfiles/kiali/values.yaml
+    needs:
+      - istio-app-ingress-gateway-system/istio-app-ingress-gateway

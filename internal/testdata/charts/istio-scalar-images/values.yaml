@@ -1,0 +1,13 @@
+_internal_defaults_do_not_set:
+  image: pilot
+  hub: ""
+  tag: ""
+  variant: ""
+  global:
+    hub: docker.io/istio
+    tag: 1.32.2
+    proxy:
+      image: proxyv2
+    imagePullSecrets: []
+    proxy_init:
+      image: proxyv2

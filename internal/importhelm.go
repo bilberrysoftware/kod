@@ -38,6 +38,19 @@ func MergeMaps(a, b map[string]interface{}) map[string]interface{} {
  * Processes a single source chart folder into a temporary location as the main chart folder
  */
 func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
+	return processChartFolder(valuesFiles, nil, nil, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
+}
+
+// ProcessChartFolderWithDetectionValues behaves like ProcessChartFolder, but
+// also merges detectionValueFiles and detectionValueMaps into the values used
+// for image detection without copying them into the packaged chart. Helmfile
+// packaging uses this so release values files can supply pinning values without
+// changing how Helmfile preserves and applies those files at deploy time.
+func ProcessChartFolderWithDetectionValues(valuesFiles []string, detectionValueFiles []string, detectionValueMaps []map[string]interface{}, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
+	return processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
+}
+
+func processChartFolder(valuesFiles []string, detectionValueFiles []string, detectionValueMaps []map[string]interface{}, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
 	// See if the Chart.yaml file exists, error if not
 	folder, err := os.Stat(chartFolder)
 	if err != nil {
@@ -171,6 +184,24 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 		}
 	}
 
+	for _, detectionValuePath := range detectionValueFiles {
+		detectionBytes, readErr := os.ReadFile(detectionValuePath)
+		if readErr != nil {
+			return "", chartDef, fmt.Errorf("failed to read detection values file %q: %w", detectionValuePath, readErr)
+		}
+		detectionMap := map[string]interface{}{}
+		if unmarshalErr := yaml.Unmarshal(detectionBytes, &detectionMap); unmarshalErr != nil {
+			return "", chartDef, fmt.Errorf("failed to parse detection values file %q: %w", detectionValuePath, unmarshalErr)
+		}
+		valuesMap = MergeMaps(valuesMap, detectionMap)
+	}
+	for _, detectionMap := range detectionValueMaps {
+		if detectionMap != nil {
+			valuesMap = MergeMaps(valuesMap, detectionMap)
+		}
+	}
+	valuesMap = NormaliseInternalDefaultsWrapper(valuesMap)
+
 	// Create hints file for all that we learn about the container images used by this chart
 	hints := types.HintsFile{
 		Format:        types.KodHintsFormat,
@@ -186,11 +217,12 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 	// Option 1. Helm create default single container values.yaml elements
 	vImageEl := valuesMap["image"]
 	if vImageEl != nil {
-		vImage := vImageEl.(map[string]interface{})
-		err = FindContainerImagesByImageChildValues(chartDef, "image", &vImage, &resultToPopulate.Containers, &hints)
-		if err != nil {
-			fmt.Println("Error finding image child elements in values.yaml", err)
-			os.Exit(1)
+		if vImage, ok := vImageEl.(map[string]interface{}); ok {
+			err = FindContainerImagesByImageChildValues(chartDef, "image", &vImage, &resultToPopulate.Containers, &hints)
+			if err != nil {
+				fmt.Println("Error finding image child elements in values.yaml", err)
+				os.Exit(1)
+			}
 		}
 	}
 	// End Option 1.
@@ -224,6 +256,18 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 	// Legacy imageName/imageTag component sections (including initContainerImageTag).
 	if err := FindContainerImagesByImageNameAndTag(chartDef, "", &valuesMap, &resultToPopulate.Containers, &hints); err != nil {
 		fmt.Println("Error finding container images by imageName/imageTag values", err)
+		os.Exit(1)
+	}
+
+	// Istio-style short image names composed with hub and tag (including global.proxy.image).
+	if err := FindContainerImagesByHubTagScalarImage(chartDef, "", &valuesMap, &resultToPopulate.Containers, &hints); err != nil {
+		fmt.Println("Error finding container images by hub/tag scalar image values", err)
+		os.Exit(1)
+	}
+
+	// Snake_case image_name/image_version components and image_pull_secrets arrays.
+	if err := FindContainerImagesBySnakeCaseImageName(chartDef, "", &valuesMap, &resultToPopulate.Containers, &hints); err != nil {
+		fmt.Println("Error finding container images by snake_case image_name values", err)
 		os.Exit(1)
 	}
 
@@ -341,6 +385,7 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 			AppendImagePullSecretsHint(ipsEl, "deployment.imagePullSecrets", &hints)
 		}
 	}
+	ApplyImagePullSecretTemplateFormat(chartFolder, &hints)
 
 	// Copy the Chart folder into a subfolder
 	fmt.Println("Copying the helm chart...")
@@ -420,7 +465,7 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 			os.Exit(1)
 		}
 		childResult := types.HelmChartProcessingResult{}
-		_, _, err = ProcessChartFolder(valuesFiles, absPath, false, absSubPath, false, &childResult)
+		_, _, err = processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, absPath, false, absSubPath, false, &childResult)
 		if err != nil {
 			fmt.Println("Error processing helm subchart:", newDepNameAndVersion, "error:", err)
 			os.Exit(1)

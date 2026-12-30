@@ -1,0 +1,11 @@
+# Application ingress gateway: LoadBalancer service with distinct selector labels.
+global:
+  hub: docker.io/istio
+  tag: 1.32.2
+  proxy:
+    image: proxyv2
+service:
+  type: LoadBalancer
+labels:
+  app: istio-app-ingress-gateway
+  istio: app-ingressgateway

@@ -9,3 +9,4 @@ the kod CLI.
 - See [Populate and deploy roles](kodapp.md) for the `.kodapp` format, commands and persona separation
 - See [Command input validation](validation.md) for the required/optional input inventory and preflight rules
 - See [Testing and CI](testing.md) for the coverage matrix, integration tags and CI commands
+- See the [Release process](release.md) for main builds, draft releases and website refresh

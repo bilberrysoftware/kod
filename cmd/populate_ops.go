@@ -57,7 +57,24 @@ func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, erro
 	if err := internal.ValidatePackageMetadata(&kodPackage); err != nil {
 		return kodPackage, types.HintsFile{}, err
 	}
+	if err := internal.ValidateHelmfilePackageFiles(tmpFolder, &kodPackage); err != nil {
+		return kodPackage, types.HintsFile{}, err
+	}
 	hints := types.HintsFile{}
+	if kodPackage.Type == "helmfile" {
+		charts, chartHintsErr := loadHelmfileChartHints(tmpFolder, kodPackage)
+		if chartHintsErr != nil {
+			return kodPackage, hints, chartHintsErr
+		}
+		hints.Format = types.KodHintsFormat
+		hints.FormatVersion = types.KodHintsFormatVersion
+		for _, chart := range charts {
+			hints.Images = append(hints.Images, chart.Hints.Images...)
+			hints.ImagePullSecrets = append(hints.ImagePullSecrets, chart.Hints.ImagePullSecrets...)
+			hints.IgnoreImages = append(hints.IgnoreImages, chart.Hints.IgnoreImages...)
+		}
+		return kodPackage, hints, nil
+	}
 	hintsBytes, err := os.ReadFile(filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version+"-hints.yaml"))
 	if err != nil {
 		return kodPackage, hints, fmt.Errorf("error reading hints file: %w", err)
@@ -194,7 +211,6 @@ func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.Hin
 			lastLevel := valuesFile
 			for pIdx, part := range parts {
 				if pIdx == len(parts)-1 {
-					var content []types.SecretReference
 					var secretArray []types.SecretReference
 					for _, value := range ipsh.PackagedSecrets {
 						secretArray = append(secretArray, value)
@@ -202,10 +218,19 @@ func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.Hin
 					for _, value := range additionalImagePullSecrets {
 						secretArray = append(secretArray, types.SecretReference{Name: value})
 					}
-					for _, secret := range secretArray {
-						content = append(content, secret)
+					if ipsh.SecretArrayFormat == types.SecretArrayFormatStrings {
+						names := make([]string, 0, len(secretArray))
+						for _, secret := range secretArray {
+							names = append(names, secret.Name)
+						}
+						lastLevel[part] = names
+					} else {
+						var content []types.SecretReference
+						for _, secret := range secretArray {
+							content = append(content, secret)
+						}
+						lastLevel[part] = content
 					}
-					lastLevel[part] = content
 				} else {
 					nested, ok := hintNestedMap(lastLevel, part)
 					if !ok {
@@ -237,6 +262,25 @@ func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.Hin
 func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool) map[string]interface{} {
 	valuesFile := map[string]interface{}{}
 	for _, hint := range hints.Images {
+		if hint.RegistryPath == hint.RepositoryPath+"./" && hint.TagPath == hint.RepositoryPath+".:" && !strings.Contains(hint.RepositoryPath, "/") {
+			finalVersion := hint.PackagedImage.Tag
+			ctrId := hint.PackagedImage.Registry + "/" + hint.PackagedImage.Repository
+			if containerFileMap[ctrId+":"+hint.PackagedImage.Tag] == "" {
+				fmt.Println(fmt.Sprintf("WARNING: Version '%s' in helm chart for container '%s' isn't available in archive. Attempting fallback version", hint.PackagedImage.Tag, ctrId))
+				if fallback := fallbackTagPaths[ctrId]; fallback == "" {
+					fmt.Println(" - WARNING: No valid fallback tag value detected for container:", ctrId)
+				} else {
+					fmt.Println(" - Found valid fallback tag:", fallback)
+					finalVersion = fallback
+				}
+			}
+			fullImage := hint.PackagedImage.Registry + "/" + hint.PackagedImage.Repository + ":" + finalVersion
+			if !noDigests && hint.PackagedImage.Digest != "" && hint.DigestPath == hint.RepositoryPath+".@" {
+				fullImage += "@" + hint.PackagedImage.Digest
+			}
+			internal.SetRelativeMapValue(&valuesFile, hint.ParentPath, hint.RepositoryPath, fullImage)
+			continue
+		}
 		parts := strings.Split(hint.ParentPath, ".")
 		lastLevel := valuesFile
 		for pIdx, part := range parts {

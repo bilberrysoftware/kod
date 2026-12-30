@@ -4,15 +4,15 @@ This file describes guiding principles and the architectural decisions that fall
 indication of the future direction of travel, and the kinds of features we seek to add and will never have.
 
 kod packages Helm charts and the container images they reference for offline deployment, using other tools
-to get the job done. [helmfile](https://helmfile.readthedocs.io/en/latest/) support (wrapping multiple Helm
-charts across namespaces) is planned for v0.4.0.
+to get the job done. It also packages and deploys a single
+[helmfile](https://helmfile.readthedocs.io/en/latest/) (ordering multiple Helm charts across namespaces).
 
-The current supported description format is [Helm](https://helm.sh/), the de-facto standard way to describe a
-K8s application.
+The supported description formats are [Helm](https://helm.sh/), the de-facto standard way to describe a
+K8s application, and local static Helmfiles that sequence one or more Helm charts.
 
 ## Unix philosophy of one tool for one job
 
-We want kod to be the best and easiest way to package Helm charts (and, from v0.4.0, helmfiles) and get them installed on
+We want kod to be the best and easiest way to package Helm charts and Helmfiles and get them installed on
 an air-gapped or edge environment. All functionality should make this the aim, and we do nothing beyond this.
 
 In particular, this means that we intend to:-
@@ -34,13 +34,13 @@ Helm has become the de-facto standard for describing, packaging, and distributin
 We intend to fully get behind this package standard, warts and all, to encourage the community to coalesce around
 a single application description format.
 
-We plan to support helmfile in v0.4.0. This is not a contradiction because helmfile itself wraps Helm rather than
-replacing how it works. Kod wrapping an individual Helm chart and, later, a group of Helm charts via a single
+Supporting helmfile is not a contradiction because helmfile itself wraps Helm rather than replacing how it
+works. Kod wrapping an individual Helm chart and a group of Helm charts via a single
 Helmfile addresses the limitations of using Helm on its own.
 
 Note also that this implies we don't support the following scenarios:-
 
-- Packaging multiple Helm charts in the same kod package
+- Packaging multiple independent Helm charts directly in the same kod package (use one Helmfile in a Helmfile package instead)
   - helmfile already handles the myriad of multi-chart configuration, so why would kod re-implement this?
   - Just create a helmfile and package this for offline use with kod
 - Packaging multiple helmfiles in the same kod package 
@@ -54,19 +54,23 @@ Note also that this implies we don't support the following scenarios:-
 
 ## We don't get in the way of Helm
 
-You should be able to package any Helm chart of helmfile and still have access to all command options of those tools.
+You should be able to package any Helm chart or Helmfile and still have access to all command options of those tools.
 
 kod will not restrict you from that flexibility. kod will provide options like `unpack` which unpacks a kod package so you
-can execute your helm commands on them directly, and `kod deploy` logs the Helm command it executes, and `--no-install` prepares the values and registry copies
+can execute your helm or helmfile commands on them directly, and `kod deploy` logs the Helm or Helmfile command it executes, and `--no-install` prepares the values and registry copies
 so you can run Helm yourself with additional options if necessary.
 
-As an example, kod provides pass-through support for these flags on deploy:-
+For chart packages, kod provides pass-through support for these flags on deploy:-
 
 - `-n MYNAMESPACE` to specify the installation K8s namespace
 - `-d MYDEPLOYMENTNAME` to specify the helm deployment name
 - `-f VALUES1.yaml -f VALUES2.yaml ...` to specify additional override helm values files
   - Note that kod prepends its own to this list, to specify the new private registry location of the copied container images it has deployed for you
 - `--wait` to instruct Helm to wait for the installation to complete and become healthy before succeeding
+
+For Helmfile packages, release names and namespaces come from the Helmfile, so `-d` and explicit `-n` are rejected.
+`-f/--values` passes Helmfile state-values override files rather than chart values, and deploy runs `helmfile sync`
+against the package-local charts and values.
 
 If you need more options than this, you can do the following:-
 

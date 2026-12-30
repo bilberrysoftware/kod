@@ -2,6 +2,9 @@ name: ci
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -11,10 +14,11 @@ jobs:
     name: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: true
@@ -30,3 +34,52 @@ jobs:
         run: go vet ./...
       - name: Hermetic tests
         run: go test -count=1 ./...
+
+  build:
+    name: build-main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build kod for linux/amd64
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -trimpath \
+            -ldflags "-s -w" \
+            -o dist/kod .
+          chmod +x dist/kod
+      - name: Verify binary version
+        run: |
+          set -euo pipefail
+          version_output="$(./dist/kod version)"
+          echo "$version_output"
+          if [ -z "$version_output" ] || [ "$version_output" = "kod unknown" ]; then
+            echo "::error::Built kod binary did not report a valid version"
+            exit 1
+          fi
+      - name: Write and verify checksum
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum kod > kod.sha256
+          cat kod.sha256
+          sha256sum -c kod.sha256
+      - name: Upload main build artefact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kod-linux-amd64-${{ github.sha }}
+          path: |
+            dist/kod
+            dist/kod.sha256
+          if-no-files-found: error
+          retention-days: 14
