@@ -11,9 +11,12 @@ Kod 0.5.0 adds fail-closed supply-chain integrity to package creation and use:
 There is no legacy or unsigned acceptance mode. Packages missing the sumfile,
 sidecars, signatures, SBOM or recorded signature algorithm fail verification.
 The old `--allow-legacy`/`KOD_ALLOW_LEGACY` and `--require-signatures` escape
-hatches are deliberately not provided. Kod 0.2.0 and 0.3.0 released package
-behaviour is otherwise unchanged, but packages created before this policy must
-be re-created or re-signed from a trusted source before use.
+hatches are deliberately not provided.
+
+**Important compatibility notice:** v0.3.0 and v0.4.0 packages created without
+the new integrity metadata cannot be read, deployed or destroyed by Kod 0.5.0.
+Users must re-package those archives with Kod 0.5.0 (or remain on the older Kod
+release for them); there is no compatibility exception or opt-in bypass.
 
 ## Signing host prerequisites
 
@@ -46,6 +49,12 @@ ML-DSA-87). Signing commands accept `--signature-algorithm` with one of:
 | `p521` | `ecdsa-p521-sha512` |
 | `p384` | `ecdsa-p384-sha384` |
 | `p384+ml-dsa87` | `ecdsa-p384-sha384`, `ml-dsa-87` |
+
+`p384` and `p384+ml-dsa87` are explicit non-default alternates for
+constrained-verifier scenarios and carry a lower classical security margin
+than the `p521+ml-dsa87` default. Only an explicit `--signature-algorithm`
+selection uses them, and trust anchors must declare the corresponding
+`acceptedAlgorithms` set.
 
 P-256, P-256+ML-DSA, RSA and all other values are rejected with the allowed
 list. The chosen identifier is recorded in `kod-package.yaml`,

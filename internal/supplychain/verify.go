@@ -640,9 +640,9 @@ func ReadPackageSBOM(archivePath string) (string, []byte, error) {
 	return inspected.SBOMPath, inspected.SBOM, nil
 }
 
-// RepairMissingFiles re-extracts only the listed missing regular files or
-// symlinks from a verified archive into rootDir. Existing files are never
-// overwritten and tampered or extra files are not repaired.
+// RepairMissingFiles re-extracts only the listed missing regular files from a
+// verified archive into rootDir. Existing files are never overwritten and
+// tampered or extra files are not repaired.
 func RepairMissingFiles(archivePath, rootDir string, missing []string) error {
 	remaining := map[string]bool{}
 	for _, rel := range missing {

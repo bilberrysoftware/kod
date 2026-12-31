@@ -1,5 +1,15 @@
 # Release process
 
+## Kod 0.5.0 fail-closed package compatibility
+
+Kod 0.5.0 deliberately has no legacy/unsigned acceptance mode. **v0.3.0 and
+v0.4.0 packages created without the new integrity metadata cannot be read,
+deployed or destroyed by Kod 0.5.0.** Users must re-package those packages with
+Kod 0.5.0 or remain on the older Kod release for them. There is no
+`--allow-legacy`, `KOD_ALLOW_LEGACY`, `--require-signatures` or other bypass;
+missing sumfile, sidecars, signatures, SBOM or recorded signature algorithm
+fails closed. Include this notice in the 0.5.0 release notes.
+
 Maintainers release Kod from `main` only. Release publication and the GitHub
 release tag are controlled by the repository owner; automation prepares the
 release assets before publication and refreshes the OSS documentation site after
