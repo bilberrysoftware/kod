@@ -36,7 +36,7 @@ first.
     - [X] Generated Zot server config template, systemd unit and install.sh
     - [X] ECDSA P-521 certificate generation/reuse with SANs, custom cert paths and key permissions
     - [X] deploy-zot/unpack-zot with safe Unix tar handling, explicit --upgrade and install.sh --uninstall/--purge
-- [ ] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
+- [X] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
 - [ ] Add --ci flag to not prompt with questions (E.g. skopeo login)
 - [ ] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
 - [ ] Generate SBOM files during package generation

@@ -18,6 +18,9 @@ To prepare an offline Zot registry installer for Ubuntu amd64, including its
 systemd service and ECDSA P-521 certificate lifecycle, see the
 [Offline Zot registry package](zot-package.md) guide.
 
+To enable shell completion for bash, zsh, fish or PowerShell, see the
+[Shell completion](completion.md) guide.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.
