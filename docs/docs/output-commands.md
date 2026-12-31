@@ -2,6 +2,14 @@
 
 `kod populate`, `kod deploy` and `kod destroy` support `--output-commands-only`. In this mode stdout contains only the mutating shell command lines Kod would execute, one command per line, in execution order. No registry, cluster, Helm release, secret or `.kodapp` mutation is performed, and no read-only inspection/preflight commands are emitted.
 
+**S12 contract note:** to remove the Go xz dependency, emit mode may invoke
+read-only external `tar` subprocesses solely for internal input archive
+listing/extraction/verification staging. It executes no `skopeo`, `kubectl`,
+`helm`, `helmfile`, install script or other mutating command, performs no
+network/registry access, writes no `.kodapp`, keeps stdout command-only and
+verifies the input package before printing any command. The earlier absolute
+zero-subprocess wording is superseded by this narrow read-only tar allowance.
+
 ```shell
 kod populate --output-commands-only -p ./demo-linux-amd64.kodpkg -r https://registry.example.test -j kod/containers
 kod deploy --output-commands-only -p ./demo-linux-amd64.kodpkg -r https://registry.example.test -d demo -n demo -s demo-pull

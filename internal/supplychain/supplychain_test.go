@@ -488,7 +488,7 @@ func TestSumfileAndArchiveInspectionRejectSymlinks(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inspectPackageArchive(archivePath); err == nil || !strings.Contains(err.Error(), "unsupported archive entry type") {
+	if _, err := inspectPackageArchive(archivePath); err == nil || !strings.Contains(err.Error(), "not a regular file or directory") {
 		t.Fatalf("archive inspection accepted a symlink: %v", err)
 	}
 }

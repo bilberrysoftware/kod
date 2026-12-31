@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"kod/internal/archiveutil"
 	"kod/internal/supplychain"
 	"kod/types"
 
@@ -1222,13 +1223,13 @@ func extractToolsArchiveSafe(ctx context.Context, archivePath, destDir string) e
 }
 
 func extractTarToolsArchive(ctx context.Context, archivePath, destDir string) error {
-	if err := validateTarToolsArchive(ctx, archivePath); err != nil {
+	if err := os.MkdirAll(destDir, 0o700); err != nil {
 		return err
 	}
-	if _, _, err := runToolsTar(ctx, "-xf", archivePath, "-C", destDir, "--no-same-owner", "--no-same-permissions"); err != nil {
+	if _, err := archiveutil.ExtractValidated(ctx, archivePath, destDir); err != nil {
 		return fmt.Errorf("extracting tar archive: %w", err)
 	}
-	return normaliseExtractedToolsTree(destDir)
+	return archiveutil.NormaliseExtractedTree(destDir)
 }
 
 func validateTarToolsArchive(ctx context.Context, archivePath string) error {

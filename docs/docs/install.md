@@ -30,6 +30,14 @@ To inspect the mutating commands Kod would run without executing them, see the
 For package signing, SBOMs, sumfiles, trust anchors and `kod verify`, see the
 [Supply-chain integrity and signing](supply-chain.md) guide.
 
+## Archive tool prerequisites
+
+Kod requires Unix `tar` with xz and gzip support (GNU tar or macOS bsdtar) on
+PATH for package, `.kodapp`, tools/Zot and chart archive operations. Archive
+paths and entry names are passed as direct arguments; temporary staging
+directories are used for safe extraction. Windows is not a supported target
+platform.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.

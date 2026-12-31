@@ -6,9 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 package cmd
 
 import (
-	"archive/tar"
+	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,9 +15,8 @@ import (
 	"strings"
 
 	"kod/internal"
+	"kod/internal/archiveutil"
 	"kod/types"
-
-	"github.com/ulikunitz/xz"
 )
 
 type deployEmitOptions struct {
@@ -543,67 +541,14 @@ func unpackPackageForEmit(packagePath string) (*emitPackage, error) {
 }
 
 func extractKodpkgForEmit(packagePath, destDir string) (string, error) {
-	file, err := os.Open(packagePath)
-	if err != nil {
+	if err := os.MkdirAll(destDir, 0o700); err != nil {
 		return "", err
 	}
-	defer file.Close()
-	reader, err := xz.NewReader(file)
-	if err != nil {
-		return "", fmt.Errorf("opening .kodpkg xz stream: %w", err)
+	if _, err := archiveutil.ExtractValidated(context.Background(), packagePath, destDir); err != nil {
+		return "", fmt.Errorf("extracting .kodpkg archive: %w", err)
 	}
-	tr := tar.NewReader(reader)
-	for {
-		header, nextErr := tr.Next()
-		if nextErr == io.EOF {
-			break
-		}
-		if nextErr != nil {
-			return "", fmt.Errorf("reading .kodpkg archive: %w", nextErr)
-		}
-		if header.Typeflag == tar.TypeXHeader || header.Typeflag == tar.TypeXGlobalHeader {
-			continue
-		}
-		clean, cleanErr := cleanEmitArchivePath(header.Name)
-		if cleanErr != nil {
-			return "", cleanErr
-		}
-		if clean == "" {
-			continue
-		}
-		destPath := filepath.Join(destDir, filepath.FromSlash(clean))
-		rel, relErr := filepath.Rel(destDir, destPath)
-		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-			return "", fmt.Errorf("unsafe .kodpkg path %q", header.Name)
-		}
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(destPath, 0o755); err != nil {
-				return "", err
-			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-				return "", err
-			}
-			mode := os.FileMode(0o644)
-			if header.Mode&0o111 != 0 {
-				mode = 0o755
-			}
-			out, createErr := os.OpenFile(destPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
-			if createErr != nil {
-				return "", createErr
-			}
-			_, copyErr := io.Copy(out, tr)
-			closeErr := out.Close()
-			if copyErr != nil {
-				return "", copyErr
-			}
-			if closeErr != nil {
-				return "", closeErr
-			}
-		default:
-			return "", fmt.Errorf("unsupported .kodpkg entry type for %q", header.Name)
-		}
+	if err := archiveutil.NormaliseExtractedTree(destDir); err != nil {
+		return "", fmt.Errorf("validating extracted .kodpkg tree: %w", err)
 	}
 	entries, err := os.ReadDir(destDir)
 	if err != nil {
@@ -613,20 +558,6 @@ func extractKodpkgForEmit(packagePath, destDir string) (string, error) {
 		return "", fmt.Errorf(".kodpkg archive must contain one top-level directory")
 	}
 	return filepath.Join(destDir, entries[0].Name()), nil
-}
-
-func cleanEmitArchivePath(raw string) (string, error) {
-	if strings.ContainsRune(raw, '\x00') || strings.Contains(raw, `\`) || strings.HasPrefix(raw, "/") {
-		return "", fmt.Errorf("unsafe archive entry %q", raw)
-	}
-	clean := filepath.ToSlash(filepath.Clean(raw))
-	if clean == "." {
-		return "", nil
-	}
-	if clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", fmt.Errorf("archive entry %q escapes the archive root", raw)
-	}
-	return clean, nil
 }
 
 func buildEmitHints(pkg types.Package, hints types.HintsFile, registryURL, projectFolder, stagingRoot string) (types.HintsFile, map[string]string, map[string]string) {

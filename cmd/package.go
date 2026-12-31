@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mholt/archives"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
@@ -361,9 +360,8 @@ Examples:
 					os.Exit(1)
 				}
 
-				// Unarchive the folder so we can introspect it
-				tmpFolder, err := internal.Unarchive(context.Background(), chartPath, archives.Gz{}, archives.Tar{},
-					tmpFolderPath)
+				// Extract the archive into a private staging folder so we can introspect it.
+				tmpFolder, err := internal.ExtractTarArchive(context.Background(), chartPath, tmpFolderPath)
 				if err != nil {
 					fmt.Println("Error unarchiving source chart", err)
 					os.Exit(1)
@@ -872,7 +870,6 @@ Examples:
 		//}
 
 		// Now package the temp folder as a tar.xz but with the kodpkg extension
-		//files, err := archives.FilesFromDisk(context.Background(), nil, map[string]string{
 		//	tempPath: firstFolder,
 		//})
 		//if err != nil {
@@ -891,9 +888,6 @@ Examples:
 		// we can use the CompressedArchive type to gzip a tarball
 		// (since we're writing, we only set Archival, but if you're
 		// going to read, set Extraction)
-		//format := archives.CompressedArchive{
-		//	Compression: archives.Xz{},
-		//	Archival:    archives.Tar{},
 		//}
 		//
 		//// create the archive

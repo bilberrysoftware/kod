@@ -9,13 +9,13 @@ import (
 	"archive/tar"
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
 
 	"kod/types"
 
-	"github.com/ulikunitz/xz"
 	"gopkg.in/yaml.v3"
 )
 
@@ -100,10 +100,10 @@ func makeKodAppDirectory(t *testing.T, pkg types.Package, local types.KodPackage
 	writeSimpleFile(t, filepath.Join(appDir, "charts", "demo-1.0.0-hints.yaml"), "chartRef:\n  name: demo\n  version: 1.0.0\n")
 	writeSimpleFile(t, filepath.Join(appDir, "charts", "demo-1.0.0-values-001.yaml"), "replicaCount: 1\n")
 	writeSimpleFile(t, filepath.Join(appDir, "charts", "sub-2.0.0", "Chart.yaml"), "apiVersion: v2\nname: sub\nversion: 2.0.0\n")
-	if err := os.MkdirAll(filepath.Join(chartDir, "charts"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(chartDir, "charts", "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("../../sub-2.0.0", filepath.Join(chartDir, "charts", "sub")); err != nil {
+	if err := os.WriteFile(filepath.Join(chartDir, "charts", "sub", "placeholder"), []byte("sub\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return root, appDir
@@ -137,9 +137,8 @@ func TestKodAppArchiveExtractRoundTrip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(extracted.RootFolder, "charts", "demo-1.0.0-values-001.yaml")); err != nil {
 		t.Fatalf("package-time values not extracted: %v", err)
 	}
-	linkTarget, err := os.Readlink(filepath.Join(extracted.RootFolder, "charts", "demo-1.0.0", "charts", "sub"))
-	if err != nil || linkTarget != "../../sub-2.0.0" {
-		t.Fatalf("symlink not preserved: %q %v", linkTarget, err)
+	if _, err := os.Stat(filepath.Join(extracted.RootFolder, "charts", "demo-1.0.0", "charts", "sub", "placeholder")); err != nil {
+		t.Fatalf("regular subchart placeholder not extracted: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(extracted.RootFolder, "containers")); err == nil {
 		t.Fatal(".kodapp must not contain container blobs")
@@ -148,12 +147,8 @@ func TestKodAppArchiveExtractRoundTrip(t *testing.T) {
 
 func testKodAppTarEntry(t *testing.T, path string, entries []tar.Header, contents map[string][]byte) {
 	t.Helper()
-	var buf bytes.Buffer
-	xzWriter, err := xz.NewWriter(&buf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw := tar.NewWriter(xzWriter)
+	var tarBuf bytes.Buffer
+	tw := tar.NewWriter(&tarBuf)
 	for i := range entries {
 		header := entries[i]
 		if header.Typeflag == tar.TypeReg || header.Typeflag == tar.TypeRegA {
@@ -176,10 +171,13 @@ func testKodAppTarEntry(t *testing.T, path string, entries []tar.Header, content
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := xzWriter.Close(); err != nil {
-		t.Fatal(err)
+	xzCmd := exec.Command("xz", "-c")
+	xzCmd.Stdin = bytes.NewReader(tarBuf.Bytes())
+	compressed, err := xzCmd.Output()
+	if err != nil {
+		t.Fatalf("compressing test .kodapp with external xz: %v", err)
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(path, compressed, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -369,5 +367,28 @@ func TestExtractLegacyKodAppCompatibility(t *testing.T) {
 	}
 	if err := ValidateKodPackageLocalAgainstPackage(&extracted.Local, &extracted.Package); err != nil {
 		t.Fatalf("derived legacy local overlay invalid: %v", err)
+	}
+}
+
+func TestKodAppRegularFilesOnlyRejectsSymlinks(t *testing.T) {
+	pkg := testKodPackage()
+	local := testKodPackageLocal(pkg)
+	metadata := testKodAppMetadata(pkg)
+	_, appDir := makeKodAppDirectory(t, pkg, local, metadata)
+	if err := os.Symlink("../../sub-2.0.0", filepath.Join(appDir, "charts", "demo-1.0.0", "charts", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ArchiveKodApp(appDir, filepath.Join(t.TempDir(), "kod-demo-1.0.0.kodapp")); err == nil {
+		t.Fatal("ArchiveKodApp accepted a symlink")
+	}
+	// A safe relative symlink is also rejected by ExtractKodApp under the
+	// regular-files-only policy.
+	top := KodAppTopFolderFor(pkg.Name, pkg.Version)
+	headers, contents := requiredKodAppEntries(t, pkg, local, metadata)
+	headers = append(headers, tar.Header{Name: top + "/charts/link", Typeflag: tar.TypeSymlink, Linkname: "demo-1.0.0/Chart.yaml"})
+	path := filepath.Join(t.TempDir(), "symlink.kodapp")
+	testKodAppTarEntry(t, path, headers, contents)
+	if _, err := ExtractKodApp(path, t.TempDir()); err == nil {
+		t.Fatal("ExtractKodApp accepted a symlink")
 	}
 }

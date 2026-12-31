@@ -7,7 +7,7 @@ package supplychain
 
 import (
 	"archive/tar"
-	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ulikunitz/xz"
 	"gopkg.in/yaml.v3"
+	"kod/internal/archiveutil"
 )
 
 const OCIAnnotationSignatureAlgorithm = "com.bilberrysoftware.kod.signature.algorithm"
@@ -73,55 +73,41 @@ func cleanArchivePath(raw string) (string, error) {
 }
 
 func streamTar(archivePath string, fn func(name string, header *tar.Header, reader io.Reader) error) error {
-	file, err := os.Open(archivePath)
+	stageDir, err := os.MkdirTemp("", "kod-verify-archive-*")
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	magic := make([]byte, 6)
-	n, _ := file.Read(magic)
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
+	defer os.RemoveAll(stageDir)
+	if _, err := archiveutil.ExtractValidated(context.Background(), archivePath, stageDir); err != nil {
 		return err
 	}
-	var reader io.Reader = file
-	var gz *gzip.Reader
-	switch {
-	case n >= 6 && string(magic[:6]) == "\xfd7zXZ\x00":
-		xr, err := xz.NewReader(file)
-		if err != nil {
-			return fmt.Errorf("opening xz stream: %w", err)
+	return filepath.WalkDir(stageDir, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
-		reader = xr
-	case n >= 2 && magic[0] == 0x1f && magic[1] == 0x8b:
-		gz, err = gzip.NewReader(file)
-		if err != nil {
-			return fmt.Errorf("opening gzip stream: %w", err)
-		}
-		defer gz.Close()
-		reader = gz
-	}
-	tr := tar.NewReader(reader)
-	for {
-		header, err := tr.Next()
-		if err == io.EOF {
+		if path == stageDir || d.IsDir() {
 			return nil
 		}
+		rel, err := filepath.Rel(stageDir, path)
 		if err != nil {
-			return fmt.Errorf("reading tar archive: %w", err)
-		}
-		if header.Typeflag == tar.TypeXHeader || header.Typeflag == tar.TypeXGlobalHeader || header.Typeflag == tar.TypeGNULongName || header.Typeflag == tar.TypeGNULongLink {
-			continue
-		}
-		if header.Typeflag == tar.TypeDir {
-			continue
-		}
-		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
-			return fmt.Errorf("unsupported archive entry type for %q (only regular files are supported)", header.Name)
-		}
-		if err := fn(header.Name, header, tr); err != nil {
 			return err
 		}
-	}
+		rel = filepath.ToSlash(rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("unsupported archive entry type for %q", rel)
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		header := &tar.Header{Name: rel, Typeflag: tar.TypeReg, Mode: int64(info.Mode().Perm()), Size: info.Size()}
+		return fn(rel, header, file)
+	})
 }
 
 func inspectPackageArchive(archivePath string) (*archiveInspection, error) {

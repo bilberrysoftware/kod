@@ -52,10 +52,19 @@ func setEmitNoToolPath(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	logPath := filepath.Join(t.TempDir(), "tools.log")
+	realTar, err := exec.LookPath("tar")
+	if err != nil {
+		t.Fatal(err)
+	}
 	script := "#!/bin/sh\nprintf '%s %s\\n' \"$(basename \"$0\")\" \"$*\" >> \"$EMIT_TOOL_LOG\"\nexit 99\n"
-	for _, name := range []string{"skopeo", "helm", "kubectl", "helmfile", "tar"} {
+	for _, name := range []string{"skopeo", "helm", "kubectl", "helmfile"} {
 		installFakeCommand(t, dir, name, script)
 	}
+	// S12 contract: --output-commands-only may invoke read-only external tar
+	// for input archive listing/extraction/verification staging, but no other
+	// external tool. The wrapper logs invocations and delegates to real tar.
+	tarScript := "#!/bin/sh\nprintf 'tar %s\\n' \"$*\" >> \"$EMIT_TOOL_LOG\"\nexec " + realTar + " \"$@\"\n"
+	installFakeCommand(t, dir, "tar", tarScript)
 	t.Setenv("PATH", dir+":/usr/bin:/bin")
 	t.Setenv("EMIT_TOOL_LOG", logPath)
 	return logPath
@@ -70,8 +79,13 @@ func requireEmptyFile(t *testing.T, path, label string) {
 		}
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(data)) != "" {
-		t.Fatalf("%s recorded unexpected tool calls:\n%s", label, data)
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if !strings.HasPrefix(line, "tar ") {
+			t.Fatalf("%s recorded unexpected non-read-only-tar tool call: %s", label, line)
+		}
 	}
 }
 

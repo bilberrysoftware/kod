@@ -45,6 +45,7 @@ first.
     - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
     - Fail on deploy if the sha doesn't match
 - [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — S10 sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
+- [X] Use external Unix archive tools and remove Go archive modules — external `tar` staging/validation for `.kodapp`, charts, S07/S10 verification and S06 read-only tar emit; removed `mholt/archives`, `ulikunitz/xz`, `mikelolasagasti/xz`; contributing rule added (S12)
 - [X] Add `--resolve-latest-tag` package option — separate, combinable with `--allow-latest-tag`; verified alias-tag lookup (longest tag, lexicographic tie-break), S01 digest preserved, provenance recorded in hints/local overlay and covered by S07 integrity (S11)
 
 ### v0.6.0 release - Ease of use enhancements, and OCI support

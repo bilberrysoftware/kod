@@ -23,7 +23,6 @@ import (
 	"kod/internal/supplychain"
 	"kod/types"
 
-	"github.com/mholt/archives"
 	"gopkg.in/yaml.v3"
 )
 
@@ -163,7 +162,7 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 			if err := os.MkdirAll(dest, 0o755); err != nil {
 				return "", err
 			}
-			if _, err := internal.Unarchive(context.Background(), localCandidate, archives.Gz{}, archives.Tar{}, dest); err != nil {
+			if _, err := internal.ExtractTarArchive(context.Background(), localCandidate, dest); err != nil {
 				return "", fmt.Errorf("failed to unpack local chart archive %q: %w", localCandidate, err)
 			}
 			return findChartFolder(dest)

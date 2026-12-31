@@ -7,10 +7,13 @@ package supplychain
 
 import (
 	"archive/tar"
+	"context"
 	"fmt"
 	"io"
 	"path"
 	"strings"
+
+	"kod/internal/archiveutil"
 )
 
 // ToolArchiveMarkers describes Kod/tools metadata found by scanning archive
@@ -30,15 +33,22 @@ type ToolArchiveMarkers struct {
 // It does not extract files or parse package contents.
 func ScanToolArchiveMarkers(archivePath string) (*ToolArchiveMarkers, error) {
 	markers := &ToolArchiveMarkers{}
+	names, err := archiveutil.List(context.Background(), archivePath)
+	if err != nil {
+		return nil, err
+	}
 	topDirs := map[string]bool{}
 	hasRootFile := false
-	err := streamTar(archivePath, func(name string, header *tar.Header, reader io.Reader) error {
-		clean, err := cleanArchivePath(name)
+	for _, raw := range names {
+		if strings.HasSuffix(raw, "/") {
+			continue
+		}
+		clean, err := cleanArchivePath(raw)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if clean == "" {
-			return nil
+			continue
 		}
 		if idx := strings.Index(clean, "/"); idx > 0 {
 			top := clean[:idx]
@@ -68,10 +78,6 @@ func ScanToolArchiveMarkers(archivePath string) (*ToolArchiveMarkers, error) {
 				markers.HasSBOM = true
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	if len(topDirs) > 1 && !hasRootFile {
 		return nil, fmt.Errorf("archive contains multiple top-level directories")
