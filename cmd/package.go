@@ -208,6 +208,7 @@ Examples:
 
 					helmRepoAddExec := exec.Command("helm", "repo", "add", predictableName, chartRegistry, "--force-update")
 					fmt.Println("Executing", helmRepoAddExec.String())
+					internal.ConfigureCommand(helmRepoAddExec)
 					helmRepoAddOutput, err := helmRepoAddExec.Output()
 					if err != nil {
 						fmt.Println("Error executing helm repo add:", err, "details:", helmRepoAddOutput)
@@ -216,6 +217,7 @@ Examples:
 
 					helmRepoUpdateExec := exec.Command("helm", "repo", "update")
 					fmt.Println("Executing", helmRepoUpdateExec.String())
+					internal.ConfigureCommand(helmRepoUpdateExec)
 					helmRepoUpdateOutput, err := helmRepoUpdateExec.Output()
 					if err != nil {
 						fmt.Println("Error executing helm repo update:", err, "details:", helmRepoUpdateOutput)
@@ -261,6 +263,7 @@ Examples:
 					helmPullExec.Stdin = os.Stdin
 					helmPullExec.Stdout = &helmPullOutput
 					helmPullExec.Stderr = os.Stderr
+					internal.ConfigureCommand(helmPullExec)
 
 					// Execute the command
 					err = helmPullExec.Run()
@@ -299,6 +302,7 @@ Examples:
 					} else {
 						helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
 						fmt.Println("Executing", helmPullExec.String())
+						internal.ConfigureCommand(helmPullExec)
 						helmPullOutput, err := helmPullExec.Output()
 						if err != nil {
 							fmt.Println("Error executing OCI helm pull:", err, "details:", helmPullOutput)
@@ -471,6 +475,7 @@ Examples:
 				skopeoInspectExec.Stdin = os.Stdin
 				skopeoInspectExec.Stdout = &skopeoInspectOutput
 				skopeoInspectExec.Stderr = &skopeoInspectOutput
+				internal.ConfigureCommand(skopeoInspectExec)
 				err = skopeoInspectExec.Run()
 				// if this fails, try version prepended with 'v' (Thank kube-state-metrics for this workaround)
 				if err != nil {
@@ -487,6 +492,7 @@ Examples:
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
 					skopeoInspectExec.Stderr = &skopeoInspectOutput
+					internal.ConfigureCommand(skopeoInspectExec)
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						msg := ""
@@ -519,6 +525,7 @@ Examples:
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
 					skopeoInspectExec.Stderr = &skopeoInspectOutput
+					internal.ConfigureCommand(skopeoInspectExec)
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						warnings = append(warnings, types.ComplianceWarning{
@@ -543,6 +550,7 @@ Examples:
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
 					skopeoInspectExec.Stderr = &skopeoInspectOutput
+					internal.ConfigureCommand(skopeoInspectExec)
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						warnings = append(warnings, types.ComplianceWarning{
@@ -598,6 +606,7 @@ Examples:
 						selectedInspectExec.Stdin = os.Stdin
 						selectedInspectExec.Stdout = &selectedInspectOutput
 						selectedInspectExec.Stderr = &selectedInspectOutput
+						internal.ConfigureCommand(selectedInspectExec)
 						if selectedErr := selectedInspectExec.Run(); selectedErr != nil {
 							fmt.Println("WARNING: Could not inspect selected tag", selectedTag, "at url:", selectedImagePath, "error:", selectedErr, "details:", selectedInspectOutput.String())
 						} else {
@@ -667,6 +676,7 @@ Examples:
 						skopeoExec.Stdin = os.Stdin
 						skopeoExec.Stdout = &skopeoOutput
 						skopeoExec.Stderr = &skopeoOutput
+						internal.ConfigureCommand(skopeoExec)
 						fmt.Println("Executing", skopeoExec.String())
 						err := skopeoExec.Run()
 						if err != nil {
@@ -700,6 +710,7 @@ Examples:
 							skopeoExec.Stdin = os.Stdin
 							skopeoExec.Stdout = &skopeoOutput
 							skopeoExec.Stderr = &skopeoOutput
+							internal.ConfigureCommand(skopeoExec)
 							fmt.Println("Executing", skopeoExec.String())
 
 							err = skopeoExec.Run()
@@ -820,6 +831,7 @@ Examples:
 		tarExec.Stdin = os.Stdin
 		tarExec.Stdout = &tarOutput
 		tarExec.Stderr = os.Stderr
+		internal.ConfigureCommand(tarExec)
 		err = tarExec.Run()
 		fmt.Println("100%")
 		//if err != nil {

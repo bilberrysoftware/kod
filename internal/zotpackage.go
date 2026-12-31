@@ -401,6 +401,7 @@ func DeployZot(ctx context.Context, packagePath string, opts ZotDeployOptions, s
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.Env = os.Environ()
+	ConfigureHookCommand(cmd)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("running %s: %w", zotInstallName, err)
 	}

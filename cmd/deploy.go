@@ -383,11 +383,13 @@ Examples:
 			helmExec.Stdin = os.Stdin
 			helmExec.Stdout = &helmOutput
 			helmExec.Stderr = os.Stderr
+			internal.ConfigureCommand(helmExec)
 
 			// Execute the command
 			err = helmExec.Run()
 			// Execute the command
 			if err != nil {
+				err = internal.WrapCIError(err, "preconfigure KUBECONFIG and non-interactive cluster credentials before running with --ci")
 				fmt.Println("Error running helm upgrade --install.", err, "details:", helmOutput.String())
 				os.Exit(1)
 			}
@@ -462,6 +464,5 @@ func init() {
 
 	// TODO oci/helm artifact project path of -a (defaults to kod/charts
 	// TODO oci registry URL --oci (defaults to same as registryUrl)
-	// TODO --ci flag to not prompt (if applicable)
 	// TODO --output-commands-only flag to only output commands to STDOUT without execution, or any other logging (suppresses --cleanup)
 }

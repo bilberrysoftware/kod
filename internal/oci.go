@@ -128,7 +128,9 @@ func CheckOrasVersion() error {
 	if err != nil {
 		return fmt.Errorf("oras CLI (minimum v1.5.0) not found on PATH; install the official ORAS release and retry")
 	}
-	output, err := exec.Command(orasPath, "version").CombinedOutput()
+	versionCmd := exec.Command(orasPath, "version")
+	ConfigureCommand(versionCmd)
+	output, err := versionCmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("failed to run oras version: %v: %s", err, strings.TrimSpace(string(output)))
 	}
@@ -212,6 +214,7 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 	cmd.Stdout = &output
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	ConfigureCommand(cmd)
 	if err := cmd.Run(); err != nil {
 		return kodpkgMetadata{}, "", fmt.Errorf("failed to read kod-package.yaml from archive: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
@@ -314,6 +317,7 @@ func containerArchitectures(packagePath, folderName string) ([]string, error) {
 	listExec.Stdout = &listOutput
 	var listStderr bytes.Buffer
 	listExec.Stderr = &listStderr
+	ConfigureCommand(listExec)
 	if err := listExec.Run(); err != nil {
 		return nil, fmt.Errorf("failed listing archive entries: %v: %s", err, strings.TrimSpace(listStderr.String()))
 	}
@@ -345,6 +349,7 @@ func containerArchitectures(packagePath, folderName string) ([]string, error) {
 
 func containerArchiveArchitectures(packagePath, entry string) ([]string, error) {
 	cmd := exec.Command("tar", "-xJf", packagePath, "-O", entry)
+	ConfigureCommand(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -853,6 +858,7 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	orasOutput.NoEchoToStdOut = true
 	orasExec.Stdout = &orasOutput
 	orasExec.Stderr = &orasOutput
+	ConfigureCommand(orasExec)
 	if err := orasExec.Run(); err != nil {
 		return result, fmt.Errorf("oras push to OCI layout failed: %v: %s", err, strings.TrimSpace(orasOutput.String()))
 	}
@@ -877,6 +883,7 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	tarOutput.NoEchoToStdOut = true
 	tarExec.Stdout = &tarOutput
 	tarExec.Stderr = &tarOutput
+	ConfigureCommand(tarExec)
 	if err := tarExec.Run(); err != nil {
 		return result, fmt.Errorf("failed to create .kodoci archive: %v: %s", err, strings.TrimSpace(tarOutput.String()))
 	}

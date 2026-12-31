@@ -21,6 +21,9 @@ systemd service and ECDSA P-521 certificate lifecycle, see the
 To enable shell completion for bash, zsh, fish or PowerShell, see the
 [Shell completion](completion.md) guide.
 
+For automation and non-interactive use, see the
+[Non-interactive CI mode](ci-mode.md) guide.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.

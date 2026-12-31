@@ -7,8 +7,12 @@ package cmd
 import (
 	"os"
 
+	"kod/internal"
+
 	"github.com/spf13/cobra"
 )
+
+var ciModeFlag bool
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
@@ -19,6 +23,9 @@ deploy helm charts and helmfile configurations into offline, air-gapped environm
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	// Run: func(cmd *cobra.Command, args []string) { },
+	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		internal.SetCIMode(ciModeFlag)
+	},
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
@@ -40,4 +47,5 @@ func init() {
 	// Cobra also supports local flags, which will only run
 	// when this action is called directly.
 	// rootCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	rootCmd.PersistentFlags().BoolVar(&ciModeFlag, "ci", false, "Run non-interactively: never prompt, never attach stdin to subprocesses, and fail fast with actionable errors; requires preconfigured credentials and config")
 }

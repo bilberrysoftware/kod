@@ -248,6 +248,13 @@ func TestPackageToolsLocalModeAndLayout(t *testing.T) {
 	if out, err := exec.Command("sh", "-n", filepath.Join(unpacked, toolsInstallName)).CombinedOutput(); err != nil {
 		t.Fatalf("install.sh syntax check failed: %v %s", err, out)
 	}
+	installData, err := os.ReadFile(filepath.Join(unpacked, toolsInstallName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(installData), "--ci") {
+		t.Fatal("generated tools install.sh does not accept --ci")
+	}
 }
 
 func TestPackageToolsDownloadModeAndChecksums(t *testing.T) {

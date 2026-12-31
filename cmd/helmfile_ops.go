@@ -207,8 +207,9 @@ func runHelmfileSync(statePath string, deployValuesFiles []string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = &output
 	cmd.Stderr = &stderr
+	internal.ConfigureCommand(cmd)
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("helmfile sync failed: %v: %s", err, strings.TrimSpace(output.String()+" "+stderr.String()))
+		return internal.WrapCIError(fmt.Errorf("helmfile sync failed: %v: %s", err, strings.TrimSpace(output.String()+" "+stderr.String())), "preconfigure Helmfile/Helm repository credentials and KUBECONFIG before running with --ci")
 	}
 	return nil
 }
@@ -229,6 +230,7 @@ func createHelmfileNamespacesAndSecrets(kodPackage types.Package, secretNames []
 		seen[namespace] = struct{}{}
 		if _, err := internal.NamespaceExists(namespace); err != nil {
 			createCmd := exec.Command("kubectl", "create", "namespace", namespace)
+			internal.ConfigureCommand(createCmd)
 			if output, createErr := createCmd.CombinedOutput(); createErr != nil && !strings.Contains(string(output), "AlreadyExists") {
 				return fmt.Errorf("failed creating namespace %q for helmfile release: %v: %s", namespace, createErr, strings.TrimSpace(string(output)))
 			}

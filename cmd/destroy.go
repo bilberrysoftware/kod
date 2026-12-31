@@ -122,6 +122,7 @@ func unpackDestroyInput(packagePath string) (string, types.Package, func(), erro
 
 func uninstallChartRelease(deploymentName, namespace string) error {
 	cmd := exec.Command("helm", "uninstall", deploymentName, "--namespace", namespace, "--ignore-not-found")
+	internal.ConfigureCommand(cmd)
 	fmt.Println("Executing", cmd.String())
 	var output internal.SaveOutput
 	var stderr strings.Builder
@@ -140,6 +141,7 @@ func runHelmfileDestroy(statePath string, deployValuesFiles []string) error {
 		args = append(args, "--state-values-file", valuesFile)
 	}
 	cmd := exec.Command("helmfile", args...)
+	internal.ConfigureCommand(cmd)
 	fmt.Println("Executing", cmd.String())
 	var output internal.SaveOutput
 	var stderr strings.Builder

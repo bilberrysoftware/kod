@@ -29,6 +29,7 @@ func inspectSkopeoDigest(inspectPath string) (string, error) {
 	output.NoEchoToStdOut = true
 	execCmd.Stdout = &output
 	execCmd.Stderr = &stderr
+	internal.ConfigureCommand(execCmd)
 	if err := execCmd.Run(); err != nil {
 		return "", err
 	}
@@ -51,6 +52,7 @@ func inspectSkopeoConfig(inspectPath string) (string, error) {
 	output.NoEchoToStdOut = true
 	execCmd.Stdout = &output
 	execCmd.Stderr = &stderr
+	internal.ConfigureCommand(execCmd)
 	if err := execCmd.Run(); err != nil {
 		return "", err
 	}
@@ -69,6 +71,7 @@ func inspectSkopeoRawConfig(inspectPath string) ([]byte, error) {
 	output.NoEchoToStdOut = true
 	execCmd.Stdout = &output
 	execCmd.Stderr = &stderr
+	internal.ConfigureCommand(execCmd)
 	if err := execCmd.Run(); err != nil {
 		return nil, err
 	}

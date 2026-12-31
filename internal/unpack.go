@@ -208,6 +208,7 @@ func GetFirstSubfolderFast(packagePath string) (string, error) {
 	listExec.Stdin = os.Stdin
 	listExec.Stdout = &listOutput
 	listExec.Stderr = os.Stderr
+	ConfigureCommand(listExec)
 	err := listExec.Run()
 	if err != nil {
 		return "", err
@@ -275,6 +276,7 @@ func UnarchiveTarXzFast(packagePath string, tmpDir string) error {
 	tarExec.Stdin = os.Stdin
 	tarExec.Stdout = &tarOutput
 	tarExec.Stderr = os.Stderr
+	ConfigureCommand(tarExec)
 	err := tarExec.Run()
 	if err != nil {
 		return fmt.Errorf("unpacking kodpkg archive failed: %s", tarOutput.String())

@@ -624,7 +624,7 @@ func renderToolsInstallScript(osName, archName string, tools []types.ToolsManife
 	b.WriteString("set -eu\n\n")
 	b.WriteString("PREFIX=\"${PREFIX:-/usr/local}\"\n")
 	b.WriteString("usage() {\n")
-	b.WriteString("  echo \"Usage: ./install.sh [--prefix DIR]\"\n")
+	b.WriteString("  echo \"Usage: ./install.sh [--prefix DIR] [--ci]\"\n")
 	b.WriteString("  echo \"Installs the bundled kod tools into DIR/bin (default /usr/local/bin).\"\n")
 	b.WriteString("}\n\n")
 	b.WriteString("while [ $# -gt 0 ]; do\n")
@@ -635,6 +635,7 @@ func renderToolsInstallScript(osName, archName string, tools []types.ToolsManife
 	b.WriteString("      PREFIX=\"$1\"\n")
 	b.WriteString("      ;;\n")
 	b.WriteString("    --prefix=*) PREFIX=\"${1#--prefix=}\" ;;\n")
+	b.WriteString("    --ci) ;;\n")
 	b.WriteString("    -h|--help) usage; exit 0 ;;\n")
 	b.WriteString("    *) echo \"install.sh: unknown argument: $1\" >&2; exit 2 ;;\n")
 	b.WriteString("  esac\n")
@@ -871,7 +872,9 @@ func probeToolVersion(binaryPath, name string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, binaryPath, args...).CombinedOutput()
+	probeCmd := exec.CommandContext(ctx, binaryPath, args...)
+	ConfigureCommand(probeCmd)
+	output, err := probeCmd.CombinedOutput()
 	if err != nil {
 		return "unknown"
 	}
@@ -1117,6 +1120,7 @@ func setToolsTreeMtime(root string, modTime time.Time) error {
 
 func runToolsTar(ctx context.Context, args ...string) ([]byte, []byte, error) {
 	cmd := exec.CommandContext(ctx, "tar", args...)
+	ConfigureCommand(cmd)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -1487,6 +1491,7 @@ func DeployTools(ctx context.Context, packagePath, prefix string, stdout, stderr
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.Env = os.Environ()
+	ConfigureHookCommand(cmd)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("running %s: %w", toolsInstallName, err)
 	}

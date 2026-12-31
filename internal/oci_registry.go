@@ -387,8 +387,9 @@ func runOras(args []string) (string, error) {
 	output.NoEchoToStdOut = true
 	orasExec.Stdout = &output
 	orasExec.Stderr = &output
+	ConfigureCommand(orasExec)
 	if err := orasExec.Run(); err != nil {
-		return output.String(), fmt.Errorf("%v: %s", err, strings.TrimSpace(output.String()))
+		return output.String(), WrapCIError(fmt.Errorf("%v: %s", err, strings.TrimSpace(output.String())), "preconfigure ORAS login or --registry-config before running with --ci (passwords are never passed on the command line)")
 	}
 	return output.String(), nil
 }
@@ -555,6 +556,7 @@ func PullOCIKodoci(sourceRef, outputPath string, opts OCIRegistryOptions) (OCIPu
 	tarOutput.NoEchoToStdOut = true
 	tarExec.Stdout = &tarOutput
 	tarExec.Stderr = &tarOutput
+	ConfigureCommand(tarExec)
 	if err := tarExec.Run(); err != nil {
 		return result, fmt.Errorf("failed to create .kodoci archive: %v: %s", err, strings.TrimSpace(tarOutput.String()))
 	}

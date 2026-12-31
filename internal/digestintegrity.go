@@ -104,6 +104,7 @@ func stringSlicesEqual(a, b []string) bool {
 
 func skopeoInspectRaw(ref string) ([]byte, error) {
 	cmd := exec.Command("skopeo", "inspect", "--raw", ref)
+	ConfigureCommand(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -115,6 +116,7 @@ func skopeoInspectRaw(ref string) ([]byte, error) {
 
 func skopeoInspectRawConfig(ref string) ([]byte, error) {
 	cmd := exec.Command("skopeo", "inspect", "--raw", "--config", ref)
+	ConfigureCommand(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

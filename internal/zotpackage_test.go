@@ -93,6 +93,9 @@ func TestPackageZotLocalModeAndLayout(t *testing.T) {
 	if !strings.Contains(string(installData), "ZOT_VERSION='v2.1.24'") {
 		t.Fatal("install.sh does not record the pinned Zot version")
 	}
+	if !strings.Contains(string(installData), "--ci") {
+		t.Fatal("generated Zot install.sh does not accept --ci")
+	}
 	if out, err := exec.Command("sh", "-n", filepath.Join(unpacked, "install.sh")).CombinedOutput(); err != nil {
 		t.Fatalf("install.sh syntax check failed: %v %s", err, out)
 	}

@@ -29,6 +29,9 @@ For an offline Zot registry package on Ubuntu amd64, see the
 For interactive command and flag completion, see the
 [Shell completion](completion.md) guide.
 
+For automation with preconfigured credentials and no prompts, see the
+[Non-interactive CI mode](ci-mode.md) guide.
+
 ## Creating a package from a single helm chart
 
 Now let's quickly package the CloudNativePG (CloudNative Postgres operator) chart and move this to a private registry.

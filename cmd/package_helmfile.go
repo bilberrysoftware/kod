@@ -106,6 +106,7 @@ func resolveHelmfileList(absHelmfile string, stateValuesFiles []string) ([]helmf
 		args = append(args, "--state-values-file", absState)
 	}
 	command := exec.Command("helmfile", args...)
+	internal.ConfigureCommand(command)
 	fmt.Println("Executing", command.String())
 	output, err := command.CombinedOutput()
 	if err != nil {
@@ -176,6 +177,7 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 		}
 		args := helmPullArgs(chartRef, dest, version)
 		command := exec.Command("helm", args...)
+		internal.ConfigureCommand(command)
 		fmt.Println("Executing", command.String())
 		if output, err := command.CombinedOutput(); err != nil {
 			return "", fmt.Errorf("helm pull failed for %q: %v: %s", chartRef, err, strings.TrimSpace(string(output)))
@@ -196,6 +198,7 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 	args := []string{"pull", chartName, "--repo", repoURL, "--untar", "--untardir", dest}
 	args = appendChartVersionArgs(args, version)
 	command := exec.Command("helm", args...)
+	internal.ConfigureCommand(command)
 	fmt.Println("Executing", command.String())
 	if output, err := command.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("helm pull failed for %q from %q: %v: %s", chartRef, repoURL, err, strings.TrimSpace(string(output)))
@@ -312,6 +315,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		srcRef := sourceRegistry + "/" + ctr.Repository
 		imagePath := "docker://" + srcRef + ":" + ctr.Tag
 		inspectExec := exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
+		internal.ConfigureCommand(inspectExec)
 		fmt.Println("Executing", inspectExec.String())
 		var inspectOutput internal.SaveOutput
 		inspectOutput.NoEchoToStdOut = true
@@ -327,6 +331,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			}
 			fmt.Println("Attempting tag version workaround:", fallbackPath)
 			retryExec := exec.Command("skopeo", skopeoInspectPlatformArgs(fallbackPath, targetOS, targetArch)...)
+			internal.ConfigureCommand(retryExec)
 			retryOutput := internal.SaveOutput{NoEchoToStdOut: true}
 			var retryErr bytes.Buffer
 			retryExec.Stdout = &retryOutput
@@ -363,6 +368,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			ctr.Tag = selectedTag
 			imagePath = "docker://" + srcRef + ":" + ctr.Tag
 			retryInspect := exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
+			internal.ConfigureCommand(retryInspect)
 			retryOutput := internal.SaveOutput{NoEchoToStdOut: true}
 			var retryStderr bytes.Buffer
 			retryInspect.Stdout = &retryOutput
@@ -396,6 +402,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			srcPath = "docker://" + srcRef + "@" + ctr.Digest
 		}
 		copyExec := exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
+		internal.ConfigureCommand(copyExec)
 		fmt.Println("Executing", copyExec.String())
 		var copyOutput internal.SaveOutput
 		copyExec.Stdout = &copyOutput
@@ -676,6 +683,7 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 	tarExec.Stdin = os.Stdin
 	tarExec.Stdout = &tarOutput
 	tarExec.Stderr = os.Stderr
+	internal.ConfigureCommand(tarExec)
 	if err := tarExec.Run(); err != nil {
 		return result, fmt.Errorf("error writing package archive: %w", err)
 	}

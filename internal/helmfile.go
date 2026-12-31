@@ -28,7 +28,9 @@ func CheckHelmfileVersion() error {
 	if err != nil {
 		return fmt.Errorf("helmfile CLI (minimum %s) not found on PATH; install the official Helmfile release from https://github.com/helmfile/helmfile/releases and retry", HelmfileMinimumVersion)
 	}
-	output, err := exec.Command(helmfilePath, "--version").CombinedOutput()
+	versionCmd := exec.Command(helmfilePath, "--version")
+	ConfigureCommand(versionCmd)
+	output, err := versionCmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("failed to run helmfile --version: %v: %s", err, strings.TrimSpace(string(output)))
 	}

@@ -37,6 +37,7 @@ Usage: ./install.sh [options]
   --upgrade             Explicitly replace managed config/unit and restart Zot
   --uninstall           Stop/disable Zot and remove the managed systemd unit
   --purge               With --uninstall, also remove managed config, data and user
+  --ci                  Accepted for non-interactive CI compatibility (no prompts are used)
   -h, --help            Show this help
 EOF
 }
@@ -87,6 +88,7 @@ while [ "$#" -gt 0 ]; do
     --upgrade) UPGRADE=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
+    --ci) shift ;;
     -h|--help) usage; exit 0 ;;
     *) fail "unknown argument: $1" ;;
   esac

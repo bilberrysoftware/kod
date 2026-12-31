@@ -244,9 +244,10 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 		skopeoExec.Stdin = os.Stdin
 		skopeoExec.Stdout = &skopeoOutput
 		skopeoExec.Stderr = os.Stderr
+		internal.ConfigureCommand(skopeoExec)
 		if err := skopeoExec.Run(); err != nil {
 			fmt.Println("Error running skopeo copy. Try skopeo login", registryUrl, "first?", err, "details:", skopeoOutput.String())
-			return result, fmt.Errorf("error running skopeo copy: %w", err)
+			return result, internal.WrapCIError(fmt.Errorf("error running skopeo copy: %w", err), fmt.Sprintf("preconfigure skopeo login or auth file for %s before running with --ci (passwords are never passed on the command line)", registryUrl))
 		}
 		// Registries may rewrite the manifest when accepting a copied archive, so
 		// pin generated values to the digest actually present in the destination.
