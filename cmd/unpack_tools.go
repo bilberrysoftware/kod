@@ -1,0 +1,47 @@
+/*
+Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
+*/
+package cmd
+
+import (
+	"fmt"
+	"os"
+
+	"kod/internal"
+
+	"github.com/spf13/cobra"
+)
+
+var unpackToolsPackage string
+var unpackToolsOutput string
+
+// unpackToolsCmd represents the unpack-tools command
+var unpackToolsCmd = &cobra.Command{
+	Use:   "unpack-tools",
+	Short: "Safely unpacks an offline tools archive for inspection",
+	Long: `Safely unpacks a kod-tools archive into an output directory without executing
+anything. The archive format is detected from its contents (tar.gz, tgz, tar.xz,
+zip or plain tar). Traversal paths, links, special files, duplicate entries and
+unsafe permissions are rejected.`,
+	Args: cobra.NoArgs,
+	Run: func(cmd *cobra.Command, args []string) {
+		if unpackToolsPackage == "" {
+			fmt.Println("Error: --package is required")
+			os.Exit(1)
+		}
+		dest, err := internal.UnpackTools(unpackToolsPackage, unpackToolsOutput)
+		if err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Unpacked tools archive to:", dest)
+	},
+}
+
+func init() {
+	rootCmd.AddCommand(unpackToolsCmd)
+
+	unpackToolsCmd.Flags().StringVarP(&unpackToolsPackage, "package", "p", "", "tools archive file to unpack")
+	unpackToolsCmd.Flags().StringVarP(&unpackToolsOutput, "output", "o", ".", "directory to unpack into")
+}

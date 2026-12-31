@@ -9,6 +9,11 @@ This guide walks you through installation of the `kod` CLI. It won't take long..
 
 You're now ready to go! Visit the [Quick Start Guide](quickstart.md) for next steps.
 
+To prepare an offline bundle of the external tools Kod uses (Helm 3, helmfile,
+kubectl, ORAS, skopeo and kod itself), see the [Offline tools bundle](tools.md)
+guide. It covers `package-tools`, `unpack-tools` and `deploy-tools`, including
+local and extras modes and the supported platform matrix.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.

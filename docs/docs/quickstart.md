@@ -19,6 +19,10 @@ This tutorial shows you how to package the CloudNativePG (CloudNative Postgres o
     - Private container repository setup for HTTPS use, with you logged into skopeo
     - Private Kubernetes cluster setup and logged in with a working kubeconfig file (~/.kube/config or KUBECONFIG set)
 
+If you need to prepare these tools for an offline site, `kod package-tools` builds
+a single archive containing the required CLIs and licences; see the
+[Offline tools bundle](tools.md) guide.
+
 ## Creating a package from a single helm chart
 
 Now let's quickly package the CloudNativePG (CloudNative Postgres operator) chart and move this to a private registry.

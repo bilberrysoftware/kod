@@ -1,0 +1,75 @@
+/*
+Copyright © 2026 Kod project Contributors
+SPDX-License-Identifier: Apache-2.0
+*/
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"runtime"
+
+	"kod/internal"
+
+	"github.com/spf13/cobra"
+)
+
+var packageToolsOS string
+var packageToolsArch string
+var packageToolsLocal bool
+var packageToolsExtras []string
+var packageToolsFormat string
+var packageToolsOutput string
+
+// packageToolsCmd represents the package-tools command
+var packageToolsCmd = &cobra.Command{
+	Use:   "package-tools",
+	Short: "Packages offline tool binaries and licences",
+	Long: `Packages the external command-line tools used by kod into an offline tools archive.
+
+Supported platforms are linux-amd64 (primary), linux-arm64 and darwin-arm64.
+--os and --arch default to the host platform and are validated against that matrix.
+By default the latest supported Helm 3, helmfile, kubectl and ORAS binaries are
+downloaded and verified with their upstream SHA-256 checksums. skopeo is resolved
+from the local PATH because upstream does not publish binary release assets, and
+kod uses the running executable when the target platform matches (otherwise a
+target-platform kod from PATH). --local resolves every required tool from PATH
+without network access. --extras adds local-only extra tools.`,
+	Args: cobra.NoArgs,
+	Run: func(cmd *cobra.Command, args []string) {
+		opts := internal.ToolsPackageOptions{
+			OS:         packageToolsOS,
+			Arch:       packageToolsArch,
+			Local:      packageToolsLocal,
+			Extras:     packageToolsExtras,
+			KodVersion: version,
+			Format:     packageToolsFormat,
+			Output:     packageToolsOutput,
+		}
+		result, err := internal.PackageTools(context.Background(), opts)
+		if err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Packaged tools archive:", result.OutputPath)
+		fmt.Printf("Platform: %s-%s\n", result.Manifest.Platform.OS, result.Manifest.Platform.Arch)
+		for _, tool := range result.Manifest.Tools {
+			fmt.Printf("  %s %s (%s)\n", tool.Name, tool.Version, tool.Source)
+		}
+		for _, warning := range result.Manifest.Licences.Warnings {
+			fmt.Println("Warning:", warning)
+		}
+	},
+}
+
+func init() {
+	rootCmd.AddCommand(packageToolsCmd)
+
+	packageToolsCmd.Flags().StringVar(&packageToolsOS, "os", runtime.GOOS, "target operating system (linux, darwin)")
+	packageToolsCmd.Flags().StringVar(&packageToolsArch, "arch", runtime.GOARCH, "target architecture (amd64, arm64)")
+	packageToolsCmd.Flags().BoolVar(&packageToolsLocal, "local", false, "resolve all required tools from local PATH without network access")
+	packageToolsCmd.Flags().StringArrayVar(&packageToolsExtras, "extras", nil, "local extra tool path or PATH name to include (repeatable)")
+	packageToolsCmd.Flags().StringVar(&packageToolsFormat, "format", "tar.xz", "archive format: tar.xz, tar.gz, tgz or zip")
+	packageToolsCmd.Flags().StringVarP(&packageToolsOutput, "output", "o", "", "output archive file (default ./kod-tools-<kod-version>-<os>-<arch>.<ext>)")
+}

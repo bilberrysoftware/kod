@@ -19,18 +19,18 @@ first.
     - [X] Verify the populated local registry target digest after upload, record the actual local digest, and verify it again before Helm or Helmfile deployment; fail on mismatch
     - [X] Verify the current package/populate output for the three smallest test charts (NiFiKop, cert-manager and standalone PostgreSQL) and re-verify after the digest fix
     - [X] Add Prometheus and kube-prometheus-stack as digest test charts (they show the wrong SHA digest issue); after the fix, validate whether they still need `--no-digests`, and update documentation and examples if not
-- [ ] Add `package-tools` support - To enable all offline external components to be packaged
-    - Note: Linux amd64 support only initially
-    - [ ] Include skopeo, helm3, kubectl, and of course kod itself
-    - [ ] Include a helper install.sh in the package
-    - [ ] Add `deploy-tools` support that unpacks and executes install.sh
+- [X] Add `package-tools` support - To enable all offline external components to be packaged
+    - Note: Linux amd64, Linux arm64 (Raspberry Pi) and macOS arm64 supported
+    - [X] Include skopeo, helm3, helmfile, kubectl, ORAS and of course kod itself
+    - [X] Include a helper install.sh in the package
+    - [X] Add `deploy-tools` support that unpacks and executes install.sh
         - Note: Would work with any tgz with an install.sh file in it
             - Add auto archive format detection support to deploy command to support this use case
-    - [ ] Add `unpack-tools` support to unpack but not install the archive
-    - [ ] Add --local flag to copy ones on the local system instead of downloading the latest from the interwebs
+    - [X] Add `unpack-tools` support to unpack but not install the archive
+    - [X] Add --local flag to copy ones on the local system instead of downloading the latest from the interwebs
         - Or do the opposite by adding a --latest flag to download the latest only
-    - [ ] Consider adding --extras flag to include some of my favourite tools - kube-capacity, zotcli
-    - [ ] Add MacOS support (arm64)
+    - [X] Add --extras flag to include local-only extra tools
+    - [X] Add macOS (arm64) and Linux arm64 support
 - [ ] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
 - [ ] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
 - [ ] Add --ci flag to not prompt with questions (E.g. skopeo login)
