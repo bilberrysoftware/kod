@@ -848,26 +848,11 @@ Examples:
 		// Using tar command as a much faster option than the archives module
 		// Also added progress dots as per DoUnpack command use of tar
 		// Note: The below escaping doesn't work when passing directly to exec, you need to use bash's escaping
-		//tempPathForTar := strings.ReplaceAll(tempPath, ".", "\\.")
-		//tempPathForTar := strings.ReplaceAll(tempPath, "/", "\\\\/")
-		//firstFolderForTar := strings.ReplaceAll(firstFolder, ".", "\\.")
-		//firstFolderForTar := strings.ReplaceAll(firstFolder, "/", "\\\\/")
-		//tarExec := exec.Command("tar", "cJf", packagePath, "--checkpoint=1000", "--checkpoint-action=dot", "--transform", "'s,^"+tempPathForTar[3:]+","+firstFolderForTar+",'", tempPath)
-		tarExec := exec.Command("bash", "-c", "tar cJf "+packagePath+" --checkpoint=1000 --checkpoint-action=dot --transform 's,^"+tempPath[1:]+","+firstFolder+",' -C / "+tempPath[1:])
-		// Note: -C / and tempPath[1:] above means you don't get the 'removing /' message in tar messing with the positioning of the ... progress bar with the emoji
-		fmt.Println("Executing", tarExec.String())
-		var tarOutput internal.SaveOutput
-		//tarOutput.Prefix = "\xF0\x9F\x93\x82 " // don't do this as we'll get one per 'dot' in the progress bar!
-		fmt.Print("  \xF0\x9F\x93\x82 ")
-		tarExec.Stdin = os.Stdin
-		tarExec.Stdout = &tarOutput
-		tarExec.Stderr = os.Stderr
-		internal.ConfigureCommand(tarExec)
-		err = tarExec.Run()
-		fmt.Println("100%")
-		//if err != nil {
-		//	return fmt.Errorf("unpacking kodpkg archive failed: %s", tarOutput.String())
-		//}
+		if err := createPackageArchive(context.Background(), tempPath, packagePath, firstFolder); err != nil {
+			fmt.Println("Error writing kod package archive", err)
+			os.Exit(1)
+		}
+		fmt.Println("Package archive created with external tar:", packagePath)
 
 		// Now package the temp folder as a tar.xz but with the kodpkg extension
 		//	tempPath: firstFolder,
@@ -892,10 +877,6 @@ Examples:
 		//
 		//// create the archive
 		//err = format.Archive(context.Background(), out, files)
-		if err != nil {
-			fmt.Println("Error writing kod package archive", err, "details:", tarOutput.String())
-			os.Exit(1)
-		}
 		if err := signPackageArtifacts(packagePath, sbomPath, sbomBytes, signingKeys); err != nil {
 			fmt.Println("Error signing package:", err)
 			os.Exit(1)

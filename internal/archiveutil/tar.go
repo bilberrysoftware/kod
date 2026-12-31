@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -28,8 +29,14 @@ type Entry struct {
 	Mode  string
 }
 
-func runTar(ctx context.Context, args ...string) ([]byte, []byte, error) {
-	cmd := exec.CommandContext(ctx, "tar", args...)
+var (
+	capabilityMu   sync.Mutex
+	capabilityPath string
+	capabilityErr  error
+)
+
+func runTarDirect(ctx context.Context, tarPath string, args ...string) ([]byte, []byte, error) {
+	cmd := exec.CommandContext(ctx, tarPath, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -42,6 +49,74 @@ func runTar(ctx context.Context, args ...string) ([]byte, []byte, error) {
 		return stdout.Bytes(), stderr.Bytes(), fmt.Errorf("tar %s: %w", strings.Join(args, " "), err)
 	}
 	return stdout.Bytes(), stderr.Bytes(), nil
+}
+
+func probeTarCapabilities(ctx context.Context, tarPath string) error {
+	dir, err := os.MkdirTemp("", "kod-tar-probe-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	stageParent := filepath.Join(dir, "stage")
+	rootDir := filepath.Join(stageParent, "probe-root")
+	if err := os.MkdirAll(rootDir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(rootDir, "probe.txt"), []byte("kod-tar-probe\n"), 0o644); err != nil {
+		return err
+	}
+	for _, probe := range []struct {
+		name string
+		flag string
+	}{{"xz", "-cJf"}, {"gzip", "-czf"}} {
+		archivePath := filepath.Join(dir, "probe."+probe.name)
+		if _, _, err := runTarDirect(ctx, tarPath, probe.flag, archivePath, "-C", stageParent, "probe-root"); err != nil {
+			return fmt.Errorf("Unix tar at %s does not support %s archive creation (GNU tar or macOS bsdtar with xz/gzip support is required; Windows is not supported): %w", tarPath, probe.name, err)
+		}
+		outDir := filepath.Join(dir, "out-"+probe.name)
+		if err := os.MkdirAll(outDir, 0o700); err != nil {
+			return err
+		}
+		if _, _, err := runTarDirect(ctx, tarPath, "-xf", archivePath, "-C", outDir); err != nil {
+			return fmt.Errorf("Unix tar at %s does not support %s archive extraction (GNU tar or macOS bsdtar with xz/gzip support is required; Windows is not supported): %w", tarPath, probe.name, err)
+		}
+		data, err := os.ReadFile(filepath.Join(outDir, "probe-root", "probe.txt"))
+		if err != nil || string(data) != "kod-tar-probe\n" {
+			return fmt.Errorf("Unix tar at %s produced an invalid %s probe extraction: %v", tarPath, probe.name, err)
+		}
+	}
+	return nil
+}
+
+func ensureTarCapabilities(ctx context.Context) error {
+	tarPath, err := exec.LookPath("tar")
+	if err != nil {
+		return fmt.Errorf("Unix tar with xz/gzip support is required (GNU tar or macOS bsdtar; Windows is not supported): %w", err)
+	}
+	currentPath := os.Getenv("PATH")
+	capabilityMu.Lock()
+	if capabilityPath == currentPath {
+		err := capabilityErr
+		capabilityMu.Unlock()
+		return err
+	}
+	capabilityMu.Unlock()
+	probeErr := probeTarCapabilities(ctx, tarPath)
+	capabilityMu.Lock()
+	capabilityPath = currentPath
+	capabilityErr = probeErr
+	capabilityMu.Unlock()
+	return probeErr
+}
+
+func runTar(ctx context.Context, args ...string) ([]byte, []byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ensureTarCapabilities(ctx); err != nil {
+		return nil, nil, err
+	}
+	return runTarDirect(ctx, "tar", args...)
 }
 
 // Create builds a tar-family archive atomically using external tar.

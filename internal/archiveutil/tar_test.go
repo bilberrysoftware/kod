@@ -179,3 +179,24 @@ func TestCreateHandlesMetacharacterPathsWithoutShell(t *testing.T) {
 		t.Fatal("shell injection side effect detected during extraction")
 	}
 }
+
+func TestTarCapabilityFailureIsClear(t *testing.T) {
+	t.Run("missing tar", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		err := Create(context.Background(), filepath.Join(t.TempDir(), "out.tar.xz"), t.TempDir(), "root", "tar.xz")
+		if err == nil || !strings.Contains(err.Error(), "Unix tar with xz/gzip support is required") {
+			t.Fatalf("missing tar error = %v", err)
+		}
+	})
+	t.Run("unsupported fake tar", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "tar"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		_, err := Validate(context.Background(), filepath.Join(t.TempDir(), "missing.tar.xz"))
+		if err == nil || !strings.Contains(err.Error(), "does not support xz archive creation") || !strings.Contains(err.Error(), "GNU tar or macOS bsdtar") {
+			t.Fatalf("unsupported tar error = %v", err)
+		}
+	})
+}

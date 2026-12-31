@@ -703,18 +703,10 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 
 	firstFolder := "kod-" + packageName + "-" + packageVersion
 	packagePath := internal.ArchiveFilenameForPlatform(filepath.Join(os.TempDir(), firstFolder+".kodpkg"), targetOS, targetArch)
-	tarExec := exec.Command("bash", "-c", "tar cJf "+packagePath+" --checkpoint=1000 --checkpoint-action=dot --transform 's,^"+tempPath[1:]+","+firstFolder+",' -C / "+tempPath[1:])
-	fmt.Println("Executing", tarExec.String())
-	var tarOutput internal.SaveOutput
-	fmt.Print("  \xF0\x9F\x93\x82 ")
-	tarExec.Stdin = os.Stdin
-	tarExec.Stdout = &tarOutput
-	tarExec.Stderr = os.Stderr
-	internal.ConfigureCommand(tarExec)
-	if err := tarExec.Run(); err != nil {
+	if err := createPackageArchive(context.Background(), tempPath, packagePath, firstFolder); err != nil {
 		return result, fmt.Errorf("error writing package archive: %w", err)
 	}
-	fmt.Println("100%")
+	fmt.Println("Package archive created with external tar:", packagePath)
 	if err := signPackageArtifacts(packagePath, sbomPath, sbomBytes, keys); err != nil {
 		return result, fmt.Errorf("error signing package: %w", err)
 	}
