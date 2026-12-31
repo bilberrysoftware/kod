@@ -54,7 +54,9 @@ kod-tools-<kod-version>-<os>-<arch>/
       NOTICE*
 ```
 
-`kod-tools.yaml` has `format: kod-tools`, `formatVersion: "1"`, a `platform` block and a `tools` list. Each tool records its name, required flag, exact version, source (`download`, `local`, `self` or `extras`), source URL/checksum where applicable, verification flag, archive path, SHA-256, licence, licence files, warnings and optional signature metadata URLs. Top-level `licences.detected` and `licences.warnings` summarise the bundle.
+Kod 0.5.0 also embeds `sbom/kod-kod-tools-<version>.spdx.json` and writes a signed `<archive>.sbom.sig.json` sidecar using the signature algorithm recorded in `kod-tools.yaml`; see [Supply-chain integrity and signing](supply-chain.md). Sumfile, outer `.sha256` and archive signature support for tools archives are completed in S10.
+
+`kod-tools.yaml` has `format: kod-tools`, `formatVersion: "1"`, a `platform` block, `signatureAlgorithm`, and a `tools` list. Each tool records its name, required flag, exact version, source (`download`, `local`, `self` or `extras`), source URL/checksum where applicable, verification flag, archive path, SHA-256, licence, licence files, warnings and optional signature metadata URLs. Top-level `licences.detected` and `licences.warnings` summarise the bundle.
 
 Downloads must match the upstream SHA-256 checksum or packaging fails. No credentials or secrets are embedded.
 

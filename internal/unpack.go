@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"kod/internal/supplychain"
+
 	"github.com/mholt/archives"
 )
 
@@ -250,8 +252,29 @@ func DoUnpack(ctx context.Context, packagePath string, deleteIfExists bool) (str
 				fmt.Println("Error deleting existing temporary folder. Folder:", subPath, "Error:", err)
 				return "", nil
 			}
+		} else if _, sumErr := os.Stat(filepath.Join(subPath, supplychain.SumfileName)); os.IsNotExist(sumErr) {
+			fmt.Println("Temporary folder", subPath, "already exists but is missing the sumfile; re-unpacking.")
+			if err := os.RemoveAll(subPath); err != nil {
+				fmt.Println("Error deleting incomplete temporary folder. Folder:", subPath, "Error:", err)
+				return "", err
+			}
 		} else {
-			fmt.Println("Temporary folder", subPath, "already exists. Skipping re-unpacking of archive.")
+			fmt.Println("Temporary folder", subPath, "already exists. Verifying extracted files against the sumfile.")
+			if _, missing, verifyErr := supplychain.VerifySumfileDir(subPath, true); verifyErr != nil {
+				fmt.Println("Error verifying existing temporary folder:", verifyErr)
+				return "", verifyErr
+			} else if len(missing) > 0 {
+				fmt.Println("Repairing missing extracted files:", strings.Join(missing, ", "))
+				if repairErr := supplychain.RepairMissingFiles(packagePath, subPath, missing); repairErr != nil {
+					fmt.Println("Error repairing existing temporary folder:", repairErr)
+					return "", repairErr
+				}
+				if _, _, verifyErr := supplychain.VerifySumfileDir(subPath, false); verifyErr != nil {
+					fmt.Println("Error verifying repaired temporary folder:", verifyErr)
+					return "", verifyErr
+				}
+			}
+			fmt.Println("Temporary folder", subPath, "already exists and is verified. Skipping re-unpacking of archive.")
 			return subPath, nil
 		}
 	}
@@ -263,6 +286,10 @@ func DoUnpack(ctx context.Context, packagePath string, deleteIfExists bool) (str
 		os.Exit(1)
 	}
 	tmpFolder := filepath.Join(tmpDir, folderName)
+	if _, _, verifyErr := supplychain.VerifySumfileDir(tmpFolder, false); verifyErr != nil {
+		fmt.Println("Error verifying unpacked package against sumfile:", verifyErr)
+		return "", verifyErr
+	}
 	fmt.Println(fmt.Sprintf("Package '%s' for target '%s' unpacked to temporary folder '%s'", packagePath, folderName, tmpFolder))
 	return tmpFolder, nil
 }

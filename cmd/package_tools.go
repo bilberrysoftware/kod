@@ -11,6 +11,7 @@ import (
 	"runtime"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 
 	"github.com/spf13/cobra"
 )
@@ -21,6 +22,7 @@ var packageToolsLocal bool
 var packageToolsExtras []string
 var packageToolsFormat string
 var packageToolsOutput string
+var packageToolsSignatureAlgorithm string
 
 // packageToolsCmd represents the package-tools command
 var packageToolsCmd = &cobra.Command{
@@ -38,14 +40,21 @@ target-platform kod from PATH). --local resolves every required tool from PATH
 without network access. --extras adds local-only extra tools.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
+		signingKeys, signingErr := supplychain.PrepareSigning(packageToolsSignatureAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
+			os.Exit(1)
+		}
 		opts := internal.ToolsPackageOptions{
-			OS:         packageToolsOS,
-			Arch:       packageToolsArch,
-			Local:      packageToolsLocal,
-			Extras:     packageToolsExtras,
-			KodVersion: version,
-			Format:     packageToolsFormat,
-			Output:     packageToolsOutput,
+			OS:                 packageToolsOS,
+			Arch:               packageToolsArch,
+			Local:              packageToolsLocal,
+			Extras:             packageToolsExtras,
+			KodVersion:         version,
+			Format:             packageToolsFormat,
+			Output:             packageToolsOutput,
+			SignatureAlgorithm: signingKeys.Scheme,
+			SigningKeys:        signingKeys,
 		}
 		result, err := internal.PackageTools(context.Background(), opts)
 		if err != nil {
@@ -72,4 +81,5 @@ func init() {
 	packageToolsCmd.Flags().StringArrayVar(&packageToolsExtras, "extras", nil, "local extra tool path or PATH name to include (repeatable)")
 	packageToolsCmd.Flags().StringVar(&packageToolsFormat, "format", "tar.xz", "archive format: tar.xz, tar.gz or tgz")
 	packageToolsCmd.Flags().StringVarP(&packageToolsOutput, "output", "o", "", "output archive file (default ./kod-tools-<kod-version>-<os>-<arch>.<ext>)")
+	packageToolsCmd.Flags().StringVar(&packageToolsSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }

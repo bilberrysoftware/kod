@@ -1,6 +1,6 @@
 module kod
 
-go 1.24.2
+go 1.27.0
 
 require (
 	github.com/cucumber/godog v0.15.1

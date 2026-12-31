@@ -15,7 +15,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"kod/internal/supplychain"
 	"kod/types"
 
 	"gopkg.in/yaml.v3"
@@ -42,15 +44,17 @@ var zotAssetFS embed.FS
 
 // ZotPackageOptions controls Zot package creation.
 type ZotPackageOptions struct {
-	Local          bool
-	ZotPath        string
-	ZliPath        string
-	Format         string
-	Output         string
-	KodVersion     string
-	Fetch          func(ctx context.Context, url string) ([]byte, error)
-	LookPath       func(string) (string, error)
-	ValidateBinary func(data []byte, osName, archName string) error
+	Local              bool
+	ZotPath            string
+	ZliPath            string
+	Format             string
+	Output             string
+	KodVersion         string
+	Fetch              func(ctx context.Context, url string) ([]byte, error)
+	LookPath           func(string) (string, error)
+	ValidateBinary     func(data []byte, osName, archName string) error
+	SignatureAlgorithm string
+	SigningKeys        *supplychain.SigningKeys
 }
 
 // ZotPackageResult describes a created Zot package.
@@ -107,6 +111,13 @@ func PackageZot(ctx context.Context, opts ZotPackageOptions) (*ZotPackageResult,
 	}
 	if opts.ValidateBinary == nil {
 		opts.ValidateBinary = validateToolsBinaryPlatform
+	}
+	if opts.SigningKeys == nil {
+		keys, err := supplychain.PrepareSigning(opts.SignatureAlgorithm)
+		if err != nil {
+			return nil, err
+		}
+		opts.SigningKeys = keys
 	}
 
 	rootName := fmt.Sprintf("%s%s-linux-amd64", zotArchivePrefix, sanitiseToolsVersion(opts.KodVersion))
@@ -189,9 +200,10 @@ func PackageZot(ctx context.Context, opts ZotPackageOptions) (*ZotPackageResult,
 	}
 
 	manifest := types.ZotManifest{
-		Format:        types.KodZotFormat,
-		FormatVersion: types.KodZotFormatVersion,
-		Platform:      types.ZotPlatform{OS: "linux", Arch: "amd64"},
+		Format:             types.KodZotFormat,
+		FormatVersion:      types.KodZotFormatVersion,
+		Platform:           types.ZotPlatform{OS: "linux", Arch: "amd64"},
+		SignatureAlgorithm: opts.SigningKeys.Scheme,
 		Zot: types.ZotVersion{
 			Version: ZotPinnedVersion,
 			Server:  serverBinary,
@@ -220,9 +232,31 @@ func PackageZot(ctx context.Context, opts ZotPackageOptions) (*ZotPackageResult,
 	if err := os.WriteFile(filepath.Join(stageRoot, zotManifestName), manifestBytes, 0o644); err != nil {
 		return nil, fmt.Errorf("writing Zot manifest: %w", err)
 	}
-
+	components := []supplychain.SBOMComponent{
+		{Kind: "tool", Name: "zot", Version: ZotPinnedVersion, License: "Apache-2.0", PURL: "pkg:generic/zot@" + ZotPinnedVersion, SHA256: serverBinary.SHA256, Comment: "source=" + serverBinary.Source},
+		{Kind: "tool", Name: "zli", Version: ZotPinnedVersion, License: "Apache-2.0", PURL: "pkg:generic/zli@" + ZotPinnedVersion, SHA256: cliBinary.SHA256, Comment: "source=" + cliBinary.Source},
+	}
+	sbomPath, sbomBytes, err := supplychain.WriteSPDXSBOM(stageRoot, supplychain.SBOMInput{
+		Name:               "kod-zot",
+		Version:            opts.KodVersion,
+		Platform:           "linux-amd64",
+		PackageType:        types.KodZotFormat,
+		GenerationContext:  "zot",
+		ToolVersion:        opts.KodVersion,
+		SignatureAlgorithm: opts.SigningKeys.Scheme,
+		Components:         components,
+		KnownUnknowns:      []string{"upstream-release-signatures"},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("writing Zot SBOM: %w", err)
+	}
 	if err := writeToolsArchive(ctx, stageRoot, rootName, outputPath, format); err != nil {
 		return nil, err
+	}
+	if err := supplychain.SignSBOMSidecar(outputPath, sbomPath, sbomBytes, opts.SigningKeys, time.Now().UTC()); err != nil {
+		_ = os.Remove(outputPath)
+		_ = os.Remove(outputPath + ".sbom.sig.json")
+		return nil, fmt.Errorf("signing Zot SBOM: %w", err)
 	}
 	return &ZotPackageResult{OutputPath: outputPath, RootName: rootName, Manifest: manifest}, nil
 }

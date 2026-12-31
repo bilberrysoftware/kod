@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"kod/internal"
+	"kod/internal/supplychain"
 	"kod/types"
 	"os"
 	"os/exec"
@@ -34,6 +35,7 @@ var packageAllowLatestTag bool
 var packageTargetOS string
 var packageTargetArch string
 var packageWrongArchWarnOnly bool
+var packageSignatureAlgorithm string
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
@@ -102,6 +104,11 @@ Examples:
 			fmt.Println("Error:", targetErr)
 			os.Exit(1)
 		}
+		signingKeys, signingErr := supplychain.PrepareSigning(packageSignatureAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
+			os.Exit(1)
+		}
 		var namespacesBytes []byte
 		if strings.TrimSpace(packageNamespacesFile) != "" {
 			_, data, namespacesErr := internal.LoadNamespacesFile(packageNamespacesFile)
@@ -152,7 +159,7 @@ Examples:
 		}
 
 		if isHelmfileInput {
-			result, err := packageHelmfileWithNamespaces(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI)
+			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI, signingKeys.Scheme, signingKeys)
 			if err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
@@ -772,6 +779,7 @@ Examples:
 		fmt.Println("Writing kod package file...")
 		pkgDef := newPackageDefinition(chartDef, containerList.Containers, targetArch)
 		pkgDef.SkippedContainers = skippedContainers
+		pkgDef.SignatureAlgorithm = signingKeys.Scheme
 		pkgBytes, err := yaml.Marshal(pkgDef)
 		if err != nil {
 			fmt.Println("Error marshalling kod-package.yaml", err)
@@ -806,6 +814,18 @@ Examples:
 				os.Exit(1)
 			}
 			fmt.Println("Embedded namespaces configuration from", packageNamespacesFile)
+		}
+
+		sbomComponents := []supplychain.SBOMComponent{{Kind: "chart", Name: chartDef.Name, Version: chartDef.Version, PURL: "pkg:helm/" + chartDef.Name + "@" + chartDef.Version, Comment: "knownUnknown=supplier,licence"}}
+		sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
+		sbomPath, sbomBytes, sbomErr := writePackageSBOM(tempPath, chartDef.Name, chartDef.Version, "helm", targetOS+"-"+targetArch, "package", signingKeys.Scheme, sbomComponents, []string{"supplier", "licence"})
+		if sbomErr != nil {
+			fmt.Println("Error writing SBOM:", sbomErr)
+			os.Exit(1)
+		}
+		if _, sumErr := supplychain.WriteSumfile(tempPath); sumErr != nil {
+			fmt.Println("Error writing package sumfile:", sumErr)
+			os.Exit(1)
 		}
 
 		fmt.Println("\xF0\x9F\x93\xA6 Creating final package archive (.kodpkg) ...")
@@ -869,6 +889,10 @@ Examples:
 			fmt.Println("Error writing kod package archive", err, "details:", tarOutput.String())
 			os.Exit(1)
 		}
+		if err := signPackageArtifacts(packagePath, sbomPath, sbomBytes, signingKeys); err != nil {
+			fmt.Println("Error signing package:", err)
+			os.Exit(1)
+		}
 
 		if len(warnings) > 0 {
 			fmt.Println("WARNING: Kod package archive was created with compliance warnings. See this file for details:",
@@ -878,12 +902,7 @@ Examples:
 		fmt.Println("Package written to", packagePath)
 		if packageOCI {
 			fmt.Println("Creating OCI wrapper (.kodoci) ...")
-			ociResult, ociErr := internal.PackOCIFromKodpkg(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", internal.OCIPackOptions{
-				Architecture:       targetArch,
-				ArchitectureSource: "package",
-				CreatorVersion:     version,
-				PlatformFilename:   true,
-			})
+			ociResult, ociErr := createSignedOCIWrapper(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", targetArch, signingKeys, sbomPath, sbomBytes)
 			if ociErr != nil {
 				fmt.Println("Error creating OCI wrapper:", ociErr)
 				os.Exit(1)
@@ -918,6 +937,7 @@ func init() {
 	packageCmd.Flags().StringVar(&packageTargetOS, "os", runtime.GOOS, "Target operating system for the package and generated filename suffix (one platform per invocation)")
 	packageCmd.Flags().StringVar(&packageTargetArch, "arch", runtime.GOARCH, "Target architecture for the package and generated filename suffix (one architecture per invocation; --arch=all is not supported)")
 	packageCmd.Flags().BoolVar(&packageWrongArchWarnOnly, "wrong-arch-warn-only", false, "Warn instead of failing when a requested container image does not support the target platform")
+	packageCmd.Flags().StringVar(&packageSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }
 
 func chartDownloadKey(registry, chartPath, version string) string {

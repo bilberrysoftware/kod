@@ -31,6 +31,10 @@ This is useful if you think the deploy command has not completely unpacked the p
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		if err := verifyPackageForCommand(packagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
+			os.Exit(1)
+		}
 		fmt.Println("unpack called")
 
 		resolvedPackagePath, cleanupInput, err := resolveKodpkgInput(packagePath)

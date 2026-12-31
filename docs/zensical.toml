@@ -17,6 +17,7 @@ nav = [
     { "Shell completion" = "completion.md" },
     { "Non-interactive CI mode" = "ci-mode.md" },
     { "Output mutating commands only" = "output-commands.md" },
+    { "Supply-chain integrity and signing" = "supply-chain.md" },
     { "Offline tools bundle" = "tools.md" },
     { "Offline Zot registry package" = "zot-package.md" },
     { "helmfile Support" = "helmfile.md" },

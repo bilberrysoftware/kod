@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 
 	"github.com/spf13/cobra"
 )
@@ -19,6 +20,7 @@ var packageZotServer string
 var packageZotCLI string
 var packageZotFormat string
 var packageZotOutput string
+var packageZotSignatureAlgorithm string
 
 // packageZotCmd represents the package-zot command
 var packageZotCmd = &cobra.Command{
@@ -33,13 +35,20 @@ upstream SHA-256 checksums. --local resolves zot and zli from local PATH without
 network access; --zot/--zli use explicit local ELF linux-amd64 paths.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
+		signingKeys, signingErr := supplychain.PrepareSigning(packageZotSignatureAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
+			os.Exit(1)
+		}
 		result, err := internal.PackageZot(context.Background(), internal.ZotPackageOptions{
-			Local:      packageZotLocal,
-			ZotPath:    packageZotServer,
-			ZliPath:    packageZotCLI,
-			Format:     packageZotFormat,
-			Output:     packageZotOutput,
-			KodVersion: version,
+			Local:              packageZotLocal,
+			ZotPath:            packageZotServer,
+			ZliPath:            packageZotCLI,
+			Format:             packageZotFormat,
+			Output:             packageZotOutput,
+			KodVersion:         version,
+			SignatureAlgorithm: signingKeys.Scheme,
+			SigningKeys:        signingKeys,
 		})
 		if err != nil {
 			fmt.Println("Error:", err)
@@ -63,4 +72,5 @@ func init() {
 	packageZotCmd.Flags().StringVar(&packageZotCLI, "zli", "", "local zli CLI binary path")
 	packageZotCmd.Flags().StringVar(&packageZotFormat, "format", "tar.xz", "archive format: tar.xz, tar.gz or tgz")
 	packageZotCmd.Flags().StringVarP(&packageZotOutput, "output", "o", "", "output archive file (default ./kod-zot-<kod-version>-linux-amd64.<ext>)")
+	packageZotCmd.Flags().StringVar(&packageZotSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }

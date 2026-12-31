@@ -24,13 +24,14 @@ type KodAppMetadataWrapper struct {
 // record. Package identity and container mappings come from the preserved
 // kod-package.yaml and kod-package-local.yaml files.
 type KodAppMetadata struct {
-	Format        string                 `yaml:"format"`
-	FormatVersion string                 `yaml:"formatVersion"`
-	Arch          string                 `yaml:"arch,omitempty"`
-	Created       string                 `yaml:"created"`
-	Creator       KodAppCreator          `yaml:"creator"`
-	Package       KodAppMetadataPackage  `yaml:"package"`
-	Wrapper       *KodAppMetadataWrapper `yaml:"wrapper,omitempty"`
-	Registry      KodAppRegistry         `yaml:"registry"`
-	Values        KodAppValues           `yaml:"values"`
+	Format             string                 `yaml:"format"`
+	FormatVersion      string                 `yaml:"formatVersion"`
+	SignatureAlgorithm string                 `yaml:"signatureAlgorithm,omitempty"`
+	Arch               string                 `yaml:"arch,omitempty"`
+	Created            string                 `yaml:"created"`
+	Creator            KodAppCreator          `yaml:"creator"`
+	Package            KodAppMetadataPackage  `yaml:"package"`
+	Wrapper            *KodAppMetadataWrapper `yaml:"wrapper,omitempty"`
+	Registry           KodAppRegistry         `yaml:"registry"`
+	Values             KodAppValues           `yaml:"values"`
 }

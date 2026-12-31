@@ -12,10 +12,11 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"kod/types"
+	"time"
 
 	"kod/internal"
+	"kod/internal/supplychain"
+	"kod/types"
 )
 
 func writeCmdTestFile(t *testing.T, name, contents string) {
@@ -30,6 +31,15 @@ func writeCmdTestFile(t *testing.T, name, contents string) {
 
 func makeCmdTestKodpkg(t *testing.T, dir string) string {
 	t.Helper()
+	return makeCmdTestKodpkgWithExtras(t, dir, nil)
+}
+
+func makeCmdTestKodpkgWithExtras(t *testing.T, dir string, extras map[string][]byte) string {
+	t.Helper()
+	keys, err := supplychain.PrepareSigning(supplychain.DefaultSignatureAlgorithm)
+	if err != nil {
+		t.Fatalf("prepare test signing: %v", err)
+	}
 	top := "kod-demo-1.0.0"
 	root := filepath.Join(dir, top)
 	writeCmdTestFile(t, filepath.Join(root, "charts", "demo-1.0.0", "Chart.yaml"), "apiVersion: v2\nname: demo\nversion: 1.0.0\nappVersion: \"1.0.0\"\n")
@@ -59,6 +69,7 @@ arch: amd64
 type: helm
 name: demo
 version: 1.0.0
+signatureAlgorithm: `+keys.Scheme+`
 sources:
   - https://example.invalid/demo
 containers:
@@ -68,10 +79,42 @@ containers:
     digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 `)
 	writeCmdTestFile(t, filepath.Join(root, "containers", "docker.io", "example", "app", "1.0.0.tar"), "fake-container-archive\n")
+	for name, data := range extras {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sbomPath, sbomBytes, err := supplychain.WriteSPDXSBOM(root, supplychain.SBOMInput{
+		Name:               "demo",
+		Version:            "1.0.0",
+		Platform:           "linux-amd64",
+		PackageType:        "helm",
+		GenerationContext:  "package",
+		ToolVersion:        "test",
+		SignatureAlgorithm: keys.Scheme,
+		Components: []supplychain.SBOMComponent{{
+			Kind:    "chart",
+			Name:    "demo",
+			Version: "1.0.0",
+			PURL:    "pkg:helm/demo@1.0.0",
+		}},
+	})
+	if err != nil {
+		t.Fatalf("write test SBOM: %v", err)
+	}
+	if _, err := supplychain.WriteSumfile(root); err != nil {
+		t.Fatalf("write test sumfile: %v", err)
+	}
 	pkgPath := filepath.Join(dir, top+".kodpkg")
 	cmd := exec.Command("tar", "-C", dir, "-cJf", pkgPath, top)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("create test .kodpkg failed: %v: %s", err, output)
+	}
+	if err := supplychain.SignArchiveArtifacts(pkgPath, sbomPath, sbomBytes, keys, time.Now().UTC()); err != nil {
+		t.Fatalf("sign test .kodpkg: %v", err)
 	}
 	return pkgPath
 }
@@ -448,42 +491,12 @@ containers:
 	return pkgPath
 }
 
-func TestPopulateLegacyKodpkgWithoutArchRemainsReadable(t *testing.T) {
+func TestPopulateLegacyKodpkgRejectedByFailClosedPolicy(t *testing.T) {
 	work := t.TempDir()
-	binDir := filepath.Join(t.TempDir(), "bin")
-	installFakeCommand(t, binDir, "skopeo", fakeSkopeoScript)
-	t.Setenv("PATH", binDir+":/usr/bin:/bin")
-	t.Setenv("TMPDIR", t.TempDir())
-	t.Setenv("SKOPEO_LOG", filepath.Join(t.TempDir(), "skopeo.log"))
 	pkgPath := makeLegacyCmdTestKodpkg(t, work)
-	rawAppPath := filepath.Join(work, "kod-legacy-1.0.0.kodapp")
-	appPath := internal.ArchiveFilenameForPlatform(rawAppPath, runtime.GOOS, runtime.GOARCH)
-	restorePopulate := savePopulateGlobals()
-	defer restorePopulate()
-	populatePackagePath = pkgPath
-	populateRegistryUrl = "https://registry.example"
-	populateProjectFolder = "kod/containers"
-	populateOutputPath = rawAppPath
-	populateNoDigests = false
-	populateCmd.Run(populateCmd, nil)
-
-	extracted, err := internal.ExtractKodApp(appPath, t.TempDir())
-	if err != nil {
-		t.Fatalf("legacy .kodpkg populate/extract should remain readable: %v", err)
-	}
-	if extracted.Package.Format != types.KodpkgFormat || extracted.Package.FormatVersion != types.KodpkgLegacyFormatVersion {
-		t.Fatalf("legacy package defaults not applied: %#v", extracted.Package)
-	}
-	if extracted.Package.Arch == "" || extracted.Package.Arch != extracted.Metadata.Arch || extracted.Metadata.Arch != extracted.Local.Arch {
-		t.Fatalf("legacy package arch defaults not consistent: %#v", extracted)
-	}
-	if extracted.Metadata.Package.FormatVersion != types.KodpkgLegacyFormatVersion {
-		t.Fatalf("kod-app.yaml should record source package formatVersion: %#v", extracted.Metadata.Package)
-	}
-	if extracted.Local.Format != types.KodPackageLocalFormat || extracted.Local.FormatVersion != types.KodPackageLocalFormatVersion || extracted.Metadata.Format != types.KodAppFormat || extracted.Metadata.FormatVersion != types.KodAppFormatVersion {
-		t.Fatalf("generated metadata format defaults unexpected: %#v", extracted)
-	}
-	if len(extracted.Local.Containers) != 1 || extracted.Local.Containers[0].Local.Repository != "kod/containers/docker.io/example/legacy" {
-		t.Fatalf("legacy local mapping missing: %#v", extracted.Local.Containers)
+	if _, err := supplychain.VerifyArchive(pkgPath, supplychain.VerifyOptions{TrustAnchorPath: os.Getenv(supplychain.EnvTrustAnchorFile)}); err == nil {
+		t.Fatal("legacy unsigned package was accepted; fail-closed policy must reject it")
+	} else if !strings.Contains(err.Error(), "missing kod-sumfile.json") {
+		t.Fatalf("legacy package rejection did not report missing sumfile: %v", err)
 	}
 }

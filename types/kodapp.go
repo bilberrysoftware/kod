@@ -41,12 +41,13 @@ type KodAppContainerMapping struct {
 
 // KodAppManifest is the authoritative metadata file inside a .kodapp archive.
 type KodAppManifest struct {
-	Format        string                   `yaml:"format"`
-	FormatVersion string                   `yaml:"formatVersion"`
-	Created       string                   `yaml:"created"`
-	Creator       KodAppCreator            `yaml:"creator"`
-	Package       KodAppPackage            `yaml:"package"`
-	Registry      KodAppRegistry           `yaml:"registry"`
-	Values        KodAppValues             `yaml:"values"`
-	Containers    []KodAppContainerMapping `yaml:"containers"`
+	Format             string                   `yaml:"format"`
+	FormatVersion      string                   `yaml:"formatVersion"`
+	SignatureAlgorithm string                   `yaml:"signatureAlgorithm,omitempty"`
+	Created            string                   `yaml:"created"`
+	Creator            KodAppCreator            `yaml:"creator"`
+	Package            KodAppPackage            `yaml:"package"`
+	Registry           KodAppRegistry           `yaml:"registry"`
+	Values             KodAppValues             `yaml:"values"`
+	Containers         []KodAppContainerMapping `yaml:"containers"`
 }

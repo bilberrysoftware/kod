@@ -39,9 +39,9 @@ first.
 - [X] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
 - [X] Add --ci flag to not prompt with questions (E.g. skopeo login)
 - [X] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
-- [ ] Generate SBOM files during package generation
-- [ ] Output sha256 digest file alongside archive
-- [ ] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations
+- [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm (S07)
+- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci` and `.kodapp` (S07); tools/Zot sidecars remain S10
+- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile (S07); tools/Zot sumfile remains S10
     - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
     - Fail on deploy if the sha doesn't match
 - [ ] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too

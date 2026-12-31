@@ -33,6 +33,8 @@ kod-zot-<kod-version>-linux-amd64/
   licences/zot/LICENSE
 ```
 
+Kod 0.5.0 also embeds `sbom/kod-kod-zot-<version>.spdx.json` and writes a signed `<archive>.sbom.sig.json` sidecar using the signature algorithm recorded in `kod-zot.yaml`; see [Supply-chain integrity and signing](supply-chain.md). Sumfile, outer `.sha256` and archive signature support for Zot archives are completed in S10.
+
 `kod-zot.yaml` records the pinned Zot version, server/CLI source URLs and checksums, verification flags, binary SHA-256 values, default config paths and licence metadata. No certificates, private keys, htpasswd files or credentials are included.
 
 ## Unpacking and deploying

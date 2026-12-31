@@ -8,17 +8,18 @@ package types
  * Describes a final packaged kod Package. Just what is included and not how we derived this content.
  */
 type Package struct {
-	Format            string             `yaml:"format,omitempty"`
-	FormatVersion     string             `yaml:"formatVersion,omitempty"`
-	Arch              string             `yaml:"arch,omitempty"`
-	Type              string             `yaml:"type"`
-	Name              string             `yaml:"name"`
-	Version           string             `yaml:"version"`
-	Sources           []string           `yaml:"sources,omitempty"`
-	Containers        []ContainerImage   `yaml:"containers,omitempty"`
-	SkippedContainers []SkippedContainer `yaml:"skippedContainers,omitempty"`
-	Helmfile          *HelmfilePackage   `yaml:"helmfile,omitempty"`
-	Deploy            *DeploySpec        `yaml:"deploy,omitempty"`
+	Format             string             `yaml:"format,omitempty"`
+	FormatVersion      string             `yaml:"formatVersion,omitempty"`
+	Arch               string             `yaml:"arch,omitempty"`
+	SignatureAlgorithm string             `yaml:"signatureAlgorithm,omitempty"`
+	Type               string             `yaml:"type"`
+	Name               string             `yaml:"name"`
+	Version            string             `yaml:"version"`
+	Sources            []string           `yaml:"sources,omitempty"`
+	Containers         []ContainerImage   `yaml:"containers,omitempty"`
+	SkippedContainers  []SkippedContainer `yaml:"skippedContainers,omitempty"`
+	Helmfile           *HelmfilePackage   `yaml:"helmfile,omitempty"`
+	Deploy             *DeploySpec        `yaml:"deploy,omitempty"`
 }
 
 // SkippedContainer records a container image that was not packaged because

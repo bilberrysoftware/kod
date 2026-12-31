@@ -51,10 +51,11 @@ type ZotLicences struct {
 }
 
 type ZotManifest struct {
-	Format        string      `yaml:"format"`
-	FormatVersion string      `yaml:"formatVersion"`
-	Platform      ZotPlatform `yaml:"platform"`
-	Zot           ZotVersion  `yaml:"zot"`
-	Config        ZotConfig   `yaml:"config"`
-	Licences      ZotLicences `yaml:"licences"`
+	Format             string      `yaml:"format"`
+	FormatVersion      string      `yaml:"formatVersion"`
+	SignatureAlgorithm string      `yaml:"signatureAlgorithm,omitempty"`
+	Platform           ZotPlatform `yaml:"platform"`
+	Zot                ZotVersion  `yaml:"zot"`
+	Config             ZotConfig   `yaml:"config"`
+	Licences           ZotLicences `yaml:"licences"`
 }

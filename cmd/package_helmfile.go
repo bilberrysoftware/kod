@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 	"kod/types"
 
 	"github.com/mholt/archives"
@@ -428,7 +429,18 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 }
 
 func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
+	return packageHelmfileWithSigning(helmfilePath, stateValuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, oci, "", nil)
+}
+
+func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool, signatureAlgorithm string, keys *supplychain.SigningKeys) (helmfilePackageResult, error) {
 	result := helmfilePackageResult{}
+	var err error
+	if keys == nil {
+		keys, err = supplychain.PrepareSigning(signatureAlgorithm)
+		if err != nil {
+			return result, err
+		}
+	}
 	absHelmfile, err := filepath.Abs(helmfilePath)
 	if err != nil {
 		return result, fmt.Errorf("failed to resolve Helmfile path: %w", err)
@@ -635,17 +647,18 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 		})
 	}
 	pkgDef := types.Package{
-		Format:            types.KodpkgFormat,
-		FormatVersion:     types.KodpkgFormatVersion,
-		Arch:              targetArch,
-		Type:              "helmfile",
-		Name:              packageName,
-		Version:           packageVersion,
-		Sources:           []string{filepath.Base(absHelmfile)},
-		Containers:        allContainers.Containers,
-		SkippedContainers: skippedContainers,
-		Helmfile:          helmfileMeta,
-		Deploy:            &types.DeploySpec{List: deployEntries},
+		Format:             types.KodpkgFormat,
+		FormatVersion:      types.KodpkgFormatVersion,
+		Arch:               targetArch,
+		Type:               "helmfile",
+		Name:               packageName,
+		Version:            packageVersion,
+		Sources:            []string{filepath.Base(absHelmfile)},
+		Containers:         allContainers.Containers,
+		SkippedContainers:  skippedContainers,
+		Helmfile:           helmfileMeta,
+		Deploy:             &types.DeploySpec{List: deployEntries},
+		SignatureAlgorithm: keys.Scheme,
 	}
 	if err := internal.ValidatePackageMetadata(&pkgDef); err != nil {
 		return result, err
@@ -673,6 +686,15 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 			return result, fmt.Errorf("error writing embedded namespaces file: %w", err)
 		}
 	}
+	sbomComponents := sbomComponentsForHelmfileCharts(charts)
+	sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
+	sbomPath, sbomBytes, err := writePackageSBOM(tempPath, packageName, packageVersion, "helmfile", targetOS+"-"+targetArch, "package", keys.Scheme, sbomComponents, []string{"supplier", "licence"})
+	if err != nil {
+		return result, fmt.Errorf("error writing SBOM: %w", err)
+	}
+	if _, err := supplychain.WriteSumfile(tempPath); err != nil {
+		return result, fmt.Errorf("error writing package sumfile: %w", err)
+	}
 
 	firstFolder := "kod-" + packageName + "-" + packageVersion
 	packagePath := internal.ArchiveFilenameForPlatform(filepath.Join(os.TempDir(), firstFolder+".kodpkg"), targetOS, targetArch)
@@ -688,13 +710,11 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 		return result, fmt.Errorf("error writing package archive: %w", err)
 	}
 	fmt.Println("100%")
+	if err := signPackageArtifacts(packagePath, sbomPath, sbomBytes, keys); err != nil {
+		return result, fmt.Errorf("error signing package: %w", err)
+	}
 	if oci {
-		if _, err := internal.PackOCIFromKodpkg(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", internal.OCIPackOptions{
-			Architecture:       targetArch,
-			ArchitectureSource: "package",
-			CreatorVersion:     version,
-			PlatformFilename:   true,
-		}); err != nil {
+		if _, err := createSignedOCIWrapper(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", targetArch, keys, sbomPath, sbomBytes); err != nil {
 			return result, fmt.Errorf("error creating OCI wrapper: %w", err)
 		}
 	}

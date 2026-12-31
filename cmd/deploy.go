@@ -137,6 +137,11 @@ Examples:
 			os.Exit(1)
 		}
 
+		if err := verifyPackageForCommand(packagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
+			os.Exit(1)
+		}
+
 		isKodappInput := strings.HasSuffix(strings.ToLower(strings.TrimSpace(packagePath)), ".kodapp")
 
 		// sanity check that our dependent commands exist

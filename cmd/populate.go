@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 	"kod/types"
 
 	"github.com/spf13/cobra"
@@ -27,6 +28,7 @@ var populateOutputPath string
 var populateNoDigests bool
 var populateAllowLatestTag bool
 var populateOutputCommandsOnly bool
+var populateSignatureAlgorithm string
 
 var populateCmd = &cobra.Command{
 	Use:   "populate",
@@ -81,6 +83,11 @@ Examples:
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		signingKeys, signingErr := supplychain.PrepareSigning(populateSignatureAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
+			os.Exit(1)
+		}
 		if !internal.CommandExists("skopeo") {
 			fmt.Println("skopeo not installed. Cannot proceed. Exiting.")
 			os.Exit(1)
@@ -96,6 +103,10 @@ Examples:
 		absInput, err := filepath.Abs(populatePackagePath)
 		if err != nil {
 			fmt.Println("Error resolving package path:", err)
+			os.Exit(1)
+		}
+		if _, verifyErr := supplychain.VerifyArchive(absInput, supplychain.VerifyOptions{TrustAnchorPath: trustAnchorPath}); verifyErr != nil {
+			fmt.Println("Error verifying package:", verifyErr)
 			os.Exit(1)
 		}
 		var wrapperMetadata *types.KodAppMetadataWrapper
@@ -197,6 +208,17 @@ Examples:
 		packageCopy, err := os.ReadFile(filepath.Join(tmpFolder, "kod-package.yaml"))
 		if err != nil {
 			fmt.Println("Error reading kod-package.yaml for .kodapp:", err)
+			os.Exit(1)
+		}
+		var packageMeta map[string]interface{}
+		if err := yaml.Unmarshal(packageCopy, &packageMeta); err != nil {
+			fmt.Println("Error parsing kod-package.yaml for .kodapp:", err)
+			os.Exit(1)
+		}
+		packageMeta["signatureAlgorithm"] = signingKeys.Scheme
+		packageCopy, err = yaml.Marshal(packageMeta)
+		if err != nil {
+			fmt.Println("Error rewriting kod-package.yaml for .kodapp:", err)
 			os.Exit(1)
 		}
 		if err := os.WriteFile(filepath.Join(appRoot, "kod-package.yaml"), packageCopy, 0o644); err != nil {
@@ -302,11 +324,12 @@ Examples:
 			os.Exit(1)
 		}
 		manifest := types.KodAppMetadata{
-			Format:        types.KodAppFormat,
-			FormatVersion: types.KodAppFormatVersion,
-			Arch:          packageArch,
-			Created:       time.Now().UTC().Format(time.RFC3339),
-			Creator:       types.KodAppCreator{Name: "kod", Version: version},
+			Format:             types.KodAppFormat,
+			FormatVersion:      types.KodAppFormatVersion,
+			SignatureAlgorithm: signingKeys.Scheme,
+			Arch:               packageArch,
+			Created:            time.Now().UTC().Format(time.RFC3339),
+			Creator:            types.KodAppCreator{Name: "kod", Version: version},
 			Package: types.KodAppMetadataPackage{
 				Filename:      filepath.Base(resolvedPackagePath),
 				FormatVersion: sourceFormatVersion,
@@ -330,6 +353,21 @@ Examples:
 			os.Exit(1)
 		}
 
+		sbomComponents := sbomComponentsForContainers(kodPackage.Containers)
+		if kodPackage.Helmfile != nil {
+			sbomComponents = append(sbomComponents, sbomComponentsForHelmfileCharts(kodPackage.Helmfile.Charts)...)
+		} else {
+			sbomComponents = append(sbomComponents, supplychain.SBOMComponent{Kind: "chart", Name: kodPackage.Name, Version: kodPackage.Version, PURL: "pkg:helm/" + kodPackage.Name + "@" + kodPackage.Version, Comment: "knownUnknown=supplier,licence"})
+		}
+		sbomPath, sbomBytes, sbomErr := writePackageSBOM(appRoot, kodPackage.Name, kodPackage.Version, kodPackage.Type, targetOS+"-"+packageArch, "populate", signingKeys.Scheme, sbomComponents, []string{"supplier", "licence"})
+		if sbomErr != nil {
+			fmt.Println("Error writing .kodapp SBOM:", sbomErr)
+			os.Exit(1)
+		}
+		if _, sumErr := supplychain.WriteSumfile(appRoot); sumErr != nil {
+			fmt.Println("Error writing .kodapp sumfile:", sumErr)
+			os.Exit(1)
+		}
 		outputPath := strings.TrimSpace(populateOutputPath)
 		if outputPath == "" {
 			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+".kodapp")
@@ -337,6 +375,10 @@ Examples:
 		outputPath = internal.ArchiveFilenameForPlatform(outputPath, targetOS, packageArch)
 		if err := internal.ArchiveKodApp(appRoot, outputPath); err != nil {
 			fmt.Println("Error creating .kodapp archive:", err)
+			os.Exit(1)
+		}
+		if err := signPackageArtifacts(outputPath, sbomPath, sbomBytes, signingKeys); err != nil {
+			fmt.Println("Error signing .kodapp:", err)
 			os.Exit(1)
 		}
 		absOutputPath, _ := filepath.Abs(outputPath)
@@ -356,4 +398,5 @@ func init() {
 	populateCmd.Flags().BoolVar(&populateOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them or write .kodapp")
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
 	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	populateCmd.Flags().StringVar(&populateSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }

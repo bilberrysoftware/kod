@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"kod/internal"
+	"kod/types"
 )
 
 func saveS04PackageGlobals() func() {
@@ -216,20 +217,7 @@ func TestPackageNamespacesValidationRejectedBeforePackaging(t *testing.T) {
 
 func makeS04TestKodpkgWithNamespaces(t *testing.T, dir string, namespacesBytes []byte) string {
 	t.Helper()
-	pkgPath := makeCmdTestKodpkg(t, dir)
-	extractDir := t.TempDir()
-	cmd := exec.Command("tar", "-xJf", pkgPath, "-C", extractDir)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("extract test package failed: %v: %s", err, output)
-	}
-	if err := os.WriteFile(filepath.Join(extractDir, "kod-demo-1.0.0", "kod-namespaces.yaml"), namespacesBytes, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command("tar", "-C", extractDir, "-cJf", pkgPath, "kod-demo-1.0.0")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("repack test package failed: %v: %s", err, output)
-	}
-	return pkgPath
+	return makeCmdTestKodpkgWithExtras(t, dir, map[string][]byte{types.KodNamespacesFileName: namespacesBytes})
 }
 
 func TestPopulateCopiesNamespacesFileIntoKodapp(t *testing.T) {

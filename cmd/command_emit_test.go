@@ -16,10 +16,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 
 	"gopkg.in/yaml.v3"
 )
@@ -250,6 +253,14 @@ func TestDeployKodappEmitOmitsSkopeo(t *testing.T) {
 
 func writeEmitKodociFixture(t *testing.T, pkgPath, outPath string) {
 	t.Helper()
+	keys, err := supplychain.PrepareSigning(supplychain.DefaultSignatureAlgorithm)
+	if err != nil {
+		t.Fatalf("prepare test signing: %v", err)
+	}
+	recordedAlgorithm, err := supplychain.RecordedSignatureAlgorithm(pkgPath)
+	if err != nil {
+		t.Fatalf("read recorded algorithm: %v", err)
+	}
 	pkgBytes, err := os.ReadFile(pkgPath)
 	if err != nil {
 		t.Fatal(err)
@@ -293,6 +304,7 @@ func writeEmitKodociFixture(t *testing.T, pkgPath, outPath string) {
 			"com.bilberrysoftware.kod.creator.name":               "kod",
 			"com.bilberrysoftware.kod.creator.version":            "test",
 			"com.bilberrysoftware.kod.package.containerCount":     "1",
+			supplychain.OCIAnnotationSignatureAlgorithm:           recordedAlgorithm,
 		},
 	}
 	manifestBytes, err := json.Marshal(manifest)
@@ -320,12 +332,49 @@ func writeEmitKodociFixture(t *testing.T, pkgPath, outPath string) {
 	configHex := hex.EncodeToString(configSum[:])
 	layerHex := hex.EncodeToString(layerSum[:])
 	manifestHex := hex.EncodeToString(manifestSum[:])
+	entries := map[string][]byte{
+		"oci-layout":                  []byte(`{"imageLayoutVersion":"1.0.0"}`),
+		"index.json":                  indexBytes,
+		"blobs/sha256/" + layerHex:    pkgBytes,
+		"blobs/sha256/" + manifestHex: manifestBytes,
+		"blobs/sha256/" + configHex:   configBytes,
+	}
+	var paths []string
+	for name := range entries {
+		paths = append(paths, name)
+	}
+	sort.Strings(paths)
+	sumfile := supplychain.Sumfile{
+		Format:        supplychain.SumfileFormat,
+		FormatVersion: supplychain.SumfileFormatVer,
+		Algorithm:     supplychain.SumfileAlgorithm,
+		Coverage:      "all-archive-files-except-" + supplychain.SumfileName,
+	}
+	for _, name := range paths {
+		data := entries[name]
+		sum := sha256.Sum256(data)
+		sumfile.Files = append(sumfile.Files, supplychain.SumfileEntry{
+			Path:   name,
+			SHA256: hex.EncodeToString(sum[:]),
+			Size:   int64(len(data)),
+			Type:   "file",
+		})
+	}
+	sumfileBytes, err := json.MarshalIndent(sumfile, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumfileBytes = append(sumfileBytes, '\n')
+	entries[supplychain.SumfileName] = sumfileBytes
+	paths = append(paths, supplychain.SumfileName)
+	sort.Strings(paths)
 	f, err := os.Create(outPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tw := tar.NewWriter(f)
-	writeEntry := func(name string, data []byte) {
+	for _, name := range paths {
+		data := entries[name]
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data))}); err != nil {
 			t.Fatal(err)
 		}
@@ -333,16 +382,18 @@ func writeEmitKodociFixture(t *testing.T, pkgPath, outPath string) {
 			t.Fatal(err)
 		}
 	}
-	writeEntry("oci-layout", []byte(`{"imageLayoutVersion":"1.0.0"}`))
-	writeEntry("index.json", indexBytes)
-	writeEntry("blobs/sha256/"+layerHex, pkgBytes)
-	writeEntry("blobs/sha256/"+manifestHex, manifestBytes)
-	writeEntry("blobs/sha256/"+configHex, configBytes)
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
+	}
+	sbomPath, sbomBytes, err := supplychain.ReadPackageSBOM(pkgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := supplychain.SignArchiveArtifacts(outPath, sbomPath, sbomBytes, keys, time.Now().UTC()); err != nil {
+		t.Fatalf("sign test .kodoci: %v", err)
 	}
 }
 

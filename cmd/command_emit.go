@@ -47,6 +47,9 @@ func runPopulateEmit(in populateInputs, noDigests, allowLatestTag bool) error {
 	if err := validatePopulateInputs(in); err != nil {
 		return err
 	}
+	if err := verifyPackageForCommand(in.PackagePath); err != nil {
+		return fmt.Errorf("verifying input package: %w", err)
+	}
 	if strings.TrimSpace(in.ProjectFolder) == "" {
 		in.ProjectFolder = "kod/containers"
 	}
@@ -114,6 +117,9 @@ func runPopulateEmit(in populateInputs, noDigests, allowLatestTag bool) error {
 func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 	if err := validateDeployEmitCommon(in); err != nil {
 		return err
+	}
+	if err := verifyPackageForCommand(in.PackagePath); err != nil {
+		return fmt.Errorf("verifying input package: %w", err)
 	}
 	targetOS, targetArch, err := internal.ResolveTargetPlatform(in.TargetOS, in.TargetArch, in.TargetOSSet, in.TargetArchSet)
 	if err != nil {

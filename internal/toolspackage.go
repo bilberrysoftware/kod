@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"kod/internal/supplychain"
 	"kod/types"
 
 	"gopkg.in/yaml.v3"
@@ -71,19 +72,21 @@ var toolsKnownLicences = map[string]string{
 // ToolsPackageOptions controls tools archive creation. Fetch, LookPath,
 // SelfExecutable and VersionProbe are injectable for hermetic tests.
 type ToolsPackageOptions struct {
-	OS             string
-	Arch           string
-	Local          bool
-	Extras         []string
-	KodVersion     string
-	Format         string
-	Output         string
-	Fetch          func(ctx context.Context, url string) ([]byte, error)
-	LookPath       func(string) (string, error)
-	SelfExecutable func() (string, error)
-	VersionProbe   func(path, name string) string
-	ResolveLatest  func(ctx context.Context, name string) (string, error)
-	ValidateBinary func(data []byte, osName, archName string) error
+	OS                 string
+	Arch               string
+	Local              bool
+	Extras             []string
+	KodVersion         string
+	Format             string
+	Output             string
+	Fetch              func(ctx context.Context, url string) ([]byte, error)
+	LookPath           func(string) (string, error)
+	SelfExecutable     func() (string, error)
+	VersionProbe       func(path, name string) string
+	ResolveLatest      func(ctx context.Context, name string) (string, error)
+	ValidateBinary     func(data []byte, osName, archName string) error
+	SignatureAlgorithm string
+	SigningKeys        *supplychain.SigningKeys
 }
 
 // ToolsPackageResult describes a created tools archive.
@@ -222,6 +225,13 @@ func PackageTools(ctx context.Context, opts ToolsPackageOptions) (*ToolsPackageR
 	if opts.ValidateBinary == nil {
 		opts.ValidateBinary = validateToolsBinaryPlatform
 	}
+	if opts.SigningKeys == nil {
+		keys, err := supplychain.PrepareSigning(opts.SignatureAlgorithm)
+		if err != nil {
+			return nil, err
+		}
+		opts.SigningKeys = keys
+	}
 
 	rootName := fmt.Sprintf("kod-tools-%s-%s-%s", sanitiseToolsVersion(opts.KodVersion), osName, archName)
 	outputPath := opts.Output
@@ -270,10 +280,11 @@ func PackageTools(ctx context.Context, opts ToolsPackageOptions) (*ToolsPackageR
 	}
 
 	manifest := types.ToolsManifest{
-		Format:        types.KodToolsFormat,
-		FormatVersion: types.KodToolsFormatVersion,
-		Platform:      types.ToolsPlatform{OS: osName, Arch: archName},
-		Tools:         manifestTools,
+		Format:             types.KodToolsFormat,
+		FormatVersion:      types.KodToolsFormatVersion,
+		Platform:           types.ToolsPlatform{OS: osName, Arch: archName},
+		Tools:              manifestTools,
+		SignatureAlgorithm: opts.SigningKeys.Scheme,
 	}
 	manifest.Licences = buildToolsLicences(manifestTools)
 
@@ -288,9 +299,39 @@ func PackageTools(ctx context.Context, opts ToolsPackageOptions) (*ToolsPackageR
 	if err := os.WriteFile(filepath.Join(stageRoot, toolsManifestName), manifestBytes, 0o644); err != nil {
 		return nil, fmt.Errorf("writing tools manifest: %w", err)
 	}
-
+	components := make([]supplychain.SBOMComponent, 0, len(manifestTools))
+	for _, tool := range manifestTools {
+		components = append(components, supplychain.SBOMComponent{
+			Kind:    "tool",
+			Name:    tool.Name,
+			Version: tool.Version,
+			License: tool.Licence,
+			PURL:    "pkg:generic/" + tool.Name + "@" + tool.Version,
+			SHA256:  tool.SHA256,
+			Comment: "source=" + tool.Source,
+		})
+	}
+	sbomPath, sbomBytes, err := supplychain.WriteSPDXSBOM(stageRoot, supplychain.SBOMInput{
+		Name:               "kod-tools",
+		Version:            opts.KodVersion,
+		Platform:           osName + "-" + archName,
+		PackageType:        types.KodToolsFormat,
+		GenerationContext:  "tools",
+		ToolVersion:        opts.KodVersion,
+		SignatureAlgorithm: opts.SigningKeys.Scheme,
+		Components:         components,
+		KnownUnknowns:      []string{"upstream-release-signatures"},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("writing tools SBOM: %w", err)
+	}
 	if err := writeToolsArchive(ctx, stageRoot, rootName, outputPath, format); err != nil {
 		return nil, err
+	}
+	if err := supplychain.SignSBOMSidecar(outputPath, sbomPath, sbomBytes, opts.SigningKeys, time.Now().UTC()); err != nil {
+		_ = os.Remove(outputPath)
+		_ = os.Remove(outputPath + ".sbom.sig.json")
+		return nil, fmt.Errorf("signing tools SBOM: %w", err)
 	}
 	return &ToolsPackageResult{OutputPath: outputPath, RootName: rootName, Manifest: manifest}, nil
 }

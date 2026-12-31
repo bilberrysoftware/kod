@@ -8,11 +8,13 @@ import (
 	"os"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 
 	"github.com/spf13/cobra"
 )
 
 var ciModeFlag bool
+var trustAnchorPath string
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
@@ -48,4 +50,5 @@ func init() {
 	// when this action is called directly.
 	// rootCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	rootCmd.PersistentFlags().BoolVar(&ciModeFlag, "ci", false, "Run non-interactively: never prompt, never attach stdin to subprocesses, and fail fast with actionable errors; requires preconfigured credentials and config")
+	rootCmd.PersistentFlags().StringVar(&trustAnchorPath, "trust-anchor", "", "Path to an external Kod trust-anchor YAML file used to verify package signatures (or set "+supplychain.EnvTrustAnchorFile+")")
 }

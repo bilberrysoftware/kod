@@ -88,13 +88,14 @@ type OCIInspectManifest struct {
 }
 
 type OCIInspectResult struct {
-	Valid     bool               `json:"valid"`
-	Package   OCIInspectPackage  `json:"package"`
-	Format    OCIInspectFormat   `json:"format"`
-	Layer     OCIInspectLayer    `json:"layer"`
-	Manifest  OCIInspectManifest `json:"manifest"`
-	LayoutTag string             `json:"layoutTag"`
-	Created   string             `json:"created"`
+	Valid              bool               `json:"valid"`
+	SignatureAlgorithm string             `json:"signatureAlgorithm,omitempty"`
+	Package            OCIInspectPackage  `json:"package"`
+	Format             OCIInspectFormat   `json:"format"`
+	Layer              OCIInspectLayer    `json:"layer"`
+	Manifest           OCIInspectManifest `json:"manifest"`
+	LayoutTag          string             `json:"layoutTag"`
+	Created            string             `json:"created"`
 }
 
 func InspectOCIKodoci(kodociPath string) (OCIInspectResult, error) {
@@ -105,7 +106,8 @@ func InspectOCIKodoci(kodociPath string) (OCIInspectResult, error) {
 	}
 	layer := summary.Info.Manifest.Layers[0]
 	result = OCIInspectResult{
-		Valid: true,
+		Valid:              true,
+		SignatureAlgorithm: summary.Info.Manifest.Annotations["com.bilberrysoftware.kod.signature.algorithm"],
 		Package: OCIInspectPackage{
 			Name:               summary.Info.PackageName,
 			Version:            summary.Info.PackageVersion,

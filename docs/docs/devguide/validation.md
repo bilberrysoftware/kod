@@ -26,6 +26,7 @@ unchanged.
 | `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
 | `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
 | `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
+| `package` | `--signature-algorithm` | no | `p521+ml-dsa87` | One of `p521+ml-dsa87`, `p521`, `p384`, `p384+ml-dsa87`; P-256, P-256+ML-DSA, RSA and unknown values are rejected with the allowed list; recorded in package metadata, SBOM and signed statement |
 | `generate namespaces` | `-n/--namespace` | no, repeatable | none | Valid Kubernetes namespace names; empty, invalid and duplicate names rejected; entries preserve argument order |
 | `generate namespaces` | `--istio` | no | `false` | Adds `istio-injection: enabled` to every pre-filled entry; requires at least one `-n/--namespace` |
 | `generate namespaces` | output file | n/a | `kod-namespaces.yaml` in current directory | Refuses to overwrite an existing file |
@@ -50,6 +51,7 @@ unchanged.
 | `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>-<os>-<arch>.kodapp` | If provided must end in `.kodapp` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename platform (or local CLI OS) and package `arch` |
 | `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
 | `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
+| `populate` | `--signature-algorithm` | no | `p521+ml-dsa87` | Allowed set as for `package`; recorded in `kod-app.yaml`, SBOM and signed statement |
 | `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
 | `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |
 | `deploy` | `-n/--namespace` | no | `default` | Valid DNS-1123 label, maximum 63 characters |
@@ -65,8 +67,19 @@ unchanged.
 | `destroy` | `-d/--deployment` | chart packages yes; Helmfile rejected | none | Valid Helm release name; rejected for Helmfile packages |
 | `destroy` | `-n/--namespace` | no | `default` | Valid Kubernetes namespace name; rejected when explicitly set for Helmfile packages |
 | `destroy` | `-f/--values` | no, repeatable | none | Existing regular Helmfile state-values override files |
-| `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
+| `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint; input is verified before extraction |
+| `verify` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp`; read-only fail-closed verification; tools/Zot verification is S10 |
 | `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
+
+The root persistent `--trust-anchor FILE` (or `KOD_TRUST_ANCHOR_FILE`) is required
+for package verification. Signing commands (`package`, `package-tools`,
+`package-zot`, `populate`) require `KOD_SIGNING_IDENTITY` and the key path
+environment variables for the selected algorithm; key values/passphrases are
+never accepted in arguments or environment values. Package-consuming commands
+verify before mutation and `--output-commands-only` performs pure-Go read-only
+verification with zero subprocesses. There is no `--allow-legacy`,
+`KOD_ALLOW_LEGACY` or `--require-signatures` flag; see
+[Supply-chain integrity and signing](../supply-chain.md).
 
 `deploy` and `populate` do not have `--json`; the only current `--json` option is
 `oci inspect --json`. The `oci` parent command has subcommands only.

@@ -24,6 +24,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"kod/internal/supplychain"
 	"kod/types"
 )
 
@@ -111,16 +112,17 @@ type OCILayoutInfo struct {
 }
 
 type kodpkgMetadata struct {
-	Format        string                 `yaml:"format,omitempty"`
-	Type          string                 `yaml:"type"`
-	Name          string                 `yaml:"name"`
-	Version       string                 `yaml:"version"`
-	Sources       []string               `yaml:"sources,omitempty"`
-	Containers    []types.ContainerImage `yaml:"containers,omitempty"`
-	Arch          string                 `yaml:"arch,omitempty"`
-	Architecture  string                 `yaml:"architecture,omitempty"`
-	FormatVersion string                 `yaml:"formatVersion,omitempty"`
-	Platform      string                 `yaml:"platform,omitempty"`
+	Format             string                 `yaml:"format,omitempty"`
+	Type               string                 `yaml:"type"`
+	Name               string                 `yaml:"name"`
+	Version            string                 `yaml:"version"`
+	Sources            []string               `yaml:"sources,omitempty"`
+	Containers         []types.ContainerImage `yaml:"containers,omitempty"`
+	Arch               string                 `yaml:"arch,omitempty"`
+	Architecture       string                 `yaml:"architecture,omitempty"`
+	FormatVersion      string                 `yaml:"formatVersion,omitempty"`
+	Platform           string                 `yaml:"platform,omitempty"`
+	SignatureAlgorithm string                 `yaml:"signatureAlgorithm,omitempty"`
 }
 
 func CheckOrasVersion() error {
@@ -469,6 +471,9 @@ func buildOCIAnnotations(meta kodpkgMetadata, arch, archSource, layerDigest stri
 	}
 	if platform := strings.TrimSpace(meta.Platform); platform != "" {
 		annotations["com.bilberrysoftware.kod.package.platform"] = platform
+	}
+	if signatureAlgorithm := strings.TrimSpace(meta.SignatureAlgorithm); signatureAlgorithm != "" {
+		annotations[supplychain.OCIAnnotationSignatureAlgorithm] = signatureAlgorithm
 	}
 	return annotations
 }
@@ -866,6 +871,9 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	if err != nil {
 		return result, fmt.Errorf("generated OCI layout is invalid: %w", err)
 	}
+	if _, err := supplychain.WriteSumfile(layoutDir); err != nil {
+		return result, fmt.Errorf("failed to write outer OCI layout sumfile: %w", err)
+	}
 
 	tempOutput, err := os.CreateTemp(filepath.Dir(absOutputPath), ".kodoci-*")
 	if err != nil {
@@ -878,7 +886,7 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	}
 	defer os.Remove(tempOutputPath)
 
-	tarExec := exec.Command("tar", "-C", layoutDir, "-cf", tempOutputPath, "oci-layout", "index.json", "blobs")
+	tarExec := exec.Command("tar", "-C", layoutDir, "-cf", tempOutputPath, "oci-layout", "index.json", "blobs", supplychain.SumfileName)
 	var tarOutput SaveOutput
 	tarOutput.NoEchoToStdOut = true
 	tarExec.Stdout = &tarOutput
@@ -933,7 +941,7 @@ func validateOCITarEntry(name string, typeflag byte) error {
 		}
 		return nil
 	case tar.TypeReg, tar.TypeRegA:
-		if clean == "oci-layout" || clean == "index.json" {
+		if clean == "oci-layout" || clean == "index.json" || clean == supplychain.SumfileName {
 			return nil
 		}
 		if strings.HasPrefix(clean, "blobs/sha256/") {
@@ -1019,6 +1027,11 @@ func UnpackOCIKodoci(kodociPath, outputDir string) (string, error) {
 			}
 			indexBytes, err = readSmallTarFile(tr, header, maximumOCIManifestSize)
 			if err != nil {
+				file.Close()
+				return "", err
+			}
+		case supplychain.SumfileName:
+			if _, err := readSmallTarFile(tr, header, 16*1024*1024); err != nil {
 				file.Close()
 				return "", err
 			}

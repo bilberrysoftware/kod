@@ -76,6 +76,10 @@ is performed.`,
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		if err := verifyPackageForCommand(destroyPackagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
+			os.Exit(1)
+		}
 		for _, tool := range []string{"helm", "kubectl"} {
 			if !internal.CommandExists(tool) {
 				fmt.Println(tool, "not installed. Cannot proceed. Exiting.")

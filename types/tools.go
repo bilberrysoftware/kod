@@ -37,9 +37,10 @@ type ToolsLicences struct {
 }
 
 type ToolsManifest struct {
-	Format        string              `yaml:"format"`
-	FormatVersion string              `yaml:"formatVersion"`
-	Platform      ToolsPlatform       `yaml:"platform"`
-	Tools         []ToolsManifestTool `yaml:"tools"`
-	Licences      ToolsLicences       `yaml:"licences"`
+	Format             string              `yaml:"format"`
+	FormatVersion      string              `yaml:"formatVersion"`
+	SignatureAlgorithm string              `yaml:"signatureAlgorithm,omitempty"`
+	Platform           ToolsPlatform       `yaml:"platform"`
+	Tools              []ToolsManifestTool `yaml:"tools"`
+	Licences           ToolsLicences       `yaml:"licences"`
 }

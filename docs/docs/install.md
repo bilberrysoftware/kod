@@ -27,6 +27,9 @@ For automation and non-interactive use, see the
 To inspect the mutating commands Kod would run without executing them, see the
 [Output mutating commands only](output-commands.md) guide.
 
+For package signing, SBOMs, sumfiles, trust anchors and `kod verify`, see the
+[Supply-chain integrity and signing](supply-chain.md) guide.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.
