@@ -232,13 +232,12 @@ upload, then inspects the actual destination manifest/config and verifies the
 target rootfs diff IDs and platform and semantic config (ignoring JSON key order
 and null-valued optional fields) before recording the target digest. Before
 Helm or Helmfile installation, Kod verifies the target digest still matches the
-recorded target identity. New `.kodapp` records also require `skopeo` and
-read-only registry inspection before Helm or Helmfile installation; legacy
-records without target metadata are exempt. `--no-digests` only suppresses
-digest rendering in generated values; verification remains active.
-
-Existing v0.3.0/v0.4.0 packages and `.kodapp` records without a `digests` block
-keep their legacy behaviour. The format version remains `1`.
+recorded target identity. `.kodapp` records also require `skopeo` and read-only
+registry inspection before Helm or Helmfile installation. Records without a
+`digests` block (including v0.3.0 and v0.4.0 records) are rejected under the
+v0.5.0 fail-closed policy; re-create them with Kod 0.5.0.
+`--no-digests` only suppresses digest rendering in generated values;
+verification remains active. The format version remains `1`.
 
 Unsupported-platform detection is generic and does not match image names or
 keywords. It matches rendered workload container image references and evaluates

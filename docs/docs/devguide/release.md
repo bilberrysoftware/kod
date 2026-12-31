@@ -20,7 +20,7 @@ publication.
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
 | `.github/workflows/ci.yaml` (`ci`) | `pull_request` and pushes to `main` | Runs formatting, `go vet` and hermetic tests; on pushes to `main` also builds the linux/amd64 `kod` binary, verifies `kod version` and checksum, and uploads `kod-linux-amd64-<commit>` with `kod` and `kod.sha256` as a 14-day diagnostic artefact (not a release) |
-| `.github/workflows/draft-release.yaml` (`draft-release`) | manual `workflow_dispatch` on `main` with `version` (for example `v0.4.0`) | Builds the exact dispatched commit with the requested version injected, verifies `kod version` and `kod.sha256`, and creates a **draft** GitHub release targeting that commit with `kod` and `kod.sha256` attached; it never publishes |
+| `.github/workflows/draft-release.yaml` (`draft-release`) | manual `workflow_dispatch` on `main` with `version` (for example `v0.5.0`) | Builds the exact dispatched commit with the requested version injected, verifies `kod version` and `kod.sha256`, and creates a **draft** GitHub release targeting that commit with `kod` and `kod.sha256` attached; it never publishes |
 | `.github/workflows/notify-website.yaml` (`notify-website`) | non-prerelease `release: [published]` | Mints a short-lived `bilberry-kod-release-notifier` installation token and sends a `kod-release` `repository_dispatch` to `bilberrysoftware/bilberrysoftware.github.io` |
 | Website `.github/workflows/ci.yaml` | push/PR to `main`, manual dispatch, and `repository_dispatch` (`kod-release`) | Resolves the latest Kod release, builds the Kod docs subsite from that tag, and deploys the OSS website to `gh-pages` |
 
@@ -39,7 +39,7 @@ rebuilds the Kod docs subsite; Kod does not run a second docs build workflow.
    The release workflow runs only from `main`.
 3. **Run the draft release workflow:** GitHub → Actions →
    **Draft release** (`draft-release`) → **Run workflow** → choose branch `main`
-   and enter `version` (for example `v0.4.0`).
+   and enter `version` (for example `v0.5.0`).
 4. The workflow validates the version, rejects an existing tag or release, builds
    `dist/kod` with `-X kod/cmd.version=<version>`, verifies `kod version` reports
    the exact version, writes `kod.sha256` using standard `sha256sum kod` format,

@@ -275,10 +275,11 @@ after upload; a target config may be reordered or omit null optional fields but
 its ordered rootfs diff IDs and remaining semantics must match. Before Helm or
 Helmfile installation, Kod verifies the target digest still matches the recorded
 target identity and fails before installation on mismatch. This applies to
-`.kodpkg`/`.kodoci` deploys and new `.kodapp` records; new `.kodapp` deployment
-requires `skopeo` and read-only registry inspection (no write credentials).
-Legacy packages and `.kodapp` records without `digests` metadata remain readable
-and follow the legacy path.
+`.kodpkg`/`.kodoci` deploys and `.kodapp` records; `.kodapp` deployment requires
+`skopeo` and read-only registry inspection (no write credentials). Packages and
+`.kodapp` records without `digests` metadata (including v0.3.0 and v0.4.0
+records) are rejected under the v0.5.0 fail-closed policy; re-create them with
+Kod 0.5.0.
 
 ## Unsupported platform images
 

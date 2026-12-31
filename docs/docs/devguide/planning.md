@@ -11,43 +11,6 @@ first.
 
 ## Upcoming releases
 
-### v0.5.0 release - Usability and compliance improvements
-
-- [X] Verify container source digests through package, populate and deploy
-    - [X] Research `skopeo inspect` and `skopeo copy` manifest, index, config and layer digest behaviour for single- and multi-architecture sources (`--raw`, `--override-os`/`--override-arch`, `--multi-arch`, `--preserve-digests`, `--digestfile`); record which source digest is authoritative
-    - [X] Record and verify source manifest/index, config and layer digests when packaging a single-architecture `.kodpkg`/`.kodoci` from single- or multi-architecture images
-    - [X] Verify the populated local registry target digest after upload, record the actual local digest, and verify it again before Helm or Helmfile deployment; fail on mismatch
-    - [X] Verify the current package/populate output for the three smallest test charts (NiFiKop, cert-manager and standalone PostgreSQL) and re-verify after the digest fix
-    - [X] Add Prometheus and kube-prometheus-stack as digest test charts (they show the wrong SHA digest issue); after the fix, validate whether they still need `--no-digests`, and update documentation and examples if not
-- [X] Add `package-tools` support - To enable all offline external components to be packaged
-    - Note: Linux amd64, Linux arm64 (Raspberry Pi) and macOS arm64 supported
-    - [X] Include skopeo, helm3, helmfile, kubectl, ORAS and of course kod itself
-    - [X] Include a helper install.sh in the package
-    - [X] Add `deploy-tools` support that unpacks and executes install.sh
-        - Note: Would work with any tgz with an install.sh file in it
-            - Add auto archive format detection support to deploy command to support this use case
-    - [X] Add `unpack-tools` support to unpack but not install the archive
-    - [X] Add --local flag to copy ones on the local system instead of downloading the latest from the interwebs
-        - Or do the opposite by adding a --latest flag to download the latest only
-    - [X] Add --extras flag to include local-only extra tools
-    - [X] Add macOS (arm64) and Linux arm64 support
-- [X] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
-    - [X] Pinned Zot v2.1.24 server and zli CLI with SHA-256 and ELF linux-amd64 verification
-    - [X] Generated Zot server config template, systemd unit and install.sh
-    - [X] ECDSA P-521 certificate generation/reuse with SANs, custom cert paths and key permissions
-    - [X] deploy-zot/unpack-zot with safe Unix tar handling, explicit --upgrade and install.sh --uninstall/--purge
-- [X] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
-- [X] Add --ci flag to not prompt with questions (E.g. skopeo login)
-- [X] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
-- [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm (S07)
-- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives (S07/S10)
-- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile and tools/Zot sumfiles (S07/S10)
-    - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
-    - Fail on deploy if the sha doesn't match
-- [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — S10 sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
-- [X] Use external Unix archive tools and remove Go archive modules — external `tar` staging/validation for `.kodapp`, charts, S07/S10 verification and S06 read-only tar emit; removed `mholt/archives`, `ulikunitz/xz`, `mikelolasagasti/xz`; contributing rule added (S12)
-- [X] Add `--resolve-latest-tag` package option — separate, combinable with `--allow-latest-tag`; verified alias-tag lookup (longest tag, lexicographic tie-break), S01 digest preserved, provenance recorded in hints/local overlay and covered by S07 integrity (S11)
-
 ### v0.6.0 release - Ease of use enhancements, and OCI support
 
 - [ ] Add common mappings for the top ten charts' image specs into the kod binary
@@ -628,6 +591,43 @@ first.
     - [X] Done 30 Dec 2026 — `kod deploy` creates and labels declared namespaces with user labels/annotations plus Kod ownership metadata before Helm/Helmfile; existing namespaces unchanged; `--no-install` and populate skip
     - [X] Done 30 Dec 2026 — `kod destroy` removes releases then only Kod-owned namespaces matching full ownership labels; pre-existing namespaces survive; chart and Helmfile paths including `.kodoci` and `.kodapp` verified
 - [X] Done 30 Dec 2026 — Update Helmfile documentation how-to pages (Helmfile guide, Istio/Kiali walkthrough, namespace guidance, architecture, methods and examples)
+
+### v0.5.0 release - Usability and compliance improvements
+
+- [X] Verify container source digests through package, populate and deploy
+    - [X] Research `skopeo inspect` and `skopeo copy` manifest, index, config and layer digest behaviour for single- and multi-architecture sources (`--raw`, `--override-os`/`--override-arch`, `--multi-arch`, `--preserve-digests`, `--digestfile`); record which source digest is authoritative
+    - [X] Record and verify source manifest/index, config and layer digests when packaging a single-architecture `.kodpkg`/`.kodoci` from single- or multi-architecture images
+    - [X] Verify the populated local registry target digest after upload, record the actual local digest, and verify it again before Helm or Helmfile deployment; fail on mismatch
+    - [X] Verify the current package/populate output for the three smallest test charts (NiFiKop, cert-manager and standalone PostgreSQL) and re-verify after the digest fix
+    - [X] Add Prometheus and kube-prometheus-stack as digest test charts (they show the wrong SHA digest issue); after the fix, validate whether they still need `--no-digests`, and update documentation and examples if not
+- [X] Add `package-tools` support - To enable all offline external components to be packaged
+    - Note: Linux amd64, Linux arm64 (Raspberry Pi) and macOS arm64 supported
+    - [X] Include skopeo, helm3, helmfile, kubectl, ORAS and of course kod itself
+    - [X] Include a helper install.sh in the package
+    - [X] Add `deploy-tools` support that unpacks and executes install.sh
+        - Note: Would work with any tgz with an install.sh file in it
+            - Add auto archive format detection support to deploy command to support this use case
+    - [X] Add `unpack-tools` support to unpack but not install the archive
+    - [X] Add --local flag to copy ones on the local system instead of downloading the latest from the interwebs
+        - Or do the opposite by adding a --latest flag to download the latest only
+    - [X] Add --extras flag to include local-only extra tools
+    - [X] Add macOS (arm64) and Linux arm64 support
+- [X] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
+    - [X] Pinned Zot v2.1.24 server and zli CLI with SHA-256 and ELF linux-amd64 verification
+    - [X] Generated Zot server config template, systemd unit and install.sh
+    - [X] ECDSA P-521 certificate generation/reuse with SANs, custom cert paths and key permissions
+    - [X] deploy-zot/unpack-zot with safe Unix tar handling, explicit --upgrade and install.sh --uninstall/--purge
+- [X] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
+- [X] Add --ci flag to not prompt with questions (E.g. skopeo login)
+- [X] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
+- [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm (S07)
+- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives (S07/S10)
+- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile and tools/Zot sumfiles (S07/S10)
+    - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
+    - Fail on deploy if the sha doesn't match
+- [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — S10 sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
+- [X] Use external Unix archive tools and remove Go archive modules — external `tar` staging/validation for `.kodapp`, charts, S07/S10 verification and S06 read-only tar emit; removed `mholt/archives`, `ulikunitz/xz`, `mikelolasagasti/xz`; contributing rule added (S12)
+- [X] Add `--resolve-latest-tag` package option — separate, combinable with `--allow-latest-tag`; verified alias-tag lookup (longest tag, lexicographic tie-break), S01 digest preserved, provenance recorded in hints/local overlay and covered by S07 integrity (S11)
 
 ## Other dev notes
 

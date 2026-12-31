@@ -52,8 +52,8 @@ archives.
 ## Unpacking and deploying
 
 ```shell
-kod unpack-zot -p ./kod-zot-v0.4.0-linux-amd64.tar.xz -o ./inspect
-sudo kod deploy-zot -p ./kod-zot-v0.4.0-linux-amd64.tar.xz
+kod unpack-zot -p ./kod-zot-v0.5.0-linux-amd64.tar.xz -o ./inspect
+sudo kod deploy-zot -p ./kod-zot-v0.5.0-linux-amd64.tar.xz
 ```
 
 `unpack-zot` extracts without executing anything using the same safe tar-family rules as `package-tools` (Unix `tar`, rejecting traversal, absolute paths, links, special files, duplicates and unsafe permissions). `deploy-zot` extracts to a private temporary directory and runs only the validated regular executable `install.sh`. Kod never invokes `sudo` automatically; run as root or with `sudo`.

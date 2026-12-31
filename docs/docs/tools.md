@@ -81,8 +81,8 @@ Downloads must match the upstream SHA-256 checksum or packaging fails. No creden
 ## Unpacking and deploying
 
 ```shell
-kod unpack-tools -p ./kod-tools-v0.4.0-linux-amd64.tar.xz -o ./inspect
-kod deploy-tools -p ./kod-tools-v0.4.0-linux-amd64.tar.xz --prefix /opt/kod-tools
+kod unpack-tools -p ./kod-tools-v0.5.0-linux-amd64.tar.xz -o ./inspect
+kod deploy-tools -p ./kod-tools-v0.5.0-linux-amd64.tar.xz --prefix /opt/kod-tools
 ```
 
 `unpack-tools` detects the archive format from its contents (`tar.xz`, `tar.gz`, `tgz` or plain tar) and extracts it without executing anything. `deploy-tools` extracts to a private temporary directory and runs only the archive's regular executable `install.sh` with the extracted root as its working directory. Both commands reject path traversal, absolute paths, symlinks, hard links, special files, duplicate entries, setuid/setgid bits and world-writable files.
@@ -92,5 +92,5 @@ Archives containing `install.sh` at the root, or inside a single top-level direc
 `install.sh` is POSIX `sh`, performs no downloads, requires no `sudo` and never prompts. It accepts `--prefix DIR` or the `PREFIX` environment variable (default `/usr/local`), checks that the host platform matches the manifest, installs binaries into `DIR/bin` atomically with mode `0755`, installs licences into `DIR/share/doc/kod-tools/<tool>/`, and reports the installed tools and versions.
 
 ```shell
-./kod-tools-v0.4.0-linux-amd64/install.sh --prefix /opt/kod-tools
+./kod-tools-v0.5.0-linux-amd64/install.sh --prefix /opt/kod-tools
 ```

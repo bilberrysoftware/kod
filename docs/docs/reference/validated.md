@@ -2,11 +2,11 @@
 
 Below is the validation progress and the tested working versions of kod that support them.
 
-As of kod v0.4.0:
+As of kod v0.5.0:
 
 - 9 of the top 10 charts package successfully (ingress-nginx is retired by its owner)
-- 8 of those are deploy-verified
-- 6 additional `personal needs` charts package successfully; 5 are deploy-verified
+- 8 of those are deploy-verified (on the versions recorded in the table below)
+- 6 additional `personal needs` charts package successfully; 5 are deploy-verified (on the versions recorded in the table below)
 
 Packaging verification means `kod package` produced a package and container discovery/archives were checked.
 Deployment verification means the deployed chart was tested with kod's generated values and containers.
@@ -16,6 +16,19 @@ ECK Operator and NiFiKop were deploy-verified in 0.3.0 on a MicroK8s cluster wit
 Loki and OPA Gatekeeper deployment checks did not complete and remain unverified; see the notes.
 The 0.4.0 Helmfile example was deploy-verified on MicroK8s/Zot with Istio 1.32.2 (base, istiod and
 three gateway releases) and Kiali 2.36.1, including namespace configuration and teardown paths.
+The 0.5.0 branch was used to re-verify digest integrity during S01: updated packages for NiFiKop,
+cert-manager, standalone PostgreSQL, Prometheus and kube-prometheus-stack resolved and recorded
+source digests, populate verified target digests, and deploys succeeded without `--no-digests` on
+the MicroK8s/Zot VM (all Prometheus and kube-prometheus-stack pods were Running after freeing the
+node-exporter host port). That run predates the S07 fail-closed package format, so no chart is
+newly marked deploy-verified for 0.5.0 in the table; re-package and re-verify with the final 0.5.0
+release before relying on a chart there. Kod 0.5.0 fails closed on packages without the new
+integrity metadata; v0.3.0/v0.4.0 archives must be re-packaged. S07 supply-chain integrity (SBOM,
+sumfile, outer `.sha256`, archive/SBOM signatures, trust anchors and `kod verify`), S10 tools/Zot
+verification, S11 `--resolve-latest-tag` and S12 external tar handling are covered by the hermetic
+test suite. Real-download tools/Zot integration and real-registry `--resolve-latest-tag`
+integration were not run in this environment; `--resolve-latest-tag` has fake-skopeo test coverage
+only. Local archive verification used GNU tar 1.35; macOS bsdtar was verified by Graham.
 Downloaded-folder sizes below are measured from the combined unpacked `charts/` and `containers/`
 directories and the final `.kodpkg` file, in MiB/GiB.
 
@@ -100,6 +113,7 @@ The top-ten monthly most viewed charts on [Artifact Hub](https://artifacthub.io/
 v0.3.0 (ingress-nginx is retired). The next validation steps are:
 
 - deployment verification for charts package-verified in 0.3.0 that remain unverified (Loki and OPA Gatekeeper)
+- re-validating chart packages under the 0.5.0 fail-closed integrity format
 - further personal-needs operator work (Strimzi Kafka Operator packaging, RabbitMQ if a non-Bitnami chart becomes
   available, MongoDB non-Bitnami chart)
 - keeping ECK and NiFiKop package/deploy verification current as charts change
@@ -120,8 +134,9 @@ docker.io/bitnamilegacy/redis and hasn't been updated in 8 months. The only tags
 are latest and a tag which is a sha256 hash of something. You therefore cannot identify the version from
 the tag, and all the references in the Bitnami helm charts are now wrong - so they won't install without help.
 
-Kod v0.3.0 rejects container images tagged `latest` by default; pass `--allow-latest-tag` or `--resolve-latest-tag` explicitly if you
-intend to override the broken Bitnami references in a values file. For specific named versions you can use
+Kod v0.3.0 rejects container images tagged `latest` by default; pass `--allow-latest-tag` explicitly if you
+intend to override the broken Bitnami references in a values file (Kod 0.5.0 also offers
+`--resolve-latest-tag` for a verified non-latest alias tag). For specific named versions you can use
 `kod package -f <myvalues.yaml>` for packaging-time values or the supported `kod deploy -f <myvalues.yaml>`
 override, manually replacing the broken Bitnami references with tags Broadcom provides. We have not validated
 this workflow with Bitnami charts.
@@ -140,7 +155,8 @@ result in them being closed as kod is working 'as designed'. Please reproduce an
 and report those issues instead, as we can test and validate those.
 
 The following Bitnami charts were previously usable only with the `latest` container tag; they remain
-unsupported in v0.3.0 (where `latest` is rejected unless `--allow-latest-tag` or `--resolve-latest-tag` is used):-
+unsupported in v0.3.0 (where `latest` is rejected unless `--allow-latest-tag` is used; Kod 0.5.0 adds
+`--resolve-latest-tag` for verified non-latest alias tags):-
 
 - bitnami/mongodb
 - bitnami/postgresql

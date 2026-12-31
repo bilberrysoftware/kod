@@ -64,7 +64,7 @@ cluster.
 | `oci pack` | `cmd/validation_test.go`, `cmd/oci_test.go`, `internal/oci_test.go` (`TestPackOCIFromKodpkgRequiresOras`, `TestPackOCIFromKodpkgValidatesInputBeforeORAS`) | `TestPackOCIFromKodpkgWithORAS`, `features/integration.feature` |
 | `oci unpack` / `oci inspect` | `internal/oci_test.go`, `internal/oci_registry_test.go`, `cmd/validation_test.go`, `cmd/oci_test.go`, `features/workflows.feature` | — |
 | `oci push` / `oci pull` validation and args | `internal/oci_registry_test.go` (`TestValidateRegistryReference`, `TestOCIRegistryArgumentConstruction`, `TestValidateOCIKodociSummary`, `TestPushRejectsTamperedBeforeOras`, `TestPushRejectsTrailingDataBeforeOras`, `TestRegistryConfigMissingFile`), `cmd/validation_test.go`, `cmd/oci_test.go` | `TestOCIPushPullZotRoundTrip` |
-| `populate` and `.kodapp` generation | `cmd/populate_deploy_test.go` (`TestPopulateAndDeployFromKodappIntegration`, `TestPopulateNoDigestsOption`, `TestPopulateLegacyKodpkgWithoutArchRemainsReadable`), `cmd/preconditions_test.go`, `cmd/validation_test.go`, `internal/kodapp_test.go`, `internal/kodpackagelocal_test.go`, `features/workflows.feature` (provenance scenario) | `TestPopulateFromKodociInput` |
+| `populate` and `.kodapp` generation | `cmd/populate_deploy_test.go` (`TestPopulateAndDeployFromKodappIntegration`, `TestPopulateNoDigestsOption`, `TestPopulateLegacyKodpkgRejectedByFailClosedPolicy`), `cmd/preconditions_test.go`, `cmd/validation_test.go`, `internal/kodapp_test.go`, `internal/kodpackagelocal_test.go`, `features/workflows.feature` (provenance scenario) | `TestPopulateFromKodociInput` |
 | `deploy` `.kodpkg`/`.kodapp` workflow | `cmd/populate_deploy_test.go` (`TestDeployKodpkgAutoPopulateStillWorks`, `TestPopulateAndDeployFromKodappIntegration`), `cmd/preconditions_test.go`, `cmd/platform_test.go`, `cmd/digestconflict_test.go`, `cmd/latesttag_test.go`, `internal/kubectl_test.go`, `cmd/validation_test.go` | `TestDeployKodociAutoDetectStillWorks` |
 | `deploy` preconditions (auth, images, registry, namespace) | `cmd/preconditions_test.go`, `internal/kubectl_test.go`, `cmd/validation_test.go` | — |
 | `generate namespaces`, namespace packaging and `destroy` | `cmd/namespaces_generate_test.go`, `cmd/namespaces_package_test.go`, `cmd/namespaces_deploy_destroy_test.go`, `internal/namespaces_test.go` | `TestKodociWrapperPreservesNamespacesFile` (ORAS CLI, skipped when unavailable) |
@@ -94,7 +94,7 @@ manual `workflow_dispatch` workflow; see the [Release process](release.md).
 Archive handling tests require Unix `tar` with xz/gzip support and use external
 tar fixtures/commands rather than Go xz writers. Hermetic tests cover safe
 archive creation/extraction, traversal/symlink/hardlink/device/duplicate/mode
-rejection, `.kodapp` round-trip and legacy compatibility, chart archive
+rejection, `.kodapp` round-trip and legacy layout extraction, chart archive
 extraction, S07/S10 verification order and the S06 emit-mode read-only tar
 allowance. Integration-tagged tests exercise real GNU tar/bsdtar archives where
 available. `go list -m all` must not contain `mholt/archives`, `ulikunitz/xz` or

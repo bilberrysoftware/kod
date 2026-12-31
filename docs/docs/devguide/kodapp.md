@@ -112,9 +112,10 @@ explicitly named (`sourceIndexDigest`, `sourceManifestDigest`,
 `sourceConfigDigest`, `sourceLayerDigests`, `sourceDiffIDs`,
 `packagedManifestDigest`, `targetManifestDigest`, `targetConfigDigest` and
 `targetDiffIDs`); config or layer digests are never stored in `digest`.
-New `.kodapp` deployment verifies the recorded target digests with read-only
-registry inspection before Helm or Helmfile installation and requires `skopeo`;
-legacy `.kodapp` records without `digests` remain readable and exempt.
+`.kodapp` deployment verifies the recorded target digests with read-only
+registry inspection before Helm or Helmfile installation and requires `skopeo`.
+Records without `digests` (including v0.3.0 and v0.4.0 records) are rejected
+under the v0.5.0 fail-closed policy; re-create them with Kod 0.5.0.
 
 The sample pair is `examples/kod-package.yaml` (format `kod-package` version `1`)
 and `examples/kod-package-local.yaml`:
