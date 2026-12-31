@@ -33,7 +33,7 @@ func CreateSecretFromDockerJsonInHomeLocation(namespace string, secretName strin
 			return WrapCIError(fmt.Errorf("docker config file is missing or not readable: %s", dockerConfigPath), "provide the Docker config file used for registry credentials before running with --ci")
 		}
 	}
-	kubectlExec := exec.Command("bash", "-c", "kubectl create secret docker-registry "+secretName+" --from-file="+dockerConfigPath+" -n "+namespace)
+	kubectlExec := exec.Command("kubectl", "create", "secret", "docker-registry", secretName, "--from-file=.dockerconfigjson="+dockerConfigPath, "-n", namespace)
 	fmt.Println("Executing", kubectlExec.String())
 	var kubectlOutput SaveOutput
 	kubectlOutput.NoEchoToStdOut = true

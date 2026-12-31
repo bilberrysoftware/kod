@@ -24,6 +24,9 @@ To enable shell completion for bash, zsh, fish or PowerShell, see the
 For automation and non-interactive use, see the
 [Non-interactive CI mode](ci-mode.md) guide.
 
+To inspect the mutating commands Kod would run without executing them, see the
+[Output mutating commands only](output-commands.md) guide.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.

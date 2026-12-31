@@ -87,3 +87,45 @@ func TestEnsureNamespaceExistsOrCreatable(t *testing.T) {
 		}
 	})
 }
+
+func TestCreateSecretUsesDirectKubectlArgvAndDockerConfigKey(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home with 'quote' & space")
+	configPath := filepath.Join(home, ".docker", "config.json")
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, []byte(`{"auths":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "kubectl.log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$KUBECTL_LOG\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(binDir, "kubectl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	t.Setenv("KUBECTL_LOG", logPath)
+	if err := CreateSecretFromDockerJsonInHomeLocation("demo", "pull-secret"); err != nil {
+		t.Fatalf("secret creation failed: %v", err)
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	want := []string{"create", "secret", "docker-registry", "pull-secret", "--from-file=.dockerconfigjson=" + configPath, "-n", "demo"}
+	if len(args) != len(want) {
+		t.Fatalf("kubectl args = %#v, want %#v", args, want)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Fatalf("kubectl arg %d = %q, want %q (all: %#v)", i, args[i], want[i], args)
+		}
+	}
+	for _, arg := range args {
+		if arg == "bash" || arg == "-c" {
+			t.Fatalf("secret creation must not use bash -c: %#v", args)
+		}
+	}
+}

@@ -22,6 +22,7 @@ var destroyPackagePath string
 var destroyDeploymentName string
 var destroyNamespace string
 var destroyValuesFiles []string
+var destroyOutputCommandsOnly bool
 
 var destroyCmd = &cobra.Command{
 	Use:   "destroy",
@@ -41,12 +42,30 @@ while a missing chart release is treated as already removed. Kod then lists name
 matching app.kubernetes.io/managed-by=kod, app.kubernetes.io/name=<package> and
 app.kubernetes.io/instance=<deployment identity> and deletes only those. It never falls
 back to the package's kod-namespaces.yaml list, so pre-existing or unlabelled namespaces
-are preserved.`,
+are preserved.
+
+With --output-commands-only, stdout contains only the mutating helm/helmfile
+uninstall or destroy command and the single kubectl delete namespace command
+using the full Kod ownership selector; no read-only listing or cluster mutation
+is performed.`,
 	Example: `  kod destroy -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg -d demo -n demo
   kod destroy -p /tmp/kod-demo-1.0.0-linux-amd64.kodapp -d demo -n demo
   kod destroy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg
   kod destroy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg -f helmfile-state-values.yaml`,
 	Run: func(cmd *cobra.Command, args []string) {
+		if destroyOutputCommandsOnly {
+			if err := runDestroyEmit(destroyInputs{
+				PackagePath:    destroyPackagePath,
+				DeploymentName: destroyDeploymentName,
+				Namespace:      destroyNamespace,
+				NamespaceSet:   cmd.Flags().Changed("namespace"),
+				ValuesFiles:    destroyValuesFiles,
+			}); err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				os.Exit(1)
+			}
+			return
+		}
 		if err := validateDestroyInputs(destroyInputs{
 			PackagePath:    destroyPackagePath,
 			DeploymentName: destroyDeploymentName,
@@ -193,5 +212,6 @@ func init() {
 	destroyCmd.Flags().StringVarP(&destroyPackagePath, "package", "p", "", ".kodpkg, .kodoci or .kodapp file to destroy")
 	destroyCmd.Flags().StringVarP(&destroyDeploymentName, "deployment", "d", "", "Deployment release name for a single Helm chart (rejected for Helmfile packages)")
 	destroyCmd.Flags().StringVarP(&destroyNamespace, "namespace", "n", "default", "Target Kubernetes namespace for a chart package (rejected when explicitly set for Helmfile packages)")
+	destroyCmd.Flags().BoolVar(&destroyOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them")
 	destroyCmd.Flags().StringArrayVarP(&destroyValuesFiles, "values", "f", []string{}, "Helmfile state-values override file(s), matching those used at deploy")
 }

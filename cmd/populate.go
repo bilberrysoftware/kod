@@ -26,6 +26,7 @@ var populateProjectFolder string
 var populateOutputPath string
 var populateNoDigests bool
 var populateAllowLatestTag bool
+var populateOutputCommandsOnly bool
 
 var populateCmd = &cobra.Command{
 	Use:   "populate",
@@ -48,12 +49,29 @@ credentials only; it does not require Helm, kubectl or cluster access. The resul
 a deploy-only role using 'kod deploy -p <file.kodapp>' without registry write
 credentials.
 
+With --output-commands-only, stdout contains only the mutating skopeo copy
+command lines in package order; no .kodapp is written and no registry calls are
+made. A local ./.kod-commands/<package>-<version>-<os>-<arch>/ staging tree is
+created for the archive paths.
+
 Examples:
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080
   kod populate -p /tmp/kod-cert-manager-v1.22.0.kodoci -r https://myregistry:8080 -j public_copy -o ./cert-manager.kodapp
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-digests
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if populateOutputCommandsOnly {
+			if err := runPopulateEmit(populateInputs{
+				PackagePath:   populatePackagePath,
+				RegistryURL:   populateRegistryUrl,
+				ProjectFolder: populateProjectFolder,
+				OutputPath:    populateOutputPath,
+			}, populateNoDigests, populateAllowLatestTag); err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				os.Exit(1)
+			}
+			return
+		}
 		if err := validatePopulateInputs(populateInputs{
 			PackagePath:   populatePackagePath,
 			RegistryURL:   populateRegistryUrl,
@@ -335,6 +353,7 @@ func init() {
 	populateCmd.Flags().StringVarP(&populateRegistryUrl, "registry", "r", "", "Target container registry URL/host for populated images")
 	populateCmd.Flags().StringVarP(&populateProjectFolder, "project", "j", "kod/containers", "Project path within the target registry")
 	populateCmd.Flags().StringVarP(&populateOutputPath, "output", "o", "", "Output .kodapp path; -<os>-<arch> is appended before .kodapp (default: beside input as kod-<name>-<version>-<os>-<arch>.kodapp)")
+	populateCmd.Flags().BoolVar(&populateOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them or write .kodapp")
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
 	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
 }

@@ -8,6 +8,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,10 +74,14 @@ func splitHelmfileHints(tmpFolder string, kodPackage types.Package, combined typ
 }
 
 func writeHelmfileChartValuesFromHints(tmpFolder string, charts []helmfileChartHints, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool) (map[string]string, map[string]map[string]interface{}, error) {
+	return writeHelmfileChartValuesFromHintsTo(tmpFolder, charts, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests, os.Stdout)
+}
+
+func writeHelmfileChartValuesFromHintsTo(tmpFolder string, charts []helmfileChartHints, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool, warnings io.Writer) (map[string]string, map[string]map[string]interface{}, error) {
 	files := map[string]string{}
 	valuesByChart := map[string]map[string]interface{}{}
 	for _, chart := range charts {
-		valuesFile := generateDeploymentValues(chart.Hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests)
+		valuesFile := generateDeploymentValuesTo(chart.Hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests, warnings)
 		valuesPath := filepath.Join(tmpFolder, "charts", chart.Chart.Key+"-values.yaml")
 		if err := writeValuesFile(valuesPath, valuesFile); err != nil {
 			return nil, nil, fmt.Errorf("error writing values file for chart %q: %w", chart.Chart.Key, err)

@@ -16,6 +16,7 @@ nav = [
     { "Quick Start" = "quickstart.md" },
     { "Shell completion" = "completion.md" },
     { "Non-interactive CI mode" = "ci-mode.md" },
+    { "Output mutating commands only" = "output-commands.md" },
     { "Offline tools bundle" = "tools.md" },
     { "Offline Zot registry package" = "zot-package.md" },
     { "helmfile Support" = "helmfile.md" },

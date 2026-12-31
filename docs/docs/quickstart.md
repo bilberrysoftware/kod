@@ -32,6 +32,9 @@ For interactive command and flag completion, see the
 For automation with preconfigured credentials and no prompts, see the
 [Non-interactive CI mode](ci-mode.md) guide.
 
+For a reviewable list of the mutating commands Kod would run, see the
+[Output mutating commands only](output-commands.md) guide.
+
 ## Creating a package from a single helm chart
 
 Now let's quickly package the CloudNativePG (CloudNative Postgres operator) chart and move this to a private registry.

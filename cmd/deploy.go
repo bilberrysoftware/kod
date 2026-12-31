@@ -20,6 +20,7 @@ import (
 )
 
 var skipInstall = false
+var deployOutputCommandsOnly = false
 var cleanup = false
 var insecureNoVerify = false
 var helmWait = false
@@ -66,6 +67,14 @@ Helmfile state-values overrides file. Helmfile packages must contain a valid
 strict-ordered deploy.list matching the preserved Helmfile releases; dependency
 subcharts are never deployed as independent releases.
 
+With --output-commands-only, stdout contains only the mutating shell command
+lines Kod would execute (skopeo copy, namespace/secret, Helm or Helmfile) in
+order; no registry/cluster mutation or read-only preflight is performed. A
+local ./.kod-commands/<package>-<version>-<os>-<arch>/ staging tree is created
+for archives, generated values and Helmfile offline state; operators remove it
+after use. Existing namespaces require the operator to skip the create block,
+matching normal deploy.
+
 Examples:
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot                 # Unpack, copy to registry, deploy to the default namespace, and use existing registry secret called 'zot'
   kod deploy -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 -d mycnpg -s zot -j public_copy  # As above, but use the /public_copy/ project folder for containers instead of /kod/containers/
@@ -77,6 +86,35 @@ Examples:
 	Run: func(cmd *cobra.Command, args []string) {
 		//fmt.Println("deploy called")
 
+		if deployOutputCommandsOnly {
+			if err := runDeployEmit(deployInputs{
+				PackagePath:                packagePath,
+				DeploymentName:             deploymentName,
+				Namespace:                  targetNamespace,
+				RegistryURL:                registryUrl,
+				ProjectFolder:              projectFolder,
+				ValuesFiles:                valuesFiles,
+				AdditionalImagePullSecrets: additionalImagePullSecrets,
+				TargetOS:                   deployTargetOS,
+				TargetOSSet:                cmd.Flags().Changed("os"),
+				TargetArch:                 deployTargetArch,
+				TargetArchSet:              cmd.Flags().Changed("arch"),
+			}, deployEmitOptions{
+				NoDigests:        noDigests,
+				AllowLatestTag:   deployAllowLatestTag,
+				CreateSecret:     createSecret,
+				SkipInstall:      skipInstall,
+				HelmWait:         helmWait,
+				Cleanup:          cleanup,
+				NamespaceChanged: cmd.Flags().Changed("namespace"),
+				RegistryChanged:  cmd.Flags().Changed("registry"),
+				ProjectChanged:   cmd.Flags().Changed("project"),
+			}); err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				os.Exit(1)
+			}
+			return
+		}
 		if err := validateDeployInputs(deployInputs{
 			PackagePath:                packagePath,
 			DeploymentName:             deploymentName,
@@ -445,6 +483,7 @@ func init() {
 
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
+	deployCmd.Flags().BoolVar(&deployOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them")
 	deployCmd.Flags().BoolVar(&skipInstall, "no-install", false, "Performs everything but the final helm upgrade --install command")
 	deployCmd.Flags().BoolVar(&cleanup, "cleanup", false, "Remove temporary folder after successful command execution")
 	deployCmd.Flags().BoolVar(&insecureNoVerify, "insecure-no-verify", false, "Do not verify server TLS certs in the Registry or Kubernetes")
@@ -464,5 +503,4 @@ func init() {
 
 	// TODO oci/helm artifact project path of -a (defaults to kod/charts
 	// TODO oci registry URL --oci (defaults to same as registryUrl)
-	// TODO --output-commands-only flag to only output commands to STDOUT without execution, or any other logging (suppresses --cleanup)
 }

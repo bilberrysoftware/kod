@@ -7,6 +7,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,6 +46,10 @@ func validateKodAppDeployFlags(manifest types.KodAppMetadata, registryChanged bo
 
 func loadPackageAndHints(tmpFolder string) (types.Package, types.HintsFile, error) {
 	fmt.Println("Reading kod-package.yaml")
+	return loadPackageAndHintsQuiet(tmpFolder)
+}
+
+func loadPackageAndHintsQuiet(tmpFolder string) (types.Package, types.HintsFile, error) {
 	kodPackage := types.Package{}
 	packageBytes, err := os.ReadFile(filepath.Join(tmpFolder, "kod-package.yaml"))
 	if err != nil {
@@ -292,6 +297,10 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 }
 
 func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.HintsFile, additionalImagePullSecrets []string) {
+	applyPullSecretOverridesTo(valuesFile, hints, additionalImagePullSecrets, os.Stdout)
+}
+
+func applyPullSecretOverridesTo(valuesFile map[string]interface{}, hints types.HintsFile, additionalImagePullSecrets []string, warnings io.Writer) {
 	for _, ipsh := range hints.ImagePullSecrets {
 		if "" != ipsh.SecretArrayPath {
 			parts := strings.Split(ipsh.SecretArrayPath, ".")
@@ -321,7 +330,7 @@ func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.Hin
 				} else {
 					nested, ok := hintNestedMap(lastLevel, part)
 					if !ok {
-						fmt.Println("DEBUG: intermediate level has value that isn't interface. Skipping secret hint:", ipsh, "part:", part, "parts:", parts)
+						fmt.Fprintln(warnings, "DEBUG: intermediate level has value that isn't interface. Skipping secret hint:", ipsh, "part:", part, "parts:", parts)
 						break
 					}
 					lastLevel = nested
@@ -347,6 +356,10 @@ func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.Hin
 }
 
 func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool) map[string]interface{} {
+	return generateDeploymentValuesTo(hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests, os.Stdout)
+}
+
+func generateDeploymentValuesTo(hints types.HintsFile, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool, warnings io.Writer) map[string]interface{} {
 	valuesFile := map[string]interface{}{}
 	for _, hint := range hints.Images {
 		if hint.Skipped {
@@ -356,11 +369,11 @@ func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackT
 			finalVersion := hint.PackagedImage.Tag
 			ctrId := hint.PackagedImage.Registry + "/" + hint.PackagedImage.Repository
 			if containerFileMap[ctrId+":"+hint.PackagedImage.Tag] == "" {
-				fmt.Println(fmt.Sprintf("WARNING: Version '%s' in helm chart for container '%s' isn't available in archive. Attempting fallback version", hint.PackagedImage.Tag, ctrId))
+				fmt.Fprintln(warnings, fmt.Sprintf("WARNING: Version '%s' in helm chart for container '%s' isn't available in archive. Attempting fallback version", hint.PackagedImage.Tag, ctrId))
 				if fallback := fallbackTagPaths[ctrId]; fallback == "" {
-					fmt.Println(" - WARNING: No valid fallback tag value detected for container:", ctrId)
+					fmt.Fprintln(warnings, " - WARNING: No valid fallback tag value detected for container:", ctrId)
 				} else {
-					fmt.Println(" - Found valid fallback tag:", fallback)
+					fmt.Fprintln(warnings, " - Found valid fallback tag:", fallback)
 					finalVersion = fallback
 				}
 			}
@@ -422,12 +435,12 @@ func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackT
 				ctrId := hint.PackagedImage.Registry + "/" + hint.PackagedImage.Repository
 				ctrTarFile := containerFileMap[ctrId+":"+hint.PackagedImage.Tag]
 				if ctrTarFile == "" {
-					fmt.Println(fmt.Sprintf("WARNING: Version '%s' in helm chart for container '%s' isn't available in archive. Attempting fallback version", hint.PackagedImage.Tag, ctrId))
+					fmt.Fprintln(warnings, fmt.Sprintf("WARNING: Version '%s' in helm chart for container '%s' isn't available in archive. Attempting fallback version", hint.PackagedImage.Tag, ctrId))
 					fallback := fallbackTagPaths[ctrId]
 					if fallback == "" {
-						fmt.Println(" - WARNING: No valid fallback tag value detected for container:", ctrId)
+						fmt.Fprintln(warnings, " - WARNING: No valid fallback tag value detected for container:", ctrId)
 					} else {
-						fmt.Println(" - Found valid fallback tag:", fallback)
+						fmt.Fprintln(warnings, " - Found valid fallback tag:", fallback)
 						finalVersion = fallback
 					}
 				}
@@ -452,7 +465,7 @@ func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackT
 			}
 		}
 	}
-	applyPullSecretOverrides(valuesFile, hints, additionalImagePullSecrets)
+	applyPullSecretOverridesTo(valuesFile, hints, additionalImagePullSecrets, warnings)
 	return valuesFile
 }
 
