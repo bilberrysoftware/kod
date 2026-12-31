@@ -23,6 +23,9 @@ If you need to prepare these tools for an offline site, `kod package-tools` buil
 a single archive containing the required CLIs and licences; see the
 [Offline tools bundle](tools.md) guide.
 
+For an offline Zot registry package on Ubuntu amd64, see the
+[Offline Zot registry package](zot-package.md) guide.
+
 ## Creating a package from a single helm chart
 
 Now let's quickly package the CloudNativePG (CloudNative Postgres operator) chart and move this to a private registry.

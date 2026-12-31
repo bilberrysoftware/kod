@@ -31,7 +31,11 @@ first.
         - Or do the opposite by adding a --latest flag to download the latest only
     - [X] Add --extras flag to include local-only extra tools
     - [X] Add macOS (arm64) and Linux arm64 support
-- [ ] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
+- [X] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
+    - [X] Pinned Zot v2.1.24 server and zli CLI with SHA-256 and ELF linux-amd64 verification
+    - [X] Generated Zot server config template, systemd unit and install.sh
+    - [X] ECDSA P-521 certificate generation/reuse with SANs, custom cert paths and key permissions
+    - [X] deploy-zot/unpack-zot with safe Unix tar handling, explicit --upgrade and install.sh --uninstall/--purge
 - [ ] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
 - [ ] Add --ci flag to not prompt with questions (E.g. skopeo login)
 - [ ] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.

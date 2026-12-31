@@ -15,6 +15,7 @@ nav = [
     { "Installation" = "install.md" },
     { "Quick Start" = "quickstart.md" },
     { "Offline tools bundle" = "tools.md" },
+    { "Offline Zot registry package" = "zot-package.md" },
     { "helmfile Support" = "helmfile.md" },
   ] },
   { "Reference" = [

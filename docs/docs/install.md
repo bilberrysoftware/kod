@@ -14,6 +14,10 @@ kubectl, ORAS, skopeo and kod itself), see the [Offline tools bundle](tools.md)
 guide. It covers `package-tools`, `unpack-tools` and `deploy-tools`, including
 local and extras modes and the supported platform matrix.
 
+To prepare an offline Zot registry installer for Ubuntu amd64, including its
+systemd service and ECDSA P-521 certificate lifecycle, see the
+[Offline Zot registry package](zot-package.md) guide.
+
 ## A Note on Windows Support
 
 We [don't support Windows](about.md#why-dont-you-support-windows) for all operations. You can unpack, but you cannot package or deploy.

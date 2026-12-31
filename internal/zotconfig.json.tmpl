@@ -1,0 +1,16 @@
+{
+  "storage": {
+    "rootDirectory": "@ZOT_DATA_DIR@"
+  },
+  "http": {
+    "address": "@ZOT_LISTEN@",
+    "port": @ZOT_PORT@,
+    "tls": {
+      "cert": "@ZOT_TLS_CERT@",
+      "key": "@ZOT_TLS_KEY@"
+    }@ZOT_AUTH_BLOCK@
+  },
+  "log": {
+    "level": "info"
+  }
+}
