@@ -285,6 +285,9 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 	}
 	for idx := range containerList.Containers {
 		ctr := containerList.Containers[idx]
+		if ctr.RequestedTag == "" && ctr.LatestResolution == "" {
+			ctr.RequestedTag = ctr.Tag
+		}
 		sourceRegistry := ctr.Registry
 		if sourceRegistry == "" {
 			first := strings.SplitN(ctr.Repository, "/", 2)[0]
@@ -306,7 +309,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 		if _, err := os.Stat(ctrFile); err == nil {
-			if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, ctr.Digest, "", packageAllowLatestTag); policyErr != nil {
+			if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, ctr.Digest, "", internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 				fmt.Println("Error:", policyErr)
 				os.Exit(1)
 			}
@@ -388,7 +391,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		declaredDigest := strings.TrimSpace(ctr.Digest)
 		suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(ctr.Tag, inspectData)
-		if policyErr := internal.ValidateContainerTagPolicy(imageRefForArch, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
+		if policyErr := internal.ValidateContainerTagPolicyWithOptions(imageRefForArch, ctr.Tag, declaredDigest, suggestedTag, internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 			fmt.Println("Error:", policyErr)
 			os.Exit(1)
 		}
@@ -622,7 +625,7 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 		fmt.Println(versionWarning.Message())
 	}
 	warnings, sourceRegistries := fetchHelmfileContainers(tempPath, &allContainers, targetOS, targetArch, registryRegexp)
-	finalContainers, skippedContainers, finaliseErr := finaliseContainerDigests(tempPath, allContainers.Containers, sourceRegistries, targetOS, targetArch, packageWrongArchWarnOnly, filepath.Join(tempPath, "charts"), "", nil)
+	finalContainers, skippedContainers, finaliseErr := finaliseContainerDigestsWithOptions(tempPath, allContainers.Containers, sourceRegistries, targetOS, targetArch, ContainerDigestOptions{WarnOnly: packageWrongArchWarnOnly, AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}, filepath.Join(tempPath, "charts"), "", nil)
 	if finaliseErr != nil {
 		return result, finaliseErr
 	}

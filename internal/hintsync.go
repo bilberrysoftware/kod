@@ -51,13 +51,8 @@ func SynchroniseHintsWithContainers(chartsDir string, containers []types.Contain
 			candidates := byRepo[repoKey]
 			matched := false
 			for _, ctr := range candidates {
-				if ctr.Tag == hint.PackagedImage.Tag {
-					if ctr.Digest != "" && hint.PackagedImage.Digest != ctr.Digest {
-						hint.PackagedImage.Digest = ctr.Digest
-						changed = true
-					}
-					if ctr.Digests != nil {
-						hint.PackagedImage.Digests = cloneContainerImageDigests(ctr.Digests)
+				if hintMatchesContainer(hint.PackagedImage, ctr) {
+					if syncHintFromContainer(hint, ctr) {
 						changed = true
 					}
 					matched = true
@@ -65,14 +60,7 @@ func SynchroniseHintsWithContainers(chartsDir string, containers []types.Contain
 				}
 			}
 			if !matched && len(candidates) == 1 {
-				if hint.PackagedImage.Tag != candidates[0].Tag || (candidates[0].Digest != "" && hint.PackagedImage.Digest != candidates[0].Digest) {
-					hint.PackagedImage.Tag = candidates[0].Tag
-					if candidates[0].Digest != "" {
-						hint.PackagedImage.Digest = candidates[0].Digest
-					}
-					if candidates[0].Digests != nil {
-						hint.PackagedImage.Digests = cloneContainerImageDigests(candidates[0].Digests)
-					}
+				if syncHintFromContainer(hint, candidates[0]) {
 					changed = true
 				}
 			}
@@ -89,6 +77,64 @@ func SynchroniseHintsWithContainers(chartsDir string, containers []types.Contain
 		}
 	}
 	return nil
+}
+
+func hintMatchesContainer(hint types.ContainerImage, ctr types.ContainerImage) bool {
+	if ctr.Tag == hint.Tag {
+		return true
+	}
+	if ctr.RequestedTag != "" && ctr.RequestedTag == hint.Tag {
+		return true
+	}
+	if hint.Digest != "" && ctr.Digest != "" && strings.EqualFold(hint.Digest, ctr.Digest) {
+		return true
+	}
+	return false
+}
+
+func sameStringSlice(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func syncHintFromContainer(hint *types.ContainerImageHint, ctr types.ContainerImage) bool {
+	changed := false
+	if hint.PackagedImage.Tag != ctr.Tag {
+		hint.PackagedImage.Tag = ctr.Tag
+		changed = true
+	}
+	if ctr.Digest != "" && hint.PackagedImage.Digest != ctr.Digest {
+		hint.PackagedImage.Digest = ctr.Digest
+		changed = true
+	}
+	if ctr.Digests != nil {
+		hint.PackagedImage.Digests = cloneContainerImageDigests(ctr.Digests)
+		changed = true
+	}
+	if ctr.RequestedTag != "" && hint.PackagedImage.RequestedTag != ctr.RequestedTag {
+		hint.PackagedImage.RequestedTag = ctr.RequestedTag
+		changed = true
+	}
+	if ctr.AliasTag != "" && hint.PackagedImage.AliasTag != ctr.AliasTag {
+		hint.PackagedImage.AliasTag = ctr.AliasTag
+		changed = true
+	}
+	if !sameStringSlice(hint.PackagedImage.AliasCandidates, ctr.AliasCandidates) {
+		hint.PackagedImage.AliasCandidates = append([]string(nil), ctr.AliasCandidates...)
+		changed = true
+	}
+	if ctr.LatestResolution != "" && hint.PackagedImage.LatestResolution != ctr.LatestResolution {
+		hint.PackagedImage.LatestResolution = ctr.LatestResolution
+		changed = true
+	}
+	return changed
 }
 
 func cloneContainerImageDigests(source *types.ContainerImageDigests) *types.ContainerImageDigests {

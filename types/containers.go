@@ -13,11 +13,15 @@ package types
  * the root '/' path on the server, thus we do not assume this common, but not universal, fact.
  */
 type ContainerImage struct {
-	Registry   string                 `yaml:"registry,omitempty"`
-	Repository string                 `yaml:"repository"`
-	Tag        string                 `yaml:"tag"`
-	Digest     string                 `yaml:"digest"`
-	Digests    *ContainerImageDigests `yaml:"digests,omitempty"`
+	Registry         string                 `yaml:"registry,omitempty"`
+	Repository       string                 `yaml:"repository"`
+	Tag              string                 `yaml:"tag"`
+	Digest           string                 `yaml:"digest"`
+	Digests          *ContainerImageDigests `yaml:"digests,omitempty"`
+	RequestedTag     string                 `yaml:"requestedTag,omitempty"`
+	AliasTag         string                 `yaml:"aliasTag,omitempty"`
+	AliasCandidates  []string               `yaml:"aliasCandidates,omitempty"`
+	LatestResolution string                 `yaml:"latestResolution,omitempty"`
 }
 
 // ContainerImageDigests records the source, packaged archive and populated

@@ -608,13 +608,17 @@ func deriveLegacyKodPackageLocal(pkg types.Package, legacy types.KodAppManifest)
 				continue
 			}
 			original := types.ContainerImage{Registry: mapping.Original.Registry, Repository: mapping.Original.Repository, Tag: mapping.Original.Tag, Digest: mapping.Original.Digest}
-			if original == ctr {
+			if containerImageKey(original) == containerImageKey(ctr) {
 				local.Containers[idx] = types.KodPackageLocalContainer{
-					Registry:   ctr.Registry,
-					Repository: ctr.Repository,
-					Tag:        ctr.Tag,
-					Digest:     ctr.Digest,
-					Local:      mapping.Populated,
+					Registry:         ctr.Registry,
+					Repository:       ctr.Repository,
+					Tag:              ctr.Tag,
+					Digest:           ctr.Digest,
+					RequestedTag:     ctr.RequestedTag,
+					AliasTag:         ctr.AliasTag,
+					AliasCandidates:  append([]string(nil), ctr.AliasCandidates...),
+					LatestResolution: ctr.LatestResolution,
+					Local:            mapping.Populated,
 				}
 				used[midx] = true
 				found = true

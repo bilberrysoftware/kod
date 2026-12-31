@@ -35,13 +35,14 @@ func img(registry, repository, tag string) types.ContainerImage {
 }
 
 func sortedUniqueImages(containers []types.ContainerImage) []types.ContainerImage {
-	seen := make(map[types.ContainerImage]struct{}, len(containers))
+	seen := make(map[string]struct{}, len(containers))
 	unique := make([]types.ContainerImage, 0, len(containers))
 	for _, ctr := range containers {
-		if _, ok := seen[ctr]; ok {
+		key := ctr.Registry + "\x00" + ctr.Repository + "\x00" + ctr.Tag + "\x00" + ctr.Digest
+		if _, ok := seen[key]; ok {
 			continue
 		}
-		seen[ctr] = struct{}{}
+		seen[key] = struct{}{}
 		unique = append(unique, ctr)
 	}
 	sort.Slice(unique, func(i, j int) bool {

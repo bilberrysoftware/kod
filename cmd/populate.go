@@ -296,18 +296,26 @@ Examples:
 				localDigests = cloneContainerDigestsLocal(ctr.Digests)
 			}
 			populated := types.ContainerImage{
-				Registry:   registryHost,
-				Repository: populatedRepositoryPath(ctr, populateProjectFolder),
-				Tag:        ctr.Tag,
-				Digest:     targetDigest,
-				Digests:    localDigests,
+				Registry:         registryHost,
+				Repository:       populatedRepositoryPath(ctr, populateProjectFolder),
+				Tag:              ctr.Tag,
+				Digest:           targetDigest,
+				Digests:          localDigests,
+				RequestedTag:     ctr.RequestedTag,
+				AliasTag:         ctr.AliasTag,
+				AliasCandidates:  append([]string(nil), ctr.AliasCandidates...),
+				LatestResolution: ctr.LatestResolution,
 			}
 			localOverlay.Containers[idx] = types.KodPackageLocalContainer{
-				Registry:   ctr.Registry,
-				Repository: ctr.Repository,
-				Tag:        ctr.Tag,
-				Digest:     ctr.Digest,
-				Local:      populated,
+				Registry:         ctr.Registry,
+				Repository:       ctr.Repository,
+				Tag:              ctr.Tag,
+				Digest:           ctr.Digest,
+				RequestedTag:     ctr.RequestedTag,
+				AliasTag:         ctr.AliasTag,
+				AliasCandidates:  append([]string(nil), ctr.AliasCandidates...),
+				LatestResolution: ctr.LatestResolution,
+				Local:            populated,
 			}
 		}
 		if err := internal.ValidateKodPackageLocalAgainstPackage(&localOverlay, &kodPackage); err != nil {

@@ -16,7 +16,7 @@ We further assume you have skopeo logged into this registry before running kod.
 
 Generated archives use a `-<os>-<arch>` platform suffix (the examples below use `-linux-amd64`);
 commands that accept `-o` append the suffix automatically if it is missing. Container images using
-the `latest` tag are rejected by default; pass `--allow-latest-tag` only when that is intended.
+the `latest` tag are rejected by default. Pass `--resolve-latest-tag` to use a verified non-latest alias tag for the same selected manifest digest (recommended for charts without native digest support), `--allow-latest-tag` to keep `latest` while resolving and using the digest where supported, or both when only some images have aliases.
 
 ## Package a chart directly from an OCI registry (preferred)
 

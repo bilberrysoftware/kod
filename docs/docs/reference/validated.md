@@ -120,7 +120,7 @@ docker.io/bitnamilegacy/redis and hasn't been updated in 8 months. The only tags
 are latest and a tag which is a sha256 hash of something. You therefore cannot identify the version from
 the tag, and all the references in the Bitnami helm charts are now wrong - so they won't install without help.
 
-Kod v0.3.0 rejects container images tagged `latest` by default; pass `--allow-latest-tag` explicitly if you
+Kod v0.3.0 rejects container images tagged `latest` by default; pass `--allow-latest-tag` or `--resolve-latest-tag` explicitly if you
 intend to override the broken Bitnami references in a values file. For specific named versions you can use
 `kod package -f <myvalues.yaml>` for packaging-time values or the supported `kod deploy -f <myvalues.yaml>`
 override, manually replacing the broken Bitnami references with tags Broadcom provides. We have not validated
@@ -140,7 +140,7 @@ result in them being closed as kod is working 'as designed'. Please reproduce an
 and report those issues instead, as we can test and validate those.
 
 The following Bitnami charts were previously usable only with the `latest` container tag; they remain
-unsupported in v0.3.0 (where `latest` is rejected unless `--allow-latest-tag` is used):-
+unsupported in v0.3.0 (where `latest` is rejected unless `--allow-latest-tag` or `--resolve-latest-tag` is used):-
 
 - bitnami/mongodb
 - bitnami/postgresql

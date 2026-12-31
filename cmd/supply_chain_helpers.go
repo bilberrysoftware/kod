@@ -28,6 +28,15 @@ func sbomComponentsForContainers(containers []types.ContainerImage) []supplychai
 		if digest != "" {
 			comment = "digest=" + digest + "; knownUnknown=supplier,licence"
 		}
+		if ctr.RequestedTag != "" {
+			comment = "requestedTag=" + ctr.RequestedTag + "; " + comment
+		}
+		if ctr.AliasTag != "" {
+			comment = "aliasTag=" + ctr.AliasTag + "; " + comment
+		}
+		if ctr.LatestResolution != "" {
+			comment = "latestResolution=" + ctr.LatestResolution + "; " + comment
+		}
 		purl := "pkg:oci/" + strings.ReplaceAll(strings.TrimPrefix(ctr.Repository, "/"), "/", "%2F") + "@" + version
 		if digest != "" {
 			purl = "pkg:oci/" + strings.ReplaceAll(strings.TrimPrefix(ctr.Repository, "/"), "/", "%2F") + "@" + digest

@@ -35,6 +35,7 @@ func TestValidateContainerTagList(t *testing.T) {
 		{"digest-pinned latest rejected when no-digests", []types.ContainerImage{latestDigest}, false, false, "uses the 'latest' tag"},
 		{"allow-latest override permits latest", []types.ContainerImage{latest, implicit}, true, true, ""},
 		{"error mentions override flag", []types.ContainerImage{latest}, true, false, "--allow-latest-tag"},
+		{"error mentions resolve flag", []types.ContainerImage{latest}, true, false, "--resolve-latest-tag"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

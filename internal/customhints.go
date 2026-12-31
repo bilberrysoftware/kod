@@ -125,7 +125,7 @@ func LoadCustomHintsFiles(chartFolder string, chartDef types.HelmChart) (types.H
 
 func containsContainerImage(images []types.ContainerImage, candidate types.ContainerImage) bool {
 	for _, image := range images {
-		if image == candidate {
+		if containerImageKey(image) == containerImageKey(candidate) {
 			return true
 		}
 	}

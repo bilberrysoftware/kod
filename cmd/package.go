@@ -32,6 +32,7 @@ var hideRegistries []string
 var packageNamespacesFile string
 var packageOCI bool
 var packageAllowLatestTag bool
+var packageResolveLatestTag bool
 var packageTargetOS string
 var packageTargetArch string
 var packageWrongArchWarnOnly bool
@@ -57,9 +58,14 @@ for the Helmfile's installable releases; bundled dependency subcharts stay avail
 to Helm and are packaged but are not listed or deployed as independent releases.
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
-rejected by default; pass --allow-latest-tag to allow them explicitly. If a package
-uses multiple tags or digests of the same container image repository, Kod prints a
-warning and continues.
+rejected by default. --allow-latest-tag keeps the tag as latest while resolving and
+recording the selected manifest digest (using it where the chart supports a digest).
+--resolve-latest-tag looks up verified non-latest alias tags pointing at the same
+selected manifest digest and uses the preferred alias (longest tag, then
+lexicographically ascending); it fails if no alias exists unless --allow-latest-tag
+is also set, in which case images without aliases remain latest. Both flags resolve
+the digest and may be combined. If a package uses multiple tags or digests of the
+same container image repository, Kod prints a warning and continues.
 
 Target OS/architecture default to the local CLI platform; use --arch/--os to package for one
 other target platform. Generated .kodpkg/.kodoci filenames include -<os>-<arch>.
@@ -415,6 +421,9 @@ Examples:
 		}
 		sourceRegistries := make([]string, len(containerList.Containers))
 		for ctrIdx, ctr := range containerList.Containers {
+			if ctr.RequestedTag == "" && ctr.LatestResolution == "" {
+				ctr.RequestedTag = ctr.Tag
+			}
 			declaredDigest := strings.TrimSpace(ctr.Digest)
 			// Correct missing ctr.Registry first
 
@@ -451,7 +460,7 @@ Examples:
 			ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
 			_, err = os.Stat(ctrFile)
 			if err == nil {
-				if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", packageAllowLatestTag); policyErr != nil {
+				if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 					fmt.Println("Error:", policyErr)
 					os.Exit(1)
 				}
@@ -645,7 +654,7 @@ Examples:
 						continue
 					}
 					suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
-					if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
+					if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 						fmt.Println("Error:", policyErr)
 						os.Exit(1)
 					}
@@ -697,7 +706,7 @@ Examples:
 								fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 								continue
 							}
-							if !packageAllowLatestTag && declaredDigest == "" {
+							if !packageAllowLatestTag && !packageResolveLatestTag && declaredDigest == "" {
 								imageRef := sourceRegistry + "/" + ctr.Repository
 								suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
 								msg := fmt.Sprintf("container image %q copy failed and fallback to the 'latest' tag is disabled", imageRef)
@@ -706,7 +715,7 @@ Examples:
 								} else {
 									msg += "; pin a specific version tag or digest"
 								}
-								msg += ", or pass --allow-latest-tag to allow it"
+								msg += ", or pass --allow-latest-tag to allow it, or --resolve-latest-tag to use a verified alias"
 								fmt.Println("Error:", msg)
 								os.Exit(1)
 							}
@@ -759,7 +768,7 @@ Examples:
 		}
 
 		rootChartDir := filepath.Join(tempPath, "charts", chartDef.Name+"-"+chartDef.Version)
-		finalContainers, skippedContainers, finaliseErr := finaliseContainerDigests(tempPath, containerList.Containers, sourceRegistries, targetOS, targetArch, packageWrongArchWarnOnly, filepath.Join(tempPath, "charts"), rootChartDir, valuesFiles)
+		finalContainers, skippedContainers, finaliseErr := finaliseContainerDigestsWithOptions(tempPath, containerList.Containers, sourceRegistries, targetOS, targetArch, ContainerDigestOptions{WarnOnly: packageWrongArchWarnOnly, AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}, filepath.Join(tempPath, "charts"), rootChartDir, valuesFiles)
 		if finaliseErr != nil {
 			fmt.Println("Error:", finaliseErr)
 			os.Exit(1)
@@ -937,7 +946,8 @@ func init() {
 	packageCmd.Flags().StringVar(&packageNamespacesFile, "namespaces", "", "Path to a kod-namespaces.yaml namespace configuration file to validate and embed unchanged in the package")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
-	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported, instead of rejecting them by default")
+	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", false, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); combinable with --allow-latest-tag")
 	packageCmd.Flags().StringVar(&packageTargetOS, "os", runtime.GOOS, "Target operating system for the package and generated filename suffix (one platform per invocation)")
 	packageCmd.Flags().StringVar(&packageTargetArch, "arch", runtime.GOARCH, "Target architecture for the package and generated filename suffix (one architecture per invocation; --arch=all is not supported)")
 	packageCmd.Flags().BoolVar(&packageWrongArchWarnOnly, "wrong-arch-warn-only", false, "Warn instead of failing when a requested container image does not support the target platform")
