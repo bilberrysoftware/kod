@@ -65,11 +65,9 @@ detection method(s) each chart exercises, its fixture version and its expected i
 
 Note that we need a custom values file to make this work on more secure K8s environments. This is a known prometheus-node-exporter chart limitation.
 
-Note that we need --no-digests on deploy here as the packaging time and deploy time container SHA references do not match.
-
 ```sh
 kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack -f chartfiles/kube-prometheus-stack/values.yaml
-kod deploy  -p /tmp/kod-kube-prometheus-stack-84.4.0-linux-amd64.kodpkg -n monitoring -d kps -s zot --create-secret --no-digests -r $REGISTRY
+kod deploy  -p /tmp/kod-kube-prometheus-stack-84.4.0-linux-amd64.kodpkg -n monitoring -d kps -s zot --create-secret -r $REGISTRY
 ```
 
 Note that the above does work, but there's a bug inside grafana-sc-dashboard container in the grafana pod which causes it to restart regularly:-
@@ -120,11 +118,9 @@ Consider using the full kube-prometheus-stack chart instead as that includes Gra
 
 Note that we need a custom values file to make this work on more secure K8s environments. This is a known prometheus-node-exporter chart limitation.
 
-Note that we need --no-digests on deploy here as the packaging time and deploy time container SHA references do not match.
-
 ```sh
 kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfiles/prometheus/values.yaml
-kod deploy -p /tmp/kod-prometheus-29.4.0-linux-amd64.kodpkg -n prometheus -d myprom -s zot --create-secret --no-digests -r $REGISTRY
+kod deploy -p /tmp/kod-prometheus-29.4.0-linux-amd64.kodpkg -n prometheus -d myprom -s zot --create-secret -r $REGISTRY
 ```
 
 ### Loki

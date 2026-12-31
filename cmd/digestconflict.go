@@ -61,6 +61,23 @@ func inspectSkopeoConfig(inspectPath string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+func inspectSkopeoRawConfig(inspectPath string) ([]byte, error) {
+	execCmd := exec.Command("skopeo", "inspect", "--raw", "--config", inspectPath)
+	fmt.Println("Executing", execCmd.String())
+	var output internal.SaveOutput
+	var stderr bytes.Buffer
+	output.NoEchoToStdOut = true
+	execCmd.Stdout = &output
+	execCmd.Stderr = &stderr
+	if err := execCmd.Run(); err != nil {
+		return nil, err
+	}
+	if len(strings.TrimSpace(string(output.SavedOutput))) == 0 {
+		return nil, fmt.Errorf("empty raw image config for %s", inspectPath)
+	}
+	return output.SavedOutput, nil
+}
+
 // checkExistingImageDigestConflict inspects an existing destination and applies
 // the shared digest conflict rule before a copy is attempted. A missing or
 // uninspectable destination is treated as absent so the normal copy path runs.
@@ -83,6 +100,13 @@ func checkExistingImageDigestConflict(inspectPath, sourceInspectPath, destinatio
 		destConfig, destErr := inspectSkopeoConfig(inspectPath)
 		if sourceErr == nil && destErr == nil && sourceConfig == destConfig {
 			return nil
+		}
+		sourceRaw, sourceRawErr := inspectSkopeoRawConfig(sourceInspectPath)
+		destRaw, destRawErr := inspectSkopeoRawConfig(inspectPath)
+		if sourceRawErr == nil && destRawErr == nil {
+			if equal, compareErr := internal.ConfigsSemanticallyEqualRaw(sourceRaw, destRaw); compareErr == nil && equal {
+				return nil
+			}
 		}
 	}
 	return internal.ValidateContainerDigestConflict(sourceRef, destinationRef, src, existingDigest)

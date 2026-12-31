@@ -187,7 +187,10 @@ If the destination already exists with a different digest from the packaged
 source digest, Kod fails before invoking `skopeo copy`, naming both references and
 both digests; the existing destination image is not overwritten. Identical
 digests proceed normally, and a missing destination or missing digest data leaves
-the copy path unchanged.
+the copy path unchanged. When both sides expose raw configs, Kod also compares
+the image config semantically (ignoring JSON key order and null-valued optional
+fields) so a destination that rewrote a manifest digest without changing image
+content is allowed.
 
 `kod package` also checks an existing cached `docker-archive` container file when
 a digest is recorded for the image; conflicting archive content is rejected before
@@ -216,6 +219,48 @@ WARNING: multiple versions of container image repository "docker.io/library/busy
 This warning applies to chart/package image resolution only. `kod populate` and
 `kod deploy` consume already-resolved package metadata, and the `kod oci` wrapper
 commands do not resolve container image versions, so they are outside this check.
+
+## Container image digest verification
+
+New packages record the selected target-platform manifest digest in the
+top-level container `digest` field, which is the digest used after `@` in image
+references. For a multi-architecture source, the source index/list digest is
+stored only in `digests.sourceIndexDigest`; nested fields are explicitly named
+`sourceManifestDigest`, `sourceConfigDigest`, `sourceLayerDigests`,
+`sourceDiffIDs`, `packagedManifestDigest`, `targetManifestDigest`,
+`targetConfigDigest` and `targetDiffIDs`. Layer or config digests are never
+placed in the top-level `digest` field.
+
+Kod fails before writing a package when source manifest/config metadata is
+missing or mismatched, or when the docker-archive manifest, config or layer
+bytes do not match the selected source image. During populate it verifies the
+archive before upload and verifies the destination manifest/config/diff IDs
+after upload; a target config may be reordered or omit null optional fields but
+its ordered rootfs diff IDs and remaining semantics must match. Before Helm or
+Helmfile installation, Kod verifies the target digest still matches the recorded
+target identity and fails before installation on mismatch. This applies to
+`.kodpkg`/`.kodoci` deploys and new `.kodapp` records; new `.kodapp` deployment
+requires `skopeo` and read-only registry inspection (no write credentials).
+Legacy packages and `.kodapp` records without `digests` metadata remain readable
+and follow the legacy path.
+
+## Unsupported platform images
+
+Container images with no manifest for the target OS/architecture fail packaging
+unless Kod can prove they are intentionally not applicable to this target.
+Kod renders packaged chart workloads and inspects pod scheduling constraints
+(`nodeSelector` and required `nodeAffinity`, including `kubernetes.io/os` and
+`beta.kubernetes.io/os`). If at least one rendered workload references the image
+and every such reference is constrained to another OS, Kod records the image in
+the package's `skippedContainers` list with a warning, marks matching hints as
+`skipped`, excludes it from required-archive checks and populate copies, and
+does not render local-registry overrides for it. If any workload reference is
+unconstrained or allows the target OS, packaging fails unless
+`--wrong-arch-warn-only` is supplied, which records the image as skipped.
+Detection matches rendered image references and scheduling constraints, never
+image names or keywords. Normal packaged containers must always have a resolved
+digest; other inspection or copy failures fail packaging. All Helm chart
+dependencies remain packaged because deploy-time values can enable them.
 
 ## Runtime preconditions for populate and deploy
 

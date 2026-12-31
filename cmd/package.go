@@ -402,6 +402,7 @@ Examples:
 			fmt.Println("Error creating containers folder:", ctrFolder, "error:", err)
 			os.Exit(1)
 		}
+		sourceRegistries := make([]string, len(containerList.Containers))
 		for ctrIdx, ctr := range containerList.Containers {
 			declaredDigest := strings.TrimSpace(ctr.Digest)
 			// Correct missing ctr.Registry first
@@ -426,6 +427,7 @@ Examples:
 			}
 
 			sourceRegistry := ctr.Registry
+			sourceRegistries[ctrIdx] = sourceRegistry
 			if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
 				ctr.Registry = "" // hide registry hostname from package YAML and archive path
 			}
@@ -564,12 +566,7 @@ Examples:
 							imageRef += ":" + ctr.Tag
 						}
 						archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-						if packageWrongArchWarnOnly {
-							fmt.Println("WARNING:", archErr, "(continuing because --wrong-arch-warn-only was set)")
-						} else {
-							fmt.Println("Error:", archErr, "(use --wrong-arch-warn-only to warn and continue)")
-							os.Exit(1)
-						}
+						fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 					}
 					fmt.Println("Error inspecting skopeo image:", ctrFile, "at url:", imagePath, "error:", err, "details:", skopeoInspectOutput.String())
 					warnings = append(warnings, types.ComplianceWarning{
@@ -628,12 +625,8 @@ Examples:
 						imageRefForArch += ":" + ctr.Tag
 					}
 					if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
-						if packageWrongArchWarnOnly {
-							fmt.Println("WARNING:", archErr.Error(), "(continuing because --wrong-arch-warn-only was set)")
-						} else {
-							fmt.Println("Error:", archErr.Error(), "(use --wrong-arch-warn-only to warn and continue)")
-							os.Exit(1)
-						}
+						fmt.Println("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+						continue
 					}
 					suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
 					if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
@@ -684,12 +677,8 @@ Examples:
 									imageRef += ":" + ctr.Tag
 								}
 								archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-								if packageWrongArchWarnOnly {
-									fmt.Println("WARNING:", archErr, "(continuing because --wrong-arch-warn-only was set)")
-								} else {
-									fmt.Println("Error:", archErr, "(use --wrong-arch-warn-only to warn and continue)")
-									os.Exit(1)
-								}
+								fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+								continue
 							}
 							if !packageAllowLatestTag && declaredDigest == "" {
 								imageRef := sourceRegistry + "/" + ctr.Repository
@@ -751,6 +740,14 @@ Examples:
 			// TODO if there's an error, delete the folder so it downloads on the next execution
 		}
 
+		rootChartDir := filepath.Join(tempPath, "charts", chartDef.Name+"-"+chartDef.Version)
+		finalContainers, skippedContainers, finaliseErr := finaliseContainerDigests(tempPath, containerList.Containers, sourceRegistries, targetOS, targetArch, packageWrongArchWarnOnly, filepath.Join(tempPath, "charts"), rootChartDir, valuesFiles)
+		if finaliseErr != nil {
+			fmt.Println("Error:", finaliseErr)
+			os.Exit(1)
+		}
+		containerList.Containers = finalContainers
+
 		for _, versionWarning := range internal.DetectContainerVersionWarnings(containerList.Containers) {
 			fmt.Println(versionWarning.Message())
 		}
@@ -763,6 +760,7 @@ Examples:
 		// Now write our summary file - done here so container digests are known
 		fmt.Println("Writing kod package file...")
 		pkgDef := newPackageDefinition(chartDef, containerList.Containers, targetArch)
+		pkgDef.SkippedContainers = skippedContainers
 		pkgBytes, err := yaml.Marshal(pkgDef)
 		if err != nil {
 			fmt.Println("Error marshalling kod-package.yaml", err)

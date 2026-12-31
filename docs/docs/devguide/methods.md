@@ -199,6 +199,48 @@ We apply the following logic when looking for container versions:-
 - We fallback to the Chart.yaml's `appVersion` element
 - Legacy fallback may try the `latest` tag and then the `master` tag, but a resolved/explicit `latest` tag is rejected by default unless `--allow-latest-tag` is supplied; images lacking the target platform also fail unless `--wrong-arch-warn-only` is supplied
 - When `skopeo inspect` returns a `RepoTags` list, we select the requested version if present, otherwise `latest`, otherwise the first listed (most recent) tag, and re-inspect that tag for its digest before running `skopeo copy`
-- If a container cannot be inspected or copied, Kod continues packaging with a warning so you can fix the chart with a values.yaml or hints file
+- All Helm chart dependencies remain packaged, including condition-disabled subcharts, because deploy-time values can enable them
+- When an image has no target-platform manifest, Kod renders packaged chart workloads and inspects their pod scheduling constraints (`nodeSelector`/`nodeAffinity` such as `kubernetes.io/os: windows`); if every workload reference for the image is constrained to another OS, it is recorded in `skippedContainers` and its hint is marked `skipped` without requiring a flag. Otherwise packaging fails unless `--wrong-arch-warn-only` is supplied, which records the image as skipped
+- Skipped images are excluded from required archives, populate copies and local-registry value overrides, and normal packaged containers never have an empty digest
+- Other container inspection or copy failures fail package creation so a normal packaged container never has an empty digest
 
 Note that we use `skopeo inspect` to verify each tag first rather than blindly following it to download the image.
+
+## Container image digest verification
+
+For new packages, the top-level container `digest` is the image reference digest
+used after `@` in image references: an OCI/Docker manifest digest that a tag
+resolves to. For a multi-architecture source, this is the **selected target
+platform manifest digest**, not the top-level source index/list digest. The
+source index digest is recorded separately as `digests.sourceIndexDigest` for
+provenance only and is never rendered into workload image references.
+
+An optional `digests` block on a packaged container records:
+
+- `sourceIndexDigest` (provenance only, when the source was an index/list)
+- `sourceManifestDigest`, `sourceConfigDigest`, `sourceLayerDigests` and
+  `sourceDiffIDs`
+- `packagedManifestDigest` (the docker-archive manifest digest)
+- after populate, `targetManifestDigest`, `targetConfigDigest` and
+  `targetDiffIDs`
+
+At package time Kod resolves the selected platform manifest and raw config,
+copies it to a docker archive, and verifies the archive manifest, config and
+layer bytes against the source manifest/config and uncompressed rootfs diff IDs
+before writing the package. At populate time Kod verifies the archive before
+upload, then inspects the actual destination manifest/config and verifies the
+target rootfs diff IDs and platform and semantic config (ignoring JSON key order
+and null-valued optional fields) before recording the target digest. Before
+Helm or Helmfile installation, Kod verifies the target digest still matches the
+recorded target identity. New `.kodapp` records also require `skopeo` and
+read-only registry inspection before Helm or Helmfile installation; legacy
+records without target metadata are exempt. `--no-digests` only suppresses
+digest rendering in generated values; verification remains active.
+
+Existing v0.3.0/v0.4.0 packages and `.kodapp` records without a `digests` block
+keep their legacy behaviour. The format version remains `1`.
+
+Unsupported-platform detection is generic and does not match image names or
+keywords. It matches rendered workload container image references and evaluates
+their scheduling constraints; an unconstrained workload reference or one that
+allows the target OS keeps the normal failure/`--wrong-arch-warn-only` path.

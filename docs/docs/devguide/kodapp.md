@@ -103,7 +103,18 @@ contains no container blobs and no credentials.
 `kod-package-local` version `1`; it has no `created`, `package`, `wrapper` or
 `registry` wrapper objects and does not repeat the package filename or SHA-256.
 Each container repeats the original `registry`, `repository`, `tag` and `digest`
-and adds only `local{registry,repository,tag,digest}`.
+and adds only `local{registry,repository,tag,digest}` (plus optional nested
+`digests` metadata on the local reference for new packages). The top-level
+`digest` is the image reference digest used after `@`; for new packages it is
+the selected source-platform manifest digest on the original side and the actual
+populated target manifest digest in `local.digest`. Nested digest fields are
+explicitly named (`sourceIndexDigest`, `sourceManifestDigest`,
+`sourceConfigDigest`, `sourceLayerDigests`, `sourceDiffIDs`,
+`packagedManifestDigest`, `targetManifestDigest`, `targetConfigDigest` and
+`targetDiffIDs`); config or layer digests are never stored in `digest`.
+New `.kodapp` deployment verifies the recorded target digests with read-only
+registry inspection before Helm or Helmfile installation and requires `skopeo`;
+legacy `.kodapp` records without `digests` remain readable and exempt.
 
 The sample pair is `examples/kod-package.yaml` (format `kod-package` version `1`)
 and `examples/kod-package-local.yaml`:

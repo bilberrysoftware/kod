@@ -148,11 +148,13 @@ Examples:
 			}
 			targetOS = suffixOS
 		}
-		containerFileMap, fallbackTagPaths, err := populateContainersIntoRegistry(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
+		populateResult, err := populateContainersIntoRegistryDetailed(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
 		if err != nil {
 			fmt.Println("Error populating containers:", err)
 			os.Exit(1)
 		}
+		containerFileMap := populateResult.ContainerFileMap
+		fallbackTagPaths := populateResult.FallbackTagPaths
 		var valuesFile map[string]interface{}
 		if kodPackage.Type != "helmfile" {
 			valuesFile = generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, nil, populateNoDigests)
@@ -240,11 +242,25 @@ Examples:
 			Containers:    make([]types.KodPackageLocalContainer, len(kodPackage.Containers)),
 		}
 		for idx, ctr := range kodPackage.Containers {
+			targetDigest := ctr.Digest
+			var localDigests *types.ContainerImageDigests
+			key := populatedContainerKey(ctr)
+			if target, ok := populateResult.TargetDigests[key]; ok {
+				if strings.TrimSpace(target.TargetManifestDigest) != "" {
+					targetDigest = strings.TrimSpace(target.TargetManifestDigest)
+				}
+				if ctr.Digests != nil {
+					localDigests = cloneContainerDigestsLocal(&target)
+				}
+			} else if ctr.Digests != nil {
+				localDigests = cloneContainerDigestsLocal(ctr.Digests)
+			}
 			populated := types.ContainerImage{
 				Registry:   registryHost,
 				Repository: populatedRepositoryPath(ctr, populateProjectFolder),
 				Tag:        ctr.Tag,
-				Digest:     ctr.Digest,
+				Digest:     targetDigest,
+				Digests:    localDigests,
 			}
 			localOverlay.Containers[idx] = types.KodPackageLocalContainer{
 				Registry:   ctr.Registry,

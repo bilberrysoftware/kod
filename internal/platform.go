@@ -168,8 +168,11 @@ func IsWrongArchitectureMessage(output string) bool {
 	for _, needle := range []string{
 		"no image found in manifest list for architecture",
 		"no image found in manifest list for os",
+		"no image found in image index for architecture",
+		"no image found in image index for os",
 		"no matching manifest for",
 		"does not match the specified platform",
+		"does not match target platform",
 	} {
 		if strings.Contains(lower, needle) {
 			return true

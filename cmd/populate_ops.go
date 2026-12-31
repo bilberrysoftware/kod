@@ -105,27 +105,66 @@ func populatedRepositoryPath(ctr types.ContainerImage, projectFolder string) str
 	return repoPath + ctr.Repository
 }
 
+type populatedContainerResult struct {
+	ContainerFileMap map[string]string
+	FallbackTagPaths map[string]string
+	TargetDigests    map[string]types.ContainerImageDigests
+	TargetRefs       map[string]string
+}
+
+func populatedContainerKey(ctr types.ContainerImage) string {
+	return ctr.Registry + "\x00" + ctr.Repository + "\x00" + ctr.Tag
+}
+
+func cloneContainerDigestsLocal(source *types.ContainerImageDigests) *types.ContainerImageDigests {
+	if source == nil {
+		return nil
+	}
+	cloned := *source
+	cloned.SourceLayerDigests = append([]string(nil), source.SourceLayerDigests...)
+	cloned.SourceDiffIDs = append([]string(nil), source.SourceDiffIDs...)
+	cloned.TargetDiffIDs = append([]string(nil), source.TargetDiffIDs...)
+	return &cloned
+}
+
 // populateContainersIntoRegistry copies container tars into registryUrl using
 // skopeo and rewrites hints to the populated image references. In strict mode
 // (used by populate), missing archives fail instead of being skipped.
 func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, hints *types.HintsFile, registryUrl, projectFolder string, strict bool) (map[string]string, map[string]string, error) {
-	containerFileMap := make(map[string]string)
-	fallbackTagPaths := make(map[string]string)
+	result, err := populateContainersIntoRegistryDetailed(tmpFolder, kodPackage, hints, registryUrl, projectFolder, strict)
+	if err != nil {
+		return nil, nil, err
+	}
+	return result.ContainerFileMap, result.FallbackTagPaths, nil
+}
+
+func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.Package, hints *types.HintsFile, registryUrl, projectFolder string, strict bool) (populatedContainerResult, error) {
+	result := populatedContainerResult{
+		ContainerFileMap: make(map[string]string),
+		FallbackTagPaths: make(map[string]string),
+		TargetDigests:    make(map[string]types.ContainerImageDigests),
+		TargetRefs:       make(map[string]string),
+	}
+	containerFileMap := result.ContainerFileMap
+	fallbackTagPaths := result.FallbackTagPaths
 
 	fmt.Println("Loading container images into local registry...")
 	ctrRootFolder := filepath.Join(tmpFolder, "containers")
 	folder, err := os.Stat(ctrRootFolder)
 	if err != nil {
-		return containerFileMap, fallbackTagPaths, fmt.Errorf("containers folder %s does not exist", ctrRootFolder)
+		return result, fmt.Errorf("containers folder %s does not exist", ctrRootFolder)
 	}
 	if !folder.IsDir() {
-		return containerFileMap, fallbackTagPaths, fmt.Errorf("containers folder %s is not a directory", ctrRootFolder)
+		return result, fmt.Errorf("containers folder %s is not a directory", ctrRootFolder)
 	}
 	fmt.Println("Reading containers within folder", ctrRootFolder)
 
 	regPath := normaliseRegistryHost(registryUrl)
 	for _, ctr := range kodPackage.Containers {
 		fmt.Println("Processing container with repository", ctr.Repository, "and tag", ctr.Tag)
+		containerKey := populatedContainerKey(ctr)
+		isVerifiedPackage := ctr.Digests != nil && strings.TrimSpace(ctr.Digests.SourceManifestDigest) != ""
+		var sourceInfo internal.SourceImageDigestInfo
 
 		repoPath := populatedRepositoryPath(ctr, projectFolder)
 
@@ -142,6 +181,9 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 				if ctr.Digest != "" {
 					hint.PackagedImage.Digest = ctr.Digest
 				}
+				if ctr.Digests != nil {
+					hint.PackagedImage.Digests = cloneContainerDigestsLocal(ctr.Digests)
+				}
 				hints.Images[hIdx] = hint
 				continue
 			}
@@ -156,6 +198,9 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 					if ctr.Digest != "" {
 						hint.PackagedImage.Digest = ctr.Digest
 					}
+					if ctr.Digests != nil {
+						hint.PackagedImage.Digests = cloneContainerDigestsLocal(ctr.Digests)
+					}
 					hints.Images[hIdx] = hint
 					continue
 				}
@@ -165,13 +210,29 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 		ctrPath := containerArchivePath(tmpFolder, ctr)
 		if _, err := os.Stat(ctrPath); err != nil {
 			if strict {
-				return containerFileMap, fallbackTagPaths, fmt.Errorf("container archive is missing: %s", ctrPath)
+				return result, fmt.Errorf("container archive is missing: %s", ctrPath)
 			}
 			fmt.Println("WARNING: Container archive doesn't exist. Skipping copy of this archive. Archive path:", ctrPath)
 			continue
 		}
+		if isVerifiedPackage {
+			if strings.TrimSpace(ctr.Digests.PackagedManifestDigest) == "" {
+				return result, fmt.Errorf("container image %s:%s is missing packagedManifestDigest metadata", ctr.Registry, ctr.Repository+":"+ctr.Tag)
+			}
+			sourceInfo = internal.SourceDigestInfoFromMetadata(ctr.Digests)
+			archiveInfo, verifyErr := internal.VerifyDockerArchive(ctrPath, sourceInfo)
+			if verifyErr != nil {
+				return result, fmt.Errorf("container archive verification failed before upload for %s:%s: %w", ctr.Repository, ctr.Tag, verifyErr)
+			}
+			if !strings.EqualFold(archiveInfo.ManifestDigest, strings.TrimSpace(ctr.Digests.PackagedManifestDigest)) {
+				return result, fmt.Errorf("container archive for %s:%s has manifest digest %s but package records %s", ctr.Repository, ctr.Tag, archiveInfo.ManifestDigest, ctr.Digests.PackagedManifestDigest)
+			}
+			sourceInfo.RawConfig = append([]byte(nil), archiveInfo.RawConfig...)
+			sourceInfo.SourceOS = archiveInfo.OS
+			sourceInfo.SourceArchitecture = archiveInfo.Architecture
+		}
 		if err := checkExistingImageDigestConflict("docker://"+finalPath, "docker-archive:"+ctrPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
-			return containerFileMap, fallbackTagPaths, err
+			return result, err
 		}
 		containerFileMap[regPath+"/"+repoPath+":"+ctr.Tag] = ctrPath
 		fallbackTagPaths[regPath+"/"+repoPath] = ctr.Tag
@@ -185,23 +246,48 @@ func populateContainersIntoRegistry(tmpFolder string, kodPackage types.Package, 
 		skopeoExec.Stderr = os.Stderr
 		if err := skopeoExec.Run(); err != nil {
 			fmt.Println("Error running skopeo copy. Try skopeo login", registryUrl, "first?", err, "details:", skopeoOutput.String())
-			return containerFileMap, fallbackTagPaths, fmt.Errorf("error running skopeo copy: %w", err)
+			return result, fmt.Errorf("error running skopeo copy: %w", err)
 		}
 		// Registries may rewrite the manifest when accepting a copied archive, so
 		// pin generated values to the digest actually present in the destination.
-		localDigest, inspectErr := inspectSkopeoDigest("docker://" + finalPath)
-		if inspectErr == nil && strings.TrimSpace(localDigest) != "" {
+		if isVerifiedPackage {
+			targetInfo, verifyErr := internal.VerifyTargetImageAgainstSource("docker://"+finalPath, sourceInfo)
+			if verifyErr != nil {
+				return result, fmt.Errorf("target verification failed after upload for %s:%s: %w", ctr.Repository, ctr.Tag, verifyErr)
+			}
+			updatedDigests := cloneContainerDigestsLocal(ctr.Digests)
+			updatedDigests.TargetManifestDigest = targetInfo.ManifestDigest
+			updatedDigests.TargetConfigDigest = targetInfo.ConfigDigest
+			updatedDigests.TargetDiffIDs = append([]string(nil), targetInfo.DiffIDs...)
 			for hIdx, hint := range hints.Images {
 				if hint.PackagedImage.Registry == regPath &&
 					hint.PackagedImage.Repository == repoPath &&
 					hint.PackagedImage.Tag == ctr.Tag {
-					hint.PackagedImage.Digest = strings.TrimSpace(localDigest)
+					hint.PackagedImage.Digest = targetInfo.ManifestDigest
+					hint.PackagedImage.Digests = cloneContainerDigestsLocal(updatedDigests)
 					hints.Images[hIdx] = hint
 				}
 			}
+			result.TargetDigests[containerKey] = *updatedDigests
+			result.TargetRefs[containerKey] = finalPath
+		} else {
+			localDigest, inspectErr := inspectSkopeoDigest("docker://" + finalPath)
+			if inspectErr == nil && strings.TrimSpace(localDigest) != "" {
+				localDigest = strings.TrimSpace(localDigest)
+				for hIdx, hint := range hints.Images {
+					if hint.PackagedImage.Registry == regPath &&
+						hint.PackagedImage.Repository == repoPath &&
+						hint.PackagedImage.Tag == ctr.Tag {
+						hint.PackagedImage.Digest = localDigest
+						hints.Images[hIdx] = hint
+					}
+				}
+				result.TargetDigests[containerKey] = types.ContainerImageDigests{TargetManifestDigest: localDigest}
+				result.TargetRefs[containerKey] = finalPath
+			}
 		}
 	}
-	return containerFileMap, fallbackTagPaths, nil
+	return result, nil
 }
 
 func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.HintsFile, additionalImagePullSecrets []string) {
@@ -262,6 +348,9 @@ func applyPullSecretOverrides(valuesFile map[string]interface{}, hints types.Hin
 func generateDeploymentValues(hints types.HintsFile, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool) map[string]interface{} {
 	valuesFile := map[string]interface{}{}
 	for _, hint := range hints.Images {
+		if hint.Skipped {
+			continue
+		}
 		if hint.RegistryPath == hint.RepositoryPath+"./" && hint.TagPath == hint.RepositoryPath+".:" && !strings.Contains(hint.RepositoryPath, "/") {
 			finalVersion := hint.PackagedImage.Tag
 			ctrId := hint.PackagedImage.Registry + "/" + hint.PackagedImage.Repository

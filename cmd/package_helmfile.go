@@ -271,8 +271,9 @@ func collectHelmfileDetectionValues(helmfileDir string, releases []internal.Helm
 	return detectionFiles, detectionMaps, nil
 }
 
-func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImageList, targetOS, targetArch string, registryRegexp []*regexp.Regexp) []types.ComplianceWarning {
+func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImageList, targetOS, targetArch string, registryRegexp []*regexp.Regexp) ([]types.ComplianceWarning, []string) {
 	warnings := []types.ComplianceWarning{}
+	sourceRegistries := make([]string, len(containerList.Containers))
 	ctrFolder := filepath.Join(tempPath, "containers")
 	if err := os.MkdirAll(ctrFolder, 0o755); err != nil {
 		fmt.Println("Error creating containers folder:", ctrFolder, "error:", err)
@@ -291,6 +292,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			}
 		}
 		ctr.Registry = sourceRegistry
+		sourceRegistries[idx] = sourceRegistry
 		if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
 			ctr.Registry = ""
 		}
@@ -344,6 +346,10 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 				})
 			} else {
 				fmt.Println("Error inspecting container image", imagePath, err, "details:", strings.TrimSpace(inspectErrBuffer.String()+" "+retryErr.String()))
+				if internal.IsWrongArchitectureMessage(inspectErrBuffer.String() + " " + retryErr.String()) {
+					fmt.Println("WARNING: container image", imagePath, "does not support target platform", targetOS+"/"+targetArch, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+					continue
+				}
 				os.Exit(1)
 			}
 		}
@@ -370,12 +376,8 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		imageRefForArch := srcRef + ":" + ctr.Tag
 		if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
-			if packageWrongArchWarnOnly {
-				fmt.Println("WARNING:", archErr.Error(), "(continuing because --wrong-arch-warn-only was set)")
-			} else {
-				fmt.Println("Error:", archErr.Error())
-				os.Exit(1)
-			}
+			fmt.Println("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+			continue
 		}
 		declaredDigest := strings.TrimSpace(ctr.Digest)
 		suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(ctr.Tag, inspectData)
@@ -411,7 +413,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		containerList.Containers[idx] = ctr
 	}
-	return warnings
+	return warnings, sourceRegistries
 }
 
 func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
@@ -600,7 +602,12 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 	for _, versionWarning := range internal.DetectContainerVersionWarnings(allContainers.Containers) {
 		fmt.Println(versionWarning.Message())
 	}
-	warnings := fetchHelmfileContainers(tempPath, &allContainers, targetOS, targetArch, registryRegexp)
+	warnings, sourceRegistries := fetchHelmfileContainers(tempPath, &allContainers, targetOS, targetArch, registryRegexp)
+	finalContainers, skippedContainers, finaliseErr := finaliseContainerDigests(tempPath, allContainers.Containers, sourceRegistries, targetOS, targetArch, packageWrongArchWarnOnly, filepath.Join(tempPath, "charts"), "", nil)
+	if finaliseErr != nil {
+		return result, finaliseErr
+	}
+	allContainers.Containers = finalContainers
 	allContainers.Containers = internal.DeduplicateContainerImages(allContainers.Containers)
 	if err := internal.SynchroniseHintsWithContainers(filepath.Join(tempPath, "charts"), allContainers.Containers); err != nil {
 		return result, fmt.Errorf("error synchronising hints files with packaged containers: %w", err)
@@ -621,16 +628,17 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 		})
 	}
 	pkgDef := types.Package{
-		Format:        types.KodpkgFormat,
-		FormatVersion: types.KodpkgFormatVersion,
-		Arch:          targetArch,
-		Type:          "helmfile",
-		Name:          packageName,
-		Version:       packageVersion,
-		Sources:       []string{filepath.Base(absHelmfile)},
-		Containers:    allContainers.Containers,
-		Helmfile:      helmfileMeta,
-		Deploy:        &types.DeploySpec{List: deployEntries},
+		Format:            types.KodpkgFormat,
+		FormatVersion:     types.KodpkgFormatVersion,
+		Arch:              targetArch,
+		Type:              "helmfile",
+		Name:              packageName,
+		Version:           packageVersion,
+		Sources:           []string{filepath.Base(absHelmfile)},
+		Containers:        allContainers.Containers,
+		SkippedContainers: skippedContainers,
+		Helmfile:          helmfileMeta,
+		Deploy:            &types.DeploySpec{List: deployEntries},
 	}
 	if err := internal.ValidatePackageMetadata(&pkgDef); err != nil {
 		return result, err

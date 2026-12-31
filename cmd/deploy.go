@@ -180,6 +180,10 @@ Examples:
 				fmt.Println("Error validating .kodapp local overlay against package:", err)
 				os.Exit(1)
 			}
+			if err := verifyKodappTargetDigests(appResult.Local); err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
 			if err := internal.ValidateDeployPlatform(kodPackage.Arch, packagePath, targetOS, targetArch); err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
@@ -289,9 +293,15 @@ Examples:
 					os.Exit(1)
 				}
 			}
-			containerFileMap, fallbackTagPaths, populateErr := populateContainersIntoRegistry(tmpFolder, kodPackage, &hints, registryUrl, projectFolder, false)
+			populateResult, populateErr := populateContainersIntoRegistryDetailed(tmpFolder, kodPackage, &hints, registryUrl, projectFolder, false)
 			if populateErr != nil {
 				fmt.Println("Error populating containers:", populateErr)
+				os.Exit(1)
+			}
+			containerFileMap := populateResult.ContainerFileMap
+			fallbackTagPaths := populateResult.FallbackTagPaths
+			if verifyErr := verifyPopulatedTargets(populateResult, kodPackage); verifyErr != nil {
+				fmt.Println("Error:", verifyErr)
 				os.Exit(1)
 			}
 			if kodPackage.Type == "helmfile" {
