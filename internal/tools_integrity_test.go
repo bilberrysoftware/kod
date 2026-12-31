@@ -405,3 +405,26 @@ func TestS10RootPrefixDetectionStrictUnderCustomFilename(t *testing.T) {
 		t.Fatal("mixed-root archive verified")
 	}
 }
+
+func TestS10KodRootWithExtraRootFileStillStrict(t *testing.T) {
+	dir := t.TempDir()
+	toolsArchive := filepath.Join(dir, "custom-with-rootfile.tar.xz")
+	makeS10TarXzWithEntries(t, toolsArchive, map[string]string{
+		"kod-tools-v0.4.0-linux-amd64/install.sh": "#!/bin/sh\nexit 0\n",
+		".DS_Store": "metadata",
+	})
+	if result, err := VerifyToolsArchive(toolsArchive, ""); err == nil || result != nil {
+		t.Fatalf("Kod root with extra root-level file treated as generic: %#v, %v", result, err)
+	}
+	if result, err := VerifyToolArchiveAuto(toolsArchive, ""); err == nil || result != nil {
+		t.Fatalf("auto detection treated Kod root with extra root-level file as generic: %#v, %v", result, err)
+	}
+	zotArchive := filepath.Join(dir, "custom-zot-with-rootfile.tar.xz")
+	makeS10TarXzWithEntries(t, zotArchive, map[string]string{
+		"kod-zot-v0.4.0-linux-amd64/install.sh": "#!/bin/sh\nexit 0\n",
+		"install.sh":                            "#!/bin/sh\nexit 0\n",
+	})
+	if result, err := VerifyZotArchive(zotArchive, ""); err == nil || result != nil {
+		t.Fatalf("Kod Zot root with extra root-level file accepted: %#v, %v", result, err)
+	}
+}

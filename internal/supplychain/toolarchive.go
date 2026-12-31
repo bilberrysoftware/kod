@@ -17,6 +17,8 @@ import (
 // entry names without extracting or trusting file contents.
 type ToolArchiveMarkers struct {
 	Root             string
+	HasKodToolsRoot  bool
+	HasKodZotRoot    bool
 	HasToolsManifest bool
 	HasZotManifest   bool
 	HasSumfile       bool
@@ -39,7 +41,14 @@ func ScanToolArchiveMarkers(archivePath string) (*ToolArchiveMarkers, error) {
 			return nil
 		}
 		if idx := strings.Index(clean, "/"); idx > 0 {
-			topDirs[clean[:idx]] = true
+			top := clean[:idx]
+			topDirs[top] = true
+			if strings.HasPrefix(top, "kod-tools-") {
+				markers.HasKodToolsRoot = true
+			}
+			if strings.HasPrefix(top, "kod-zot-") {
+				markers.HasKodZotRoot = true
+			}
 		} else {
 			hasRootFile = true
 		}
