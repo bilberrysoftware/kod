@@ -78,7 +78,7 @@ func WaitForNamespaceToExist(namespace string, period int, maxAttempts int) (boo
 }
 
 func NamespaceExists(namespace string) (bool, error) {
-	kubectlExec := exec.Command("bash", "-c", "kubectl get ns -oyaml "+namespace)
+	kubectlExec := exec.Command("kubectl", "get", "ns", "-oyaml", namespace)
 	//fmt.Println("Executing", kubectlExec.String())
 	var kubectlOutput SaveOutput
 	kubectlOutput.NoEchoToStdOut = true

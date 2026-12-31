@@ -129,3 +129,46 @@ func TestCreateSecretUsesDirectKubectlArgvAndDockerConfigKey(t *testing.T) {
 		}
 	}
 }
+
+func TestNamespaceExistsUsesDirectArgvForShellMetacharacters(t *testing.T) {
+	binDir := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "kubectl.log")
+	marker := filepath.Join(t.TempDir(), "pwned")
+	script := `#!/bin/sh
+printf '%s\n' "$@" >> "$KUBECTL_LOG"
+printf 'metadata:\n  creationTimestamp: "2026-01-01T00:00:00Z"\nstatus:\n  phase: Active\n'
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(binDir, "kubectl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	t.Setenv("KUBECTL_LOG", logPath)
+	namespace := "demo; touch " + marker
+	exists, err := NamespaceExists(namespace)
+	if err != nil || !exists {
+		t.Fatalf("NamespaceExists(%q) = %v, %v", namespace, exists, err)
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	want := []string{"get", "ns", "-oyaml", namespace}
+	if len(args) != len(want) {
+		t.Fatalf("kubectl args = %#v, want %#v", args, want)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Fatalf("kubectl arg %d = %q, want %q", i, args[i], want[i])
+		}
+	}
+	for _, arg := range args {
+		if arg == "bash" || arg == "-c" || arg == "sh" {
+			t.Fatalf("NamespaceExists must not use a shell: %#v", args)
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("shell injection created marker file: %v", err)
+	}
+}
