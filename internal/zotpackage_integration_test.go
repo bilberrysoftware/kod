@@ -45,6 +45,12 @@ func TestPackageZotRealDownloads(t *testing.T) {
 	if result.Manifest.Zot.Version != ZotPinnedVersion {
 		t.Fatalf("Zot version = %q, want %q", result.Manifest.Zot.Version, ZotPinnedVersion)
 	}
+	if _, err := VerifyZotArchive(outPath, os.Getenv("KOD_TRUST_ANCHOR_FILE")); err != nil {
+		t.Fatalf("real PackageZot integrity verification failed: %v", err)
+	}
+	if _, err := os.Stat(outPath + ".sha256"); err != nil {
+		t.Fatalf("real Zot outer .sha256 missing: %v", err)
+	}
 	unpacked, err := UnpackZot(outPath, t.TempDir())
 	if err != nil {
 		t.Fatalf("real UnpackZot failed: %v", err)

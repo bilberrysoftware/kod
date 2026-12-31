@@ -84,6 +84,12 @@ func TestPackageToolsRealDownloads(t *testing.T) {
 	if byName["skopeo"] != "local" {
 		t.Fatalf("skopeo source = %q, want local", byName["skopeo"])
 	}
+	if _, err := VerifyToolsArchive(outPath, os.Getenv("KOD_TRUST_ANCHOR_FILE")); err != nil {
+		t.Fatalf("real PackageTools integrity verification failed: %v", err)
+	}
+	if _, err := os.Stat(outPath + ".sha256"); err != nil {
+		t.Fatalf("real tools outer .sha256 missing: %v", err)
+	}
 
 	unpacked, err := UnpackTools(outPath, t.TempDir())
 	if err != nil {
