@@ -13,6 +13,11 @@ first.
 
 ### v0.5.0 release - Usability and compliance improvements
 
+- [ ] Verify container source digests through package, populate and deploy
+    - [ ] Research `skopeo inspect` and `skopeo copy` manifest, index, config and layer digest behaviour for single- and multi-architecture sources (`--raw`, `--override-os`/`--override-arch`, `--multi-arch`, `--preserve-digests`, `--digestfile`); record which source digest is authoritative
+    - [ ] Record and verify source manifest/index, config and layer digests when packaging a single-architecture `.kodpkg`/`.kodoci` from single- or multi-architecture images
+    - [ ] Verify the populated local registry target digest after upload, record the actual local digest, and verify it again before Helm or Helmfile deployment; fail on mismatch
+    - [ ] Verify the current package/populate output for the three smallest test charts (NiFiKop, cert-manager and standalone PostgreSQL) and re-verify after the digest fix
 - [ ] Add `package-tools` support - To enable all offline external components to be packaged
     - Note: Linux amd64 support only initially
     - [ ] Include skopeo, helm3, kubectl, and of course kod itself
