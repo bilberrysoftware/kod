@@ -109,8 +109,32 @@ func finaliseContainerDigestsWithOptions(tempPath string, containers []types.Con
 					if err := os.MkdirAll(filepath.Dir(newPath), 0o755); err != nil {
 						return nil, nil, fmt.Errorf("creating alias container archive directory: %w", err)
 					}
-					if err := os.Rename(archivePath, newPath); err != nil {
-						return nil, nil, fmt.Errorf("renaming container archive for alias %q: %w", aliasResult.Alias, err)
+					_, oldStatErr := os.Stat(archivePath)
+					_, newStatErr := os.Stat(newPath)
+					switch {
+					case oldStatErr == nil && os.IsNotExist(newStatErr):
+						if err := os.Rename(archivePath, newPath); err != nil {
+							return nil, nil, fmt.Errorf("renaming container archive for alias %q: %w", aliasResult.Alias, err)
+						}
+					case oldStatErr == nil && newStatErr == nil:
+						// Another container already created the alias archive. It is
+						// reusable only if it verifies against this S01 digest.
+						if _, verifyErr := internal.VerifyDockerArchive(newPath, sourceInfo); verifyErr != nil {
+							return nil, nil, fmt.Errorf("existing alias archive %q does not match S01 digest for %s: %w", newPath, repoRef, verifyErr)
+						}
+						if err := os.Remove(archivePath); err != nil {
+							return nil, nil, fmt.Errorf("removing duplicate latest archive %q: %w", archivePath, err)
+						}
+					case os.IsNotExist(oldStatErr) && newStatErr == nil:
+						// A previous duplicate reference already renamed and verified
+						// the archive; reuse it and verify below.
+					case os.IsNotExist(oldStatErr) && os.IsNotExist(newStatErr):
+						return nil, nil, fmt.Errorf("container archive %q for %s is missing before alias rename", archivePath, repoRef)
+					default:
+						if oldStatErr != nil {
+							return nil, nil, fmt.Errorf("inspecting container archive %q: %w", archivePath, oldStatErr)
+						}
+						return nil, nil, fmt.Errorf("inspecting alias archive %q: %w", newPath, newStatErr)
 					}
 					archivePath = newPath
 				}

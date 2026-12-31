@@ -12,7 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"kod/internal"
 	"kod/types"
+
+	"gopkg.in/yaml.v3"
 )
 
 func setupFakeResolveLatestSkopeo(t *testing.T, tags []string) string {
@@ -187,5 +190,58 @@ func TestFinaliseLatestTagAbsentTagAlias(t *testing.T) {
 	}
 	if _, err := os.Stat(containerArchivePath(tempPath, final[0])); err != nil {
 		t.Fatalf("absent-tag alias archive missing: %v", err)
+	}
+}
+
+func TestFinaliseDuplicateLatestReferencesResolveToOneAlias(t *testing.T) {
+	setupFakeResolveLatestSkopeo(t, []string{"latest", "v1.0", "v1.0-slim"})
+	tempPath := t.TempDir()
+	ctr := types.ContainerImage{Registry: "docker.io", Repository: "example/app", Tag: "latest", RequestedTag: "latest"}
+	writeFakeDigestArchive(t, containerArchivePath(tempPath, ctr))
+	containers := []types.ContainerImage{ctr, ctr}
+	final, _, err := finaliseContainerDigestsWithOptions(tempPath, containers, []string{"docker.io", "docker.io"}, "linux", "amd64", ContainerDigestOptions{ResolveLatest: true}, filepath.Join(tempPath, "charts"), "", nil)
+	if err != nil {
+		t.Fatalf("duplicate latest resolution failed: %v", err)
+	}
+	if len(final) != 2 {
+		t.Fatalf("final containers = %#v", final)
+	}
+	for _, got := range final {
+		if got.Tag != "v1.0-slim" || got.AliasTag != "v1.0-slim" || got.LatestResolution != "resolve-alias" || len(got.AliasCandidates) != 2 {
+			t.Fatalf("duplicate final container provenance = %#v", got)
+		}
+	}
+	if _, err := os.Stat(containerArchivePath(tempPath, final[0])); err != nil {
+		t.Fatalf("alias archive missing: %v", err)
+	}
+	if _, err := os.Stat(containerArchivePath(tempPath, ctr)); !os.IsNotExist(err) {
+		t.Fatalf("latest archive still present after duplicate resolution: %v", err)
+	}
+	deduped := internal.DeduplicateContainerImages(final)
+	if len(deduped) != 1 {
+		t.Fatalf("deduped containers = %#v", deduped)
+	}
+	chartDir := filepath.Join(tempPath, "charts")
+	hint := types.ContainerImageHint{
+		ParentPath: "image", RegistryPath: "registry", RepositoryPath: "repository", TagPath: "tag", DigestPath: "digest",
+		PackagedImage: types.ContainerImage{Registry: "docker.io", Repository: "example/app", Tag: "latest"},
+	}
+	writeFakeHints(t, filepath.Join(chartDir, "demo-1.0.0-hints.yaml"), []types.ContainerImageHint{hint, hint})
+	if err := internal.SynchroniseHintsWithContainers(chartDir, deduped); err != nil {
+		t.Fatalf("hints sync failed: %v", err)
+	}
+	hintsData, err := os.ReadFile(filepath.Join(chartDir, "demo-1.0.0-hints.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hints types.HintsFile
+	if err := yaml.Unmarshal(hintsData, &hints); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hints.Images {
+		img := h.PackagedImage
+		if img.Tag != "v1.0-slim" || img.RequestedTag != "latest" || img.AliasTag != "v1.0-slim" || img.LatestResolution != "resolve-alias" || len(img.AliasCandidates) != 2 {
+			t.Fatalf("duplicate hint provenance not consistent: %#v", img)
+		}
 	}
 }
