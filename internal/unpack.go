@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -161,19 +160,33 @@ func DoUnpack(ctx context.Context, packagePath string, deleteIfExists bool) (str
 	return tmpFolder, nil
 }
 
-func UnarchiveTarXzFast(packagePath string, tmpDir string) error {
-	tarExec := exec.Command("tar", "xf", packagePath, "-C", tmpDir, "--checkpoint=1000", "--checkpoint-action=dot")
-	//fmt.Println("Executing", tarExec.String())
-	var tarOutput SaveOutput
-	//tarOutput.Prefix = "\xF0\x9F\x93\x82 " // don't do this as we'll get one per 'dot' in the progress bar!
-	fmt.Print("  \xF0\x9F\x93\x82 ")
-	tarExec.Stdin = os.Stdin
-	tarExec.Stdout = &tarOutput
-	tarExec.Stderr = os.Stderr
-	ConfigureCommand(tarExec)
-	err := tarExec.Run()
+func UnarchiveTarXzFast(packagePath, tmpDir string) error {
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		return fmt.Errorf("creating unpack directory: %w", err)
+	}
+	stageDir, err := os.MkdirTemp("", "kod-unpack-kodpkg-*")
 	if err != nil {
-		return fmt.Errorf("unpacking kodpkg archive failed: %s", tarOutput.String())
+		return err
+	}
+	defer os.RemoveAll(stageDir)
+	if _, err := archiveutil.ExtractValidated(context.Background(), packagePath, stageDir); err != nil {
+		return fmt.Errorf("unpacking kodpkg archive failed: %w", err)
+	}
+	if err := archiveutil.NormaliseExtractedTree(stageDir); err != nil {
+		return fmt.Errorf("validating unpacked kodpkg tree: %w", err)
+	}
+	entries, err := os.ReadDir(stageDir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		dest := filepath.Join(tmpDir, entry.Name())
+		if _, statErr := os.Lstat(dest); statErr == nil {
+			return fmt.Errorf("unpack destination %q already exists", dest)
+		}
+		if err := os.Rename(filepath.Join(stageDir, entry.Name()), dest); err != nil {
+			return fmt.Errorf("moving unpacked entry %q into place: %w", entry.Name(), err)
+		}
 	}
 	return nil
 }
