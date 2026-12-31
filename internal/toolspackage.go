@@ -6,7 +6,6 @@ SPDX-License-Identifier: Apache-2.0
 package internal
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -37,7 +36,6 @@ const (
 	ToolsFormatTarGz = "tar.gz"
 	ToolsFormatTgz   = "tgz"
 	ToolsFormatTarXz = "tar.xz"
-	ToolsFormatZip   = "zip"
 
 	toolsManifestName = "kod-tools.yaml"
 	toolsInstallName  = "install.sh"
@@ -129,10 +127,10 @@ func NormalizeToolsFormat(value string) (string, error) {
 		return ToolsFormatTarXz, nil
 	}
 	switch format {
-	case ToolsFormatTarGz, ToolsFormatTgz, ToolsFormatTarXz, ToolsFormatZip:
+	case ToolsFormatTarGz, ToolsFormatTgz, ToolsFormatTarXz:
 		return format, nil
 	default:
-		return "", fmt.Errorf("unsupported tools archive format %q (supported: tar.gz, tgz, tar.xz, zip)", value)
+		return "", fmt.Errorf("unsupported tools archive format %q (supported: tar.xz, tar.gz, tgz)", value)
 	}
 }
 
@@ -1059,49 +1057,6 @@ func detectToolsLicenceText(data []byte) string {
 }
 
 func writeToolsArchive(ctx context.Context, stageRoot, rootName, outPath, format string) error {
-	type archiveEntry struct {
-		name  string
-		path  string
-		mode  os.FileMode
-		isDir bool
-	}
-	var entries []archiveEntry
-	err := filepath.WalkDir(stageRoot, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, err := filepath.Rel(stageRoot, p)
-		if err != nil {
-			return err
-		}
-		if rel == "." {
-			return nil
-		}
-		entryName := path.Join(rootName, filepath.ToSlash(rel))
-		if d.IsDir() {
-			entries = append(entries, archiveEntry{name: entryName, mode: 0o755, isDir: true})
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("refusing to archive non-regular file %s", rel)
-		}
-		mode := os.FileMode(0o644)
-		if info.Mode().Perm()&0o111 != 0 {
-			mode = 0o755
-		}
-		entries = append(entries, archiveEntry{name: entryName, path: p, mode: mode})
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("collecting archive entries: %w", err)
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
-	entries = append([]archiveEntry{{name: rootName, mode: 0o755, isDir: true}}, entries...)
-
 	parent := filepath.Dir(outPath)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return fmt.Errorf("creating output directory: %w", err)
@@ -1130,58 +1085,6 @@ func writeToolsArchive(ctx context.Context, stageRoot, rootName, outPath, format
 		if _, _, err := runToolsTar(ctx, flag, tmpPath, "-C", stageParent, rootName); err != nil {
 			return fmt.Errorf("creating tools tar archive: %w", err)
 		}
-	case ToolsFormatZip:
-		tmpFile, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return fmt.Errorf("opening temporary zip archive: %w", err)
-		}
-		zw := zip.NewWriter(tmpFile)
-		for _, entry := range entries {
-			header := &zip.FileHeader{Name: entry.name, Method: zip.Deflate}
-			header.Modified = fixedTime
-			if entry.isDir {
-				header.Name += "/"
-				header.SetMode(os.ModeDir | entry.mode)
-				if _, err := zw.CreateHeader(header); err != nil {
-					zw.Close()
-					tmpFile.Close()
-					return fmt.Errorf("writing zip directory: %w", err)
-				}
-				continue
-			}
-			header.SetMode(entry.mode)
-			w, err := zw.CreateHeader(header)
-			if err != nil {
-				zw.Close()
-				tmpFile.Close()
-				return fmt.Errorf("writing zip entry: %w", err)
-			}
-			f, err := os.Open(entry.path)
-			if err != nil {
-				zw.Close()
-				tmpFile.Close()
-				return err
-			}
-			_, copyErr := io.Copy(w, f)
-			closeErr := f.Close()
-			if copyErr != nil {
-				zw.Close()
-				tmpFile.Close()
-				return fmt.Errorf("writing zip contents: %w", copyErr)
-			}
-			if closeErr != nil {
-				zw.Close()
-				tmpFile.Close()
-				return closeErr
-			}
-		}
-		if err := zw.Close(); err != nil {
-			tmpFile.Close()
-			return fmt.Errorf("closing zip writer: %w", err)
-		}
-		if err := tmpFile.Close(); err != nil {
-			return fmt.Errorf("closing temporary zip archive: %w", err)
-		}
 	default:
 		return fmt.Errorf("unsupported tools archive format %q", format)
 	}
@@ -1198,6 +1101,15 @@ func setToolsTreeMtime(root string, modTime time.Time) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if !d.IsDir() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("refusing to archive non-regular file %s", p)
+			}
 		}
 		return os.Chtimes(p, modTime, modTime)
 	})
@@ -1231,9 +1143,6 @@ func DetectToolsArchive(archivePath string) (string, error) {
 		return "", err
 	}
 	head = head[:n]
-	if len(head) >= 4 && head[0] == 'P' && head[1] == 'K' && (head[2] == 3 || head[2] == 5 || head[2] == 7) && (head[3] == 4 || head[3] == 6 || head[3] == 8) {
-		return ToolsFormatZip, nil
-	}
 	if len(head) >= 2 && head[0] == 0x1f && head[1] == 0x8b {
 		return ToolsFormatTarGz, nil
 	}
@@ -1243,7 +1152,7 @@ func DetectToolsArchive(archivePath string) (string, error) {
 	if len(head) >= 262 && string(head[257:262]) == "ustar" {
 		return "tar", nil
 	}
-	return "", fmt.Errorf("unsupported archive format for %s (expected tar.gz, tgz, tar.xz, zip or tar)", archivePath)
+	return "", fmt.Errorf("unsupported archive format for %s (expected tar.xz, tar.gz, tgz or tar)", archivePath)
 }
 
 func extractToolsArchiveSafe(ctx context.Context, archivePath, destDir string) error {
@@ -1257,13 +1166,6 @@ func extractToolsArchiveSafe(ctx context.Context, archivePath, destDir string) e
 	switch format {
 	case ToolsFormatTarGz, ToolsFormatTarXz, "tar":
 		return extractTarToolsArchive(ctx, archivePath, destDir)
-	case ToolsFormatZip:
-		zr, err := zip.OpenReader(archivePath)
-		if err != nil {
-			return fmt.Errorf("opening zip archive: %w", err)
-		}
-		defer zr.Close()
-		return extractZipToolsSafe(&zr.Reader, destDir)
 	default:
 		return fmt.Errorf("unsupported archive format %q", format)
 	}
@@ -1371,76 +1273,6 @@ func normaliseExtractedToolsTree(destDir string) error {
 		}
 		return os.Chmod(p, mode)
 	})
-}
-
-func extractZipToolsSafe(zr *zip.Reader, destDir string) error {
-	seen := map[string]bool{}
-	for _, f := range zr.File {
-		cleanName, err := cleanToolsArchivePath(f.Name)
-		if err != nil {
-			return err
-		}
-		if cleanName == "" {
-			continue
-		}
-		if seen[cleanName] {
-			return fmt.Errorf("duplicate archive entry %q", f.Name)
-		}
-		seen[cleanName] = true
-		mode := f.Mode()
-		if mode&os.ModeSymlink != 0 {
-			return fmt.Errorf("archive entry %q is a symlink, which is not allowed", f.Name)
-		}
-		if mode&os.ModeSetuid != 0 || mode&os.ModeSetgid != 0 || mode&os.ModeSticky != 0 || mode.Perm()&0o002 != 0 {
-			return fmt.Errorf("archive entry %q has unsafe permissions", f.Name)
-		}
-		destPath, err := toolsDestPath(destDir, cleanName)
-		if err != nil {
-			return err
-		}
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(destPath, 0o755); err != nil {
-				return err
-			}
-			continue
-		}
-		if mode.Type() != 0 {
-			return fmt.Errorf("archive entry %q is not a regular file", f.Name)
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return fmt.Errorf("opening zip entry %q: %w", f.Name, err)
-		}
-		if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-			rc.Close()
-			return err
-		}
-		outMode := os.FileMode(0o644)
-		if mode.Perm()&0o111 != 0 {
-			outMode = 0o755
-		}
-		out, err := os.OpenFile(destPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err != nil {
-			rc.Close()
-			return fmt.Errorf("creating extracted file %q: %w", f.Name, err)
-		}
-		_, copyErr := io.Copy(out, rc)
-		rcErr := rc.Close()
-		closeErr := out.Close()
-		if copyErr != nil {
-			return fmt.Errorf("extracting %q: %w", f.Name, copyErr)
-		}
-		if rcErr != nil {
-			return rcErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		if err := os.Chmod(destPath, outMode); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func cleanToolsArchivePath(raw string) (string, error) {
@@ -1667,7 +1499,7 @@ func toolsArchiveRootName(rootPath, tempDir, archivePath string) string {
 	}
 	base := filepath.Base(archivePath)
 	lower := strings.ToLower(base)
-	for _, suffix := range []string{".tar.gz", ".tar.xz", ".tgz", ".zip", ".tar"} {
+	for _, suffix := range []string{".tar.gz", ".tar.xz", ".tgz", ".tar"} {
 		if strings.HasSuffix(lower, suffix) {
 			base = base[:len(base)-len(suffix)]
 			break

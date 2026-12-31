@@ -70,6 +70,6 @@ func init() {
 	packageToolsCmd.Flags().StringVar(&packageToolsArch, "arch", runtime.GOARCH, "target architecture (amd64, arm64)")
 	packageToolsCmd.Flags().BoolVar(&packageToolsLocal, "local", false, "resolve all required tools from local PATH without network access")
 	packageToolsCmd.Flags().StringArrayVar(&packageToolsExtras, "extras", nil, "local extra tool path or PATH name to include (repeatable)")
-	packageToolsCmd.Flags().StringVar(&packageToolsFormat, "format", "tar.xz", "archive format: tar.xz, tar.gz, tgz or zip")
+	packageToolsCmd.Flags().StringVar(&packageToolsFormat, "format", "tar.xz", "archive format: tar.xz, tar.gz or tgz")
 	packageToolsCmd.Flags().StringVarP(&packageToolsOutput, "output", "o", "", "output archive file (default ./kod-tools-<kod-version>-<os>-<arch>.<ext>)")
 }

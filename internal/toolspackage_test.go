@@ -7,7 +7,6 @@ package internal
 
 import (
 	"archive/tar"
-	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -411,7 +410,7 @@ func TestPackageToolsExtrasAndValidation(t *testing.T) {
 
 func TestPackageToolsFormatsRoundTrip(t *testing.T) {
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
-	formats := []string{ToolsFormatTarGz, ToolsFormatTgz, ToolsFormatTarXz, ToolsFormatZip}
+	formats := []string{ToolsFormatTarGz, ToolsFormatTgz, ToolsFormatTarXz}
 	for _, format := range formats {
 		t.Run(format, func(t *testing.T) {
 			outPath := filepath.Join(t.TempDir(), "tools."+format)
@@ -498,30 +497,6 @@ func TestToolsArchiveSafetyRejections(t *testing.T) {
 		})
 	}
 
-	t.Run("zip-traversal", func(t *testing.T) {
-		archivePath := filepath.Join(t.TempDir(), "bad.zip")
-		f, err := os.Create(archivePath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		zw := zip.NewWriter(f)
-		w, err := zw.Create("../evil")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte("x")); err != nil {
-			t.Fatal(err)
-		}
-		if err := zw.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := UnpackTools(archivePath, t.TempDir()); err == nil {
-			t.Fatal("expected zip traversal to be rejected")
-		}
-	})
 }
 
 func TestToolsManifestValidationAndTamperDetection(t *testing.T) {

@@ -20,14 +20,14 @@ By default `package-tools` downloads the latest supported Helm 3, helmfile, kube
 kod package-tools
 ```
 
-The default output is `./kod-tools-<kod-version>-<os>-<arch>.tar.xz`. Use `--format` for `tar.gz`, `tgz` or `zip`, and `-o`/`--output` to choose the file.
+The default output is `./kod-tools-<kod-version>-<os>-<arch>.tar.xz`. Use `--format` for `tar.gz` or `tgz`, and `-o`/`--output` to choose the file.
 
 | Flag | Purpose |
 | --- | --- |
 | `--os`, `--arch` | Target platform (defaults: host OS and architecture; `linux-amd64` is primary) |
 | `--local` | Resolve every required tool from local `PATH`; no network access |
 | `--extras PATH\|NAME` | Add local-only extra tools; repeatable; remote URLs are rejected |
-| `--format` | `tar.xz` (default), `tar.gz`, `tgz` or `zip` |
+| `--format` | `tar.xz` (default), `tar.gz` or `tgz` |
 | `-o`, `--output` | Output archive path |
 
 `skopeo` does not publish binary release assets, so it is resolved from local `PATH` with a warning and recorded as `source: local`. `kod` uses the running executable when the target platform matches; otherwise it uses a target-platform `kod` from `PATH`. Kod releases are not downloaded.
@@ -65,7 +65,7 @@ kod unpack-tools -p ./kod-tools-v0.4.0-linux-amd64.tar.xz -o ./inspect
 kod deploy-tools -p ./kod-tools-v0.4.0-linux-amd64.tar.xz --prefix /opt/kod-tools
 ```
 
-`unpack-tools` detects the archive format from its contents (`tar.xz`, `tar.gz`, `tgz`, `zip` or plain tar) and extracts it without executing anything. `deploy-tools` extracts to a private temporary directory and runs only the archive's regular executable `install.sh` with the extracted root as its working directory. Both commands reject path traversal, absolute paths, symlinks, hard links, special files, duplicate entries, setuid/setgid bits and world-writable files.
+`unpack-tools` detects the archive format from its contents (`tar.xz`, `tar.gz`, `tgz` or plain tar) and extracts it without executing anything. `deploy-tools` extracts to a private temporary directory and runs only the archive's regular executable `install.sh` with the extracted root as its working directory. Both commands reject path traversal, absolute paths, symlinks, hard links, special files, duplicate entries, setuid/setgid bits and world-writable files.
 
 Archives containing `install.sh` at the root, or inside a single top-level directory, are accepted. Kod's own archives also require the validated `kod-tools.yaml` manifest.
 

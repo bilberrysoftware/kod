@@ -21,8 +21,8 @@ var unpackToolsCmd = &cobra.Command{
 	Use:   "unpack-tools",
 	Short: "Safely unpacks an offline tools archive for inspection",
 	Long: `Safely unpacks a kod-tools archive into an output directory without executing
-anything. The archive format is detected from its contents (tar.gz, tgz, tar.xz,
-zip or plain tar). Traversal paths, links, special files, duplicate entries and
+anything. The archive format is detected from its contents (tar.xz, tar.gz, tgz
+or plain tar). Traversal paths, links, special files, duplicate entries and
 unsafe permissions are rejected.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
