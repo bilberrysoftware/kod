@@ -18,6 +18,7 @@ import (
 )
 
 func TestPackageToolsRealDownloads(t *testing.T) {
+	requireOpenSSL(t)
 	platform := os.Getenv("KOD_TOOLS_INTEGRATION_PLATFORM")
 	if platform == "" {
 		platform = "linux-amd64"

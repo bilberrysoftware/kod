@@ -30,25 +30,6 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
-      - name: Ensure OpenSSL 3.5.5+ for signing tests
-        run: |
-          set -euo pipefail
-          if openssl version | grep -qE 'OpenSSL 3\.(5|[6-9])\.'; then
-            openssl version
-            exit 0
-          fi
-          sudo apt-get update
-          sudo apt-get install -y build-essential perl curl
-          curl -fsSL -o /tmp/openssl-3.5.5.tar.gz \
-            https://github.com/openssl/openssl/releases/download/openssl-3.5.5/openssl-3.5.5.tar.gz
-          tar -xzf /tmp/openssl-3.5.5.tar.gz -C /tmp
-          cd /tmp/openssl-3.5.5
-          ./Configure --prefix=/opt/openssl-3.5.5 no-tests no-docs shared
-          make -j"$(nproc)"
-          sudo make install_sw
-          echo "/opt/openssl-3.5.5/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=/opt/openssl-3.5.5/lib64:/opt/openssl-3.5.5/lib" >> "$GITHUB_ENV"
-          /opt/openssl-3.5.5/bin/openssl version
       - name: Vet
         run: go vet ./...
       - name: Hermetic tests

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -175,7 +176,11 @@ func WriteSPDXSBOM(root string, input SBOMInput) (string, []byte, error) {
 	created := strings.TrimSpace(input.Created)
 	if created == "" {
 		if epoch := strings.TrimSpace(os.Getenv("SOURCE_DATE_EPOCH")); epoch != "" {
-			created = epoch
+			seconds, err := strconv.ParseInt(epoch, 10, 64)
+			if err != nil || seconds < 0 {
+				return "", nil, fmt.Errorf("invalid SOURCE_DATE_EPOCH %q: must be a non-negative Unix epoch in seconds", epoch)
+			}
+			created = time.Unix(seconds, 0).UTC().Format(time.RFC3339)
 		} else {
 			created = time.Now().UTC().Format(time.RFC3339)
 		}
@@ -343,7 +348,59 @@ func WriteSPDXSBOM(root string, input SBOMInput) (string, []byte, error) {
 	return relPath, data, nil
 }
 
+func spdxSignatureAlgorithmFromComment(comment string) (string, error) {
+	var found string
+	for _, part := range strings.Split(comment, ";") {
+		part = strings.TrimSpace(part)
+		if !strings.HasPrefix(part, "signatureAlgorithm=") {
+			continue
+		}
+		if found != "" {
+			return "", fmt.Errorf("SPDX comment contains duplicate signatureAlgorithm entries")
+		}
+		found = strings.TrimSpace(strings.TrimPrefix(part, "signatureAlgorithm="))
+	}
+	if found == "" {
+		return "", fmt.Errorf("SPDX document missing recorded signatureAlgorithm")
+	}
+	return NormalizeSignatureAlgorithm(found)
+}
+
+func validateSPDXPackageFields(pkg spdxPackage, label string) error {
+	if !strings.HasPrefix(pkg.SPDXID, "SPDXRef-") || strings.TrimSpace(pkg.Name) == "" || strings.TrimSpace(pkg.VersionInfo) == "" {
+		return fmt.Errorf("%s package %q is missing SPDXID, name or versionInfo", label, pkg.SPDXID)
+	}
+	if strings.TrimSpace(pkg.DownloadLocation) == "" || strings.TrimSpace(pkg.LicenseConcluded) == "" || strings.TrimSpace(pkg.LicenseDeclared) == "" {
+		return fmt.Errorf("%s package %q is missing downloadLocation, licenseConcluded or licenseDeclared", label, pkg.SPDXID)
+	}
+	for _, checksum := range pkg.Checksums {
+		if checksum.Algorithm != "SHA256" || !isLowerSHA256Hex(checksum.ChecksumValue) {
+			return fmt.Errorf("%s package %q has invalid SHA256 checksum", label, pkg.SPDXID)
+		}
+	}
+	for _, ref := range pkg.ExternalRefs {
+		if strings.TrimSpace(ref.ReferenceCategory) == "" || strings.TrimSpace(ref.ReferenceType) == "" || strings.TrimSpace(ref.ReferenceLocator) == "" {
+			return fmt.Errorf("%s package %q has incomplete externalRefs entry", label, pkg.SPDXID)
+		}
+	}
+	return nil
+}
+
+// ValidateSPDXSBOM validates the generated SPDX 2.3 JSON document shape.
 func ValidateSPDXSBOM(data []byte) error {
+	return ValidateSPDXSBOMForAlgorithm(data, "")
+}
+
+// ValidateSPDXSBOMForAlgorithm validates the SBOM and requires its recorded
+// signatureAlgorithm to match expectedAlgorithm when non-empty.
+func ValidateSPDXSBOMForAlgorithm(data []byte, expectedAlgorithm string) error {
+	value, err := DecodeStrictJSON(data)
+	if err != nil {
+		return fmt.Errorf("invalid SPDX JSON: %w", err)
+	}
+	if _, ok := value.(map[string]any); !ok {
+		return fmt.Errorf("SPDX document must be a JSON object")
+	}
 	var doc spdxDocument
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return fmt.Errorf("invalid SPDX JSON: %w", err)
@@ -354,14 +411,111 @@ func ValidateSPDXSBOM(data []byte) error {
 	if strings.TrimSpace(doc.Name) == "" || strings.TrimSpace(doc.DocumentNamespace) == "" {
 		return fmt.Errorf("SPDX document missing name or namespace")
 	}
-	if doc.CreationInfo.Created == "" || len(doc.CreationInfo.Creators) == 0 {
+	if strings.TrimSpace(doc.CreationInfo.Created) == "" || len(doc.CreationInfo.Creators) == 0 {
 		return fmt.Errorf("SPDX document missing creationInfo")
 	}
-	if !strings.Contains(doc.CreationInfo.Comment, "signatureAlgorithm=") {
-		return fmt.Errorf("SPDX document missing recorded signatureAlgorithm")
+	if _, err := time.Parse(time.RFC3339, doc.CreationInfo.Created); err != nil {
+		return fmt.Errorf("SPDX creationInfo.created is not RFC3339: %w", err)
+	}
+	for _, creator := range doc.CreationInfo.Creators {
+		if strings.TrimSpace(creator) == "" {
+			return fmt.Errorf("SPDX creationInfo contains an empty creator")
+		}
+	}
+	recordedAlgorithm, err := spdxSignatureAlgorithmFromComment(doc.CreationInfo.Comment)
+	if err != nil {
+		return err
+	}
+	if expectedAlgorithm != "" {
+		normalizedExpected, err := NormalizeSignatureAlgorithm(expectedAlgorithm)
+		if err != nil {
+			return err
+		}
+		if recordedAlgorithm != normalizedExpected {
+			return fmt.Errorf("SPDX document records signatureAlgorithm %q but package/signature statement requires %q; supported: %s", recordedAlgorithm, normalizedExpected, supportedSignatureAlgorithmText())
+		}
 	}
 	if len(doc.Packages) == 0 {
 		return fmt.Errorf("SPDX document contains no packages")
+	}
+	rootPackage := doc.Packages[0]
+	if err := validateSPDXPackageFields(rootPackage, "root"); err != nil {
+		return err
+	}
+	if len(rootPackage.Checksums) == 0 {
+		return fmt.Errorf("SPDX root package is missing its payload-tree SHA256 checksum")
+	}
+	if !strings.Contains(rootPackage.Comment, "rootChecksum=payload-tree-sha256") {
+		return fmt.Errorf("SPDX root package comment is missing rootChecksum=payload-tree-sha256")
+	}
+	rootAlgorithm, err := spdxSignatureAlgorithmFromComment(rootPackage.Comment)
+	if err != nil {
+		return fmt.Errorf("SPDX root package: %w", err)
+	}
+	if rootAlgorithm != recordedAlgorithm {
+		return fmt.Errorf("SPDX root package records signatureAlgorithm %q but creationInfo records %q", rootAlgorithm, recordedAlgorithm)
+	}
+	packageIDs := map[string]bool{}
+	for idx, pkg := range doc.Packages {
+		if packageIDs[pkg.SPDXID] {
+			return fmt.Errorf("SPDX document has duplicate package SPDXID %q", pkg.SPDXID)
+		}
+		packageIDs[pkg.SPDXID] = true
+		if idx > 0 {
+			if err := validateSPDXPackageFields(pkg, "component"); err != nil {
+				return err
+			}
+		}
+	}
+	if len(doc.Files) == 0 {
+		return fmt.Errorf("SPDX document contains no payload files")
+	}
+	fileIDs := map[string]bool{}
+	fileNames := map[string]bool{}
+	for _, file := range doc.Files {
+		if !strings.HasPrefix(file.SPDXID, "SPDXRef-") || strings.TrimSpace(file.FileName) == "" {
+			return fmt.Errorf("SPDX file %q is missing SPDXID or fileName", file.SPDXID)
+		}
+		if err := validateSubjectPath(file.FileName); err != nil {
+			return fmt.Errorf("SPDX file %q: %w", file.FileName, err)
+		}
+		if file.FileName == SumfileName || strings.HasPrefix(file.FileName, SBOMDir+"/") || strings.HasSuffix(file.FileName, ".sig.json") {
+			return fmt.Errorf("SPDX file list includes excluded metadata %q", file.FileName)
+		}
+		if fileIDs[file.SPDXID] {
+			return fmt.Errorf("SPDX document has duplicate file SPDXID %q", file.SPDXID)
+		}
+		fileIDs[file.SPDXID] = true
+		if fileNames[file.FileName] {
+			return fmt.Errorf("SPDX document has duplicate file name %q", file.FileName)
+		}
+		fileNames[file.FileName] = true
+		if len(file.Checksums) == 0 {
+			return fmt.Errorf("SPDX file %q is missing checksums", file.FileName)
+		}
+		for _, checksum := range file.Checksums {
+			if checksum.Algorithm != "SHA256" || !isLowerSHA256Hex(checksum.ChecksumValue) {
+				return fmt.Errorf("SPDX file %q has invalid SHA256 checksum", file.FileName)
+			}
+		}
+		if strings.TrimSpace(file.LicenseConcluded) == "" || len(file.LicenseInfoInFiles) == 0 {
+			return fmt.Errorf("SPDX file %q is missing license fields", file.FileName)
+		}
+	}
+	if len(doc.Relationships) == 0 {
+		return fmt.Errorf("SPDX document contains no relationships")
+	}
+	describedRoot := false
+	for _, relationship := range doc.Relationships {
+		if strings.TrimSpace(relationship.SPDXElementID) == "" || strings.TrimSpace(relationship.RelationshipType) == "" || strings.TrimSpace(relationship.RelatedSPDXElement) == "" {
+			return fmt.Errorf("SPDX relationship is incomplete")
+		}
+		if relationship.SPDXElementID == "SPDXRef-DOCUMENT" && relationship.RelationshipType == "DESCRIBES" && relationship.RelatedSPDXElement == rootPackage.SPDXID {
+			describedRoot = true
+		}
+	}
+	if !describedRoot {
+		return fmt.Errorf("SPDX document does not DESCRIBE its root package")
 	}
 	return nil
 }

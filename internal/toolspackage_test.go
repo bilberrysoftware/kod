@@ -125,6 +125,7 @@ func makeTestToolsArchiveBytes(t *testing.T, files map[string]string, modes map[
 
 func makeTestToolsLocalFixtures(t *testing.T, includeKod bool) (map[string]string, func(string) (string, error), func(string, string) string, string) {
 	t.Helper()
+	requireOpenSSL(t)
 	dir := t.TempDir()
 	paths := map[string]string{}
 	for _, name := range []string{"skopeo", "helm", "helmfile", "kubectl", "oras"} {
@@ -152,6 +153,7 @@ func makeTestToolsLocalFixtures(t *testing.T, includeKod bool) (map[string]strin
 }
 
 func TestPackageToolsLocalModeAndLayout(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
 	outDir := t.TempDir()
 	outPath := filepath.Join(outDir, "kod-tools.tar.xz")
@@ -258,6 +260,7 @@ func TestPackageToolsLocalModeAndLayout(t *testing.T) {
 }
 
 func TestPackageToolsDownloadModeAndChecksums(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, _, self := makeTestToolsLocalFixtures(t, false)
 	helmArchive := makeTestToolsArchiveBytes(t, map[string]string{
 		"linux-amd64/helm":    "helm-binary",
@@ -350,6 +353,7 @@ func TestPackageToolsDownloadModeAndChecksums(t *testing.T) {
 }
 
 func TestPackageToolsExtrasAndValidation(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
 	extraDir := t.TempDir()
 	extraPath := filepath.Join(extraDir, "mytool")
@@ -416,6 +420,7 @@ func TestPackageToolsExtrasAndValidation(t *testing.T) {
 }
 
 func TestPackageToolsFormatsRoundTrip(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
 	formats := []string{ToolsFormatTarGz, ToolsFormatTgz, ToolsFormatTarXz}
 	for _, format := range formats {
@@ -454,6 +459,7 @@ func TestPackageToolsFormatsRoundTrip(t *testing.T) {
 }
 
 func TestPackageToolsDefaultOutputNameAndFormat(t *testing.T) {
+	requireOpenSSL(t)
 	if format, err := NormalizeToolsFormat(""); err != nil || format != ToolsFormatTarXz {
 		t.Fatalf("default format = %q, %v; want tar.xz", format, err)
 	}
@@ -507,6 +513,7 @@ func TestToolsArchiveSafetyRejections(t *testing.T) {
 }
 
 func TestToolsManifestValidationAndTamperDetection(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
 	archivePath := filepath.Join(t.TempDir(), "tools.tar.xz")
 	if _, err := PackageTools(context.Background(), ToolsPackageOptions{
@@ -579,6 +586,7 @@ func TestGenericToolsArchiveWithRootInstallScript(t *testing.T) {
 }
 
 func TestDeployToolsInstallScript(t *testing.T) {
+	requireOpenSSL(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("install.sh execution test requires a linux-amd64 host")
 	}
@@ -739,6 +747,7 @@ func TestResolveLatestToolsVersionParsing(t *testing.T) {
 }
 
 func TestPackageToolsRejectsWrongArchitectureLocalBinary(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
 	_, err := PackageTools(context.Background(), ToolsPackageOptions{
 		OS: "linux", Arch: "amd64", Local: true, KodVersion: "v0.4.0",

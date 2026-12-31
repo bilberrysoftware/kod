@@ -23,6 +23,7 @@ import (
 
 func makeTestZotFixtures(t *testing.T) (string, func(string) (string, error)) {
 	t.Helper()
+	requireOpenSSL(t)
 	dir := t.TempDir()
 	zot := filepath.Join(dir, "zot")
 	zli := filepath.Join(dir, "zli")
@@ -42,6 +43,7 @@ func makeTestZotFixtures(t *testing.T) (string, func(string) (string, error)) {
 }
 
 func TestPackageZotLocalModeAndLayout(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath := makeTestZotFixtures(t)
 	outPath := filepath.Join(t.TempDir(), "kod-zot.tar.xz")
 	result, err := PackageZot(context.Background(), ZotPackageOptions{
@@ -118,6 +120,7 @@ func TestPackageZotLocalModeAndLayout(t *testing.T) {
 }
 
 func TestPackageZotDownloadModeAndChecksums(t *testing.T) {
+	requireOpenSSL(t)
 	serverURL, cliURL, checksumsURL, licenceURL := zotAssetURLs()
 	server := []byte("zot-binary")
 	cli := []byte("zli-binary")
@@ -182,6 +185,7 @@ func TestPackageZotDownloadModeAndChecksums(t *testing.T) {
 }
 
 func TestPackageZotExplicitLocalPathsAndRejectedFormats(t *testing.T) {
+	requireOpenSSL(t)
 	dir, _ := makeTestZotFixtures(t)
 	zot := filepath.Join(dir, "zot")
 	zli := filepath.Join(dir, "zli")
@@ -235,6 +239,7 @@ func TestZotArchiveSafetyRejections(t *testing.T) {
 }
 
 func TestZotManifestTamperAndSecretRejection(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath := makeTestZotFixtures(t)
 	outPath := filepath.Join(t.TempDir(), "kod-zot.tar.xz")
 	if _, err := PackageZot(context.Background(), ZotPackageOptions{
@@ -261,6 +266,7 @@ func TestZotManifestTamperAndSecretRejection(t *testing.T) {
 }
 
 func TestZotInstallScriptCertificateLifecycle(t *testing.T) {
+	requireOpenSSL(t)
 	if _, err := exec.LookPath("fakeroot"); err != nil {
 		t.Skip("fakeroot is not available; skipping hermetic installer lifecycle test")
 	}

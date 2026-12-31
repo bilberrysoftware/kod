@@ -816,6 +816,10 @@ Examples:
 			fmt.Println("Embedded namespaces configuration from", packageNamespacesFile)
 		}
 
+		if err := internal.DereferenceSymlinks(tempPath); err != nil {
+			fmt.Println("Error materialising package symlinks:", err)
+			os.Exit(1)
+		}
 		sbomComponents := []supplychain.SBOMComponent{{Kind: "chart", Name: chartDef.Name, Version: chartDef.Version, PURL: "pkg:helm/" + chartDef.Name + "@" + chartDef.Version, Comment: "knownUnknown=supplier,licence"}}
 		sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
 		sbomPath, sbomBytes, sbomErr := writePackageSBOM(tempPath, chartDef.Name, chartDef.Version, "helm", targetOS+"-"+targetArch, "package", signingKeys.Scheme, sbomComponents, []string{"supplier", "licence"})

@@ -63,6 +63,7 @@ func writeHelmfileTestChart(t *testing.T, root, name, version string) {
 
 func setupHelmfileTestTools(t *testing.T) (string, string) {
 	t.Helper()
+	requireOpenSSL(t)
 	binDir := t.TempDir()
 	installFakeCommand(t, binDir, "skopeo", fakeHelmfileSkopeo)
 	installFakeCommand(t, binDir, "helmfile", fakeHelmfileCLI)

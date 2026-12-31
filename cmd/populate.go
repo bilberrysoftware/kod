@@ -353,6 +353,10 @@ Examples:
 			os.Exit(1)
 		}
 
+		if err := internal.DereferenceSymlinks(appRoot); err != nil {
+			fmt.Println("Error materialising .kodapp symlinks:", err)
+			os.Exit(1)
+		}
 		sbomComponents := sbomComponentsForContainers(kodPackage.Containers)
 		if kodPackage.Helmfile != nil {
 			sbomComponents = append(sbomComponents, sbomComponentsForHelmfileCharts(kodPackage.Helmfile.Charts)...)

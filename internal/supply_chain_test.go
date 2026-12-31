@@ -85,6 +85,7 @@ func verifyArchiveSBOMSidecar(t *testing.T, archivePath, manifestName string) {
 }
 
 func TestPackageToolsSBOMAndSignedSidecar(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath, probe, self := makeTestToolsLocalFixtures(t, false)
 	outPath := filepath.Join(t.TempDir(), "kod-tools.tar.xz")
 	result, err := PackageTools(context.Background(), ToolsPackageOptions{
@@ -104,6 +105,7 @@ func TestPackageToolsSBOMAndSignedSidecar(t *testing.T) {
 }
 
 func TestPackageZotSBOMAndSignedSidecar(t *testing.T) {
+	requireOpenSSL(t)
 	_, lookPath := makeTestZotFixtures(t)
 	outPath := filepath.Join(t.TempDir(), "kod-zot.tar.xz")
 	result, err := PackageZot(context.Background(), ZotPackageOptions{

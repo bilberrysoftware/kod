@@ -144,19 +144,8 @@ func collectSumfileEntries(root string) ([]SumfileEntry, error) {
 		if err := validateSubjectPath(rel); err != nil {
 			return err
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			target, err := os.Readlink(p)
-			if err != nil {
-				return err
-			}
-			if strings.HasPrefix(target, "/") || strings.ContainsRune(target, '\x00') || strings.Contains(target, `\`) {
-				return fmt.Errorf("unsafe symlink target %q for %s", target, rel)
-			}
-			entries = append(entries, SumfileEntry{Path: rel, SHA256: sha256HexBytes([]byte(target)), Size: int64(len(target)), Type: "symlink"})
-			return nil
-		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("refusing to sumfile non-regular file %s", p)
+			return fmt.Errorf("refusing to sumfile non-regular file %s (symlinks, directories, devices and other special files are not supported)", p)
 		}
 		hash, size, err := hashFileStreaming(p)
 		if err != nil {
@@ -267,8 +256,8 @@ func ParseSumfile(data []byte) (*Sumfile, error) {
 		if !isLowerSHA256Hex(hash) {
 			return nil, fmt.Errorf("invalid sumfile sha256 for %q", path)
 		}
-		if entryType != "file" && entryType != "symlink" {
-			return nil, fmt.Errorf("unsupported sumfile entry type %q for %q", entryType, path)
+		if entryType != "file" {
+			return nil, fmt.Errorf("unsupported sumfile entry type %q for %q (only regular files are supported)", entryType, path)
 		}
 		sumfile.Files = append(sumfile.Files, SumfileEntry{Path: path, SHA256: hash, Size: size, Type: entryType})
 	}
@@ -344,19 +333,8 @@ func VerifySumfileDir(root string, allowMissing bool) (*Sumfile, []string, error
 		if err != nil {
 			return err
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			target, err := os.Readlink(p)
-			if err != nil {
-				return err
-			}
-			if strings.HasPrefix(target, "/") || strings.ContainsRune(target, '\x00') || strings.Contains(target, `\`) {
-				return fmt.Errorf("unsafe symlink target %q for %s", target, rel)
-			}
-			records[rel] = FileRecord{Path: rel, SHA256: sha256HexBytes([]byte(target)), Size: int64(len(target)), Type: "symlink"}
-			return nil
-		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("non-regular file %q in archive", rel)
+			return fmt.Errorf("non-regular file %q in archive (symlinks and other special files are not supported)", rel)
 		}
 		hash, size, err := hashFileStreaming(p)
 		if err != nil {

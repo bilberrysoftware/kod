@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 type testMaterial struct {
@@ -52,6 +54,9 @@ func writeTestPrivateKey(t *testing.T, path string, key any) {
 
 func newTestMaterial(t *testing.T, scheme string) *testMaterial {
 	t.Helper()
+	if err := ProbeOpenSSL(scheme); err != nil {
+		t.Skipf("OpenSSL 3.5.5+ signing support is unavailable: %v", err)
+	}
 	dir := t.TempDir()
 	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	if err != nil {
@@ -256,7 +261,7 @@ func TestSBOMGenerationAndRootChecksum(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "payload.txt"), []byte("one"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("payload.txt", filepath.Join(dir, "link.txt")); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "second.txt"), []byte("two"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	input := SBOMInput{
@@ -311,7 +316,7 @@ func TestSumfileTamperMissingExtraAndSymlink(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("a.txt", filepath.Join(dir, "link")); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "c.txt"), []byte("c"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := WriteSumfile(dir); err != nil {
@@ -329,13 +334,13 @@ func TestSumfileTamperMissingExtraAndSymlink(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dir, "link")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "c.txt")); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := VerifySumfileDir(dir, false); err == nil {
 		t.Fatal("missing file accepted by sumfile verification")
 	}
-	if err := os.Symlink("a.txt", filepath.Join(dir, "link")); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "c.txt"), []byte("c"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("extra"), 0o644); err != nil {
@@ -358,7 +363,7 @@ func TestRepairMissingFilesOnly(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("a.txt", filepath.Join(root, "link")); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "c.txt"), []byte("c"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := WriteSumfile(root); err != nil {
@@ -370,25 +375,14 @@ func TestRepairMissingFilesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	tw := tar.NewWriter(file)
-	for _, rel := range []string{"a.txt", "b.txt", "link", SumfileName} {
+	for _, rel := range []string{"a.txt", "b.txt", "c.txt", SumfileName} {
 		full := filepath.Join(root, rel)
 		info, err := os.Lstat(full)
 		if err != nil {
 			t.Fatal(err)
 		}
 		header := &tar.Header{Name: "kod-demo-1.0.0/" + rel, Mode: 0o644}
-		if info.Mode()&os.ModeSymlink != 0 {
-			target, err := os.Readlink(full)
-			if err != nil {
-				t.Fatal(err)
-			}
-			header.Typeflag = tar.TypeSymlink
-			header.Linkname = target
-			if err := tw.WriteHeader(header); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
+		_ = info
 		data, err := os.ReadFile(full)
 		if err != nil {
 			t.Fatal(err)
@@ -410,7 +404,7 @@ func TestRepairMissingFilesOnly(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, "a.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(root, "link")); err != nil {
+	if err := os.Remove(filepath.Join(root, "c.txt")); err != nil {
 		t.Fatal(err)
 	}
 	_, missing, err := VerifySumfileDir(root, true)
@@ -438,4 +432,211 @@ func TestOpenSSLProbeFailsWhenInstalledOpenSSLIsUnsupported(t *testing.T) {
 	if !strings.Contains(err.Error(), "p384+ml-dsa87") || !strings.Contains(err.Error(), "p384+ml-dsa87") || !strings.Contains(err.Error(), "--signature-algorithm") {
 		t.Fatalf("unsupported OpenSSL error lacks scheme/list guidance: %v", err)
 	}
+}
+
+func TestSumfileAndArchiveInspectionRejectSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.txt", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteSumfile(dir); err == nil {
+		t.Fatal("sumfile generation accepted a symlink")
+	}
+	if _, _, err := WriteSPDXSBOM(dir, SBOMInput{Name: "demo", Version: "1.0.0", SignatureAlgorithm: TierBoth}); err == nil {
+		t.Fatal("SBOM generation accepted a symlink")
+	}
+	verifyDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(verifyDir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(verifyDir, "b.txt"), []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteSumfile(verifyDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(verifyDir, "b.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.txt", filepath.Join(verifyDir, "b.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := VerifySumfileDir(verifyDir, false); err == nil || !strings.Contains(err.Error(), "non-regular") {
+		t.Fatalf("sumfile verification accepted a symlink: %v", err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "symlink.kodpkg")
+	file, err := os.Create(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(file)
+	if err := tw.WriteHeader(&tar.Header{Name: "kod-demo-1.0.0/a.txt", Mode: 0o644, Size: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "kod-demo-1.0.0/link", Typeflag: tar.TypeSymlink, Linkname: "a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inspectPackageArchive(archivePath); err == nil || !strings.Contains(err.Error(), "unsupported archive entry type") {
+		t.Fatalf("archive inspection accepted a symlink: %v", err)
+	}
+}
+
+func TestVerifyArchiveAuthenticatesBeforeParsing(t *testing.T) {
+	m := newTestMaterial(t, TierBoth)
+	dir := t.TempDir()
+	anchorPath := filepath.Join(dir, "kod-trust-anchor.yaml")
+	anchorBytes, err := yaml.Marshal(m.anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(anchorPath, anchorBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSidecar := func(path string, data []byte) {
+		t.Helper()
+		sum := sha256.Sum256(data)
+		content := hex.EncodeToString(sum[:]) + "  " + filepath.Base(path) + "\n"
+		if err := os.WriteFile(path+".sha256", []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	original := []byte("this is not a tar archive and must not be parsed before authentication")
+	path := filepath.Join(dir, "bad.kodpkg")
+	if err := os.WriteFile(path, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSidecar(path, original)
+	_, err = VerifyArchive(path, VerifyOptions{TrustAnchorPath: anchorPath})
+	if err == nil || !strings.Contains(err.Error(), "missing required archive signature sidecar") {
+		t.Fatalf("unsigned malformed archive failed at %v; expected missing archive signature before parsing", err)
+	}
+	created := time.Now().UTC().Truncate(time.Second)
+	envelope, err := SignFileSubject(filepath.Base(path), SubjectTypeArchive, path, m.keys, created)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".sig.json", envelope, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tampered := []byte("tampered bytes that are also not a tar archive")
+	if err := os.WriteFile(path, tampered, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSidecar(path, tampered)
+	_, err = VerifyArchive(path, VerifyOptions{TrustAnchorPath: anchorPath})
+	if err == nil || !strings.Contains(err.Error(), "archive signature verification failed") {
+		t.Fatalf("tampered malformed archive failed at %v; expected archive signature failure before parsing", err)
+	}
+}
+
+func TestSBOMSourceDateEpochIsRFC3339(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "payload.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SOURCE_DATE_EPOCH", "1700000000")
+	_, data, err := WriteSPDXSBOM(dir, SBOMInput{Name: "demo", Version: "1.0.0", SignatureAlgorithm: TierBoth})
+	if err != nil {
+		t.Fatalf("SOURCE_DATE_EPOCH valid value failed: %v", err)
+	}
+	var doc spdxDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.CreationInfo.Created != "2023-11-14T22:13:20Z" {
+		t.Fatalf("SPDX created = %q, want RFC3339 UTC 2023-11-14T22:13:20Z", doc.CreationInfo.Created)
+	}
+	t.Setenv("SOURCE_DATE_EPOCH", "not-a-number")
+	if _, _, err := WriteSPDXSBOM(dir, SBOMInput{Name: "demo", Version: "1.0.0", SignatureAlgorithm: TierBoth}); err == nil || !strings.Contains(err.Error(), "SOURCE_DATE_EPOCH") {
+		t.Fatalf("invalid SOURCE_DATE_EPOCH error = %v; expected clear failure", err)
+	}
+}
+
+func TestSBOMValidationRejectsMismatchedAlgorithmAndMalformedFields(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err := WriteSPDXSBOM(dir, SBOMInput{
+		Name: "demo", Version: "1.0.0", SignatureAlgorithm: TierBoth,
+		Components: []SBOMComponent{{Kind: "chart", Name: "demo", Version: "1.0.0"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSPDXSBOMForAlgorithm(data, TierBoth); err != nil {
+		t.Fatalf("valid SBOM rejected: %v", err)
+	}
+	if err := ValidateSPDXSBOMForAlgorithm(data, TierP384); err == nil || !strings.Contains(err.Error(), "signatureAlgorithm") {
+		t.Fatalf("SBOM signatureAlgorithm mismatch not rejected: %v", err)
+	}
+	clone := func() spdxDocument {
+		var doc spdxDocument
+		if err := json.Unmarshal(data, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	mutate := func(name string, fn func(*spdxDocument)) {
+		t.Run(name, func(t *testing.T) {
+			doc := clone()
+			fn(&doc)
+			bad, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ValidateSPDXSBOM(bad); err == nil {
+				t.Fatalf("malformed SBOM accepted: %s", name)
+			}
+		})
+	}
+	mutate("missing creation signatureAlgorithm", func(doc *spdxDocument) {
+		doc.CreationInfo.Comment = "generationContext=package; rootChecksum=payload-tree-sha256"
+	})
+	mutate("invalid created", func(doc *spdxDocument) {
+		doc.CreationInfo.Created = "not-rfc3339"
+	})
+	mutate("missing root checksum", func(doc *spdxDocument) {
+		doc.Packages[0].Checksums = nil
+	})
+	mutate("component missing version", func(doc *spdxDocument) {
+		if len(doc.Packages) < 2 {
+			t.Fatal("test SBOM missing component")
+		}
+		doc.Packages[1].VersionInfo = ""
+	})
+	mutate("file missing checksum", func(doc *spdxDocument) {
+		doc.Files[0].Checksums = nil
+	})
+	mutate("duplicate file SPDXID", func(doc *spdxDocument) {
+		if len(doc.Files) < 2 {
+			t.Fatal("test SBOM missing second file")
+		}
+		doc.Files[1].SPDXID = doc.Files[0].SPDXID
+	})
+	mutate("missing root describes relationship", func(doc *spdxDocument) {
+		var relationships []spdxRelationship
+		for _, rel := range doc.Relationships {
+			if rel.SPDXElementID == "SPDXRef-DOCUMENT" && rel.RelationshipType == "DESCRIBES" {
+				continue
+			}
+			relationships = append(relationships, rel)
+		}
+		doc.Relationships = relationships
+	})
 }

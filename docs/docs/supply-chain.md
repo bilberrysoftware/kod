@@ -22,6 +22,9 @@ before producing output. OpenSSL 3.5.5 or later is required for the default
 `p521+ml-dsa87` scheme (ML-DSA-87 uses `openssl pkeyutl -sign -rawin`; ECDSA
 uses `openssl dgst -sha512 -sign` or `-sha384 -sign`). Missing or unsupported
 OpenSSL fails before any package is written and lists the supported schemes.
+PR CI stays hermetic and does not download OpenSSL; on runners without OpenSSL
+3.5.5+ the OpenSSL-dependent signing tests are skipped, while local/release
+signing verification requires OpenSSL 3.5.5+ on PATH.
 
 Building Kod requires Go 1.27 or later because verification uses the standard
 library `crypto/mldsa` package. Verification is pure Go, offline and
@@ -112,8 +115,10 @@ and `kod-sumfile.json`. Beside the archive are `<archive>.sha256`,
 the final archive bytes; the SBOM signature covers the exact embedded SBOM
 bytes; both must use the same signer identity, key set and algorithm.
 
-The sumfile lists every archive file except itself, including the SBOM, with
-SHA-256, size and type (`file` or `symlink`). The SBOM root package checksum is
+The sumfile lists every regular archive file except itself, including the SBOM,
+with SHA-256, size and type (`file`). Symlinks, directories, devices and other
+non-regular entries are rejected fail-closed in sumfile generation, archive
+inspection and verification. The SBOM root package checksum is
 a payload-tree hash excluding the SBOM, sumfile and signatures, avoiding
 circularity. SBOM files record payload hashes and components; unknown fields
 are `NOASSERTION` with explicit known-unknown comments.
@@ -140,7 +145,8 @@ sidecar, archive signature, signer, sumfile and SBOM checks. `kod deploy`,
 command is printed; no subprocess is executed and no staging or output is
 written on failure.
 
-If an already-extracted working directory is missing files listed by a verified
-sumfile, Kod may re-extract only those missing files and re-verify; it never
-overwrites a mismatching file and never repairs tampered files, the sumfile or
-signatures.
+If an already-extracted working directory is missing regular files listed by a
+verified sumfile, Kod may re-extract only those missing files and re-verify; it
+never overwrites a mismatching file and never repairs tampered files, the
+sumfile or signatures. Packaging materialises dependency symlinks into regular
+files before sealing the archive.

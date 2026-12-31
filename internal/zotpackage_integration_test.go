@@ -17,6 +17,7 @@ import (
 )
 
 func TestPackageZotRealDownloads(t *testing.T) {
+	requireOpenSSL(t)
 	outPath := filepath.Join(t.TempDir(), "kod-zot-linux-amd64.tar.xz")
 	result, err := PackageZot(context.Background(), ZotPackageOptions{
 		KodVersion: "v0.4.0",

@@ -115,8 +115,8 @@ func streamTar(archivePath string, fn func(name string, header *tar.Header, read
 		if header.Typeflag == tar.TypeDir {
 			continue
 		}
-		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA && header.Typeflag != tar.TypeSymlink {
-			return fmt.Errorf("unsupported archive entry type for %q", header.Name)
+		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
+			return fmt.Errorf("unsupported archive entry type for %q (only regular files are supported)", header.Name)
 		}
 		if err := fn(header.Name, header, tr); err != nil {
 			return err
@@ -172,13 +172,6 @@ func inspectPackageArchive(archivePath string) (*archiveInspection, error) {
 			}
 			return nil
 		}
-		if header.Typeflag == tar.TypeSymlink {
-			if strings.HasPrefix(header.Linkname, "/") || strings.ContainsRune(header.Linkname, '\x00') || strings.Contains(header.Linkname, `\`) {
-				return fmt.Errorf("unsafe symlink target %q for %q", header.Linkname, rel)
-			}
-			inspection.Records[rel] = FileRecord{Path: rel, SHA256: sha256HexBytes([]byte(header.Linkname)), Size: int64(len(header.Linkname)), Type: "symlink"}
-			return nil
-		}
 		hash, size, err := hashReader(reader)
 		if err != nil {
 			return err
@@ -218,13 +211,6 @@ func inspectFlatTar(archivePath string) (*archiveInspection, error) {
 			}
 			inspection.Records[rel] = FileRecord{Path: rel, SHA256: sha256HexBytes(data), Size: int64(len(data)), Type: "file"}
 			inspection.Sumfile = data
-			return nil
-		}
-		if header.Typeflag == tar.TypeSymlink {
-			if strings.HasPrefix(header.Linkname, "/") || strings.ContainsRune(header.Linkname, '\x00') || strings.Contains(header.Linkname, `\`) {
-				return fmt.Errorf("unsafe symlink target %q for %q", header.Linkname, rel)
-			}
-			inspection.Records[rel] = FileRecord{Path: rel, SHA256: sha256HexBytes([]byte(header.Linkname)), Size: int64(len(header.Linkname)), Type: "symlink"}
 			return nil
 		}
 		hash, size, err := hashReader(reader)
@@ -417,6 +403,45 @@ func VerifyArchive(archivePath string, opts VerifyOptions) (*VerificationResult,
 	} else {
 		now = now.UTC()
 	}
+	// Verify the outer checksum sidecar first for fail-fast behaviour.
+	sidecarPresent, err := VerifySHA256Sidecar(archivePath)
+	if err != nil {
+		return nil, err
+	}
+	if !sidecarPresent {
+		return nil, fmt.Errorf("missing %s.sha256 sidecar for package", archivePath)
+	}
+	result.SidecarVerified = true
+	// Load the external trust anchor and authenticate the final archive bytes
+	// before parsing or extracting any package content.
+	anchorPath := resolveTrustAnchorPath(opts)
+	if anchorPath == "" {
+		return nil, fmt.Errorf("verification is unconfigured: provide --trust-anchor FILE or %s; unsigned or unanchored packages are not accepted", EnvTrustAnchorFile)
+	}
+	anchor, err := LoadTrustAnchor(anchorPath)
+	if err != nil {
+		return nil, err
+	}
+	archiveSigPath := archivePath + ".sig.json"
+	archiveSigData, err := os.ReadFile(archiveSigPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("missing required archive signature sidecar %s", archiveSigPath)
+		}
+		return nil, err
+	}
+	archiveHash, archiveSize, err := hashFileStreaming(archivePath)
+	if err != nil {
+		return nil, err
+	}
+	signer, err := VerifyEnvelopeWithSubject(archiveSigData, archiveHash, uint64(archiveSize), filepath.Base(archivePath), SubjectTypeArchive, anchor, now)
+	if err != nil {
+		return nil, fmt.Errorf("archive signature verification failed: %w", err)
+	}
+	result.Signer = signer
+	// Only now inspect package contents. The signed statement tier is the
+	// algorithm the archive signature was verified with; package metadata must
+	// record the same algorithm.
 	var recordedAlgorithm string
 	var innerSBOMBytes []byte
 	var innerSBOMPath string
@@ -472,6 +497,9 @@ func VerifyArchive(archivePath string, opts VerifyOptions) (*VerificationResult,
 		if err != nil {
 			return nil, fmt.Errorf("inner .kodpkg in .kodoci: %w", err)
 		}
+		if recordedAlgorithm != signer.Tier {
+			return nil, fmt.Errorf("inner package records signature algorithm %q but signed archive statement tier is %q; supported: %s", recordedAlgorithm, signer.Tier, supportedSignatureAlgorithmText())
+		}
 		annotationAlgorithm := strings.TrimSpace(annotations[OCIAnnotationSignatureAlgorithm])
 		if annotationAlgorithm == "" {
 			return nil, fmt.Errorf(".kodoci OCI manifest is missing %s annotation", OCIAnnotationSignatureAlgorithm)
@@ -519,6 +547,9 @@ func VerifyArchive(archivePath string, opts VerifyOptions) (*VerificationResult,
 				return nil, err
 			}
 		}
+		if recordedAlgorithm != signer.Tier {
+			return nil, fmt.Errorf("package records signature algorithm %q but signed archive statement tier is %q; supported: %s", recordedAlgorithm, signer.Tier, supportedSignatureAlgorithmText())
+		}
 		if inspected.SBOMPath == "" || len(inspected.SBOM) == 0 {
 			return nil, fmt.Errorf("package is missing an SBOM")
 		}
@@ -527,39 +558,6 @@ func VerifyArchive(archivePath string, opts VerifyOptions) (*VerificationResult,
 	}
 	result.SignatureAlgorithm = recordedAlgorithm
 	result.SBOMSubjectPath = innerSBOMPath
-	sidecarPresent, err := VerifySHA256Sidecar(archivePath)
-	if err != nil {
-		return nil, err
-	}
-	if !sidecarPresent {
-		return nil, fmt.Errorf("missing %s.sha256 sidecar for package", archivePath)
-	}
-	result.SidecarVerified = true
-	anchorPath := resolveTrustAnchorPath(opts)
-	if anchorPath == "" {
-		return nil, fmt.Errorf("verification is unconfigured: provide --trust-anchor FILE or %s; unsigned or unanchored packages are not accepted", EnvTrustAnchorFile)
-	}
-	anchor, err := LoadTrustAnchor(anchorPath)
-	if err != nil {
-		return nil, err
-	}
-	archiveSigPath := archivePath + ".sig.json"
-	archiveSigData, err := os.ReadFile(archiveSigPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("missing required archive signature sidecar %s", archiveSigPath)
-		}
-		return nil, err
-	}
-	archiveHash, archiveSize, err := hashFileStreaming(archivePath)
-	if err != nil {
-		return nil, err
-	}
-	signer, err := VerifyEnvelopeWithSubjectForTier(archiveSigData, archiveHash, uint64(archiveSize), filepath.Base(archivePath), SubjectTypeArchive, anchor, now, recordedAlgorithm)
-	if err != nil {
-		return nil, fmt.Errorf("archive signature verification failed: %w", err)
-	}
-	result.Signer = signer
 	sbomSigPath := archivePath + ".sbom.sig.json"
 	sbomSigData, err := os.ReadFile(sbomSigPath)
 	if err != nil {
@@ -575,7 +573,7 @@ func VerifyArchive(archivePath string, opts VerifyOptions) (*VerificationResult,
 	if sbomSigner.Identity != signer.Identity || sbomSigner.Tier != signer.Tier || sbomSigner.KeyIDP521 != signer.KeyIDP521 || sbomSigner.KeyIDP384 != signer.KeyIDP384 || sbomSigner.KeyIDMLDSA87 != signer.KeyIDMLDSA87 {
 		return nil, fmt.Errorf("SBOM and archive signatures do not use the same signer identity/key set and algorithm")
 	}
-	if err := ValidateSPDXSBOM(innerSBOMBytes); err != nil {
+	if err := ValidateSPDXSBOMForAlgorithm(innerSBOMBytes, recordedAlgorithm); err != nil {
 		return nil, fmt.Errorf("SBOM validation failed: %w", err)
 	}
 	result.SBOMVerified = true
@@ -672,16 +670,6 @@ func RepairMissingFiles(archivePath, rootDir string, missing []string) error {
 		destPath := filepath.Join(rootDir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
 			return err
-		}
-		if header.Typeflag == tar.TypeSymlink {
-			if strings.HasPrefix(header.Linkname, "/") || strings.ContainsRune(header.Linkname, '\x00') || strings.Contains(header.Linkname, `\`) {
-				return fmt.Errorf("unsafe symlink target %q for %q", header.Linkname, rel)
-			}
-			if err := os.Symlink(header.Linkname, destPath); err != nil {
-				return fmt.Errorf("repairing symlink %q: %w", rel, err)
-			}
-			delete(remaining, rel)
-			return nil
 		}
 		out, err := os.OpenFile(destPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err != nil {

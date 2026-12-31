@@ -79,6 +79,7 @@ func TestVerifyCommandReadOnlyAndReports(t *testing.T) {
 }
 
 func TestPackageHelmfileP384RecordsAlgorithmAndVerifies(t *testing.T) {
+	requireOpenSSL(t)
 	setupHelmfileTestTools(t)
 	oldAllow, oldWrong := packageAllowLatestTag, packageWrongArchWarnOnly
 	packageAllowLatestTag, packageWrongArchWarnOnly = false, false

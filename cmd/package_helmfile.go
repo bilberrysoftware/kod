@@ -686,6 +686,9 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 			return result, fmt.Errorf("error writing embedded namespaces file: %w", err)
 		}
 	}
+	if err := internal.DereferenceSymlinks(tempPath); err != nil {
+		return result, fmt.Errorf("error materialising package symlinks: %w", err)
+	}
 	sbomComponents := sbomComponentsForHelmfileCharts(charts)
 	sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
 	sbomPath, sbomBytes, err := writePackageSBOM(tempPath, packageName, packageVersion, "helmfile", targetOS+"-"+targetArch, "package", keys.Scheme, sbomComponents, []string{"supplier", "licence"})

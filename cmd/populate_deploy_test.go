@@ -36,6 +36,7 @@ func makeCmdTestKodpkg(t *testing.T, dir string) string {
 
 func makeCmdTestKodpkgWithExtras(t *testing.T, dir string, extras map[string][]byte) string {
 	t.Helper()
+	requireOpenSSL(t)
 	keys, err := supplychain.PrepareSigning(supplychain.DefaultSignatureAlgorithm)
 	if err != nil {
 		t.Fatalf("prepare test signing: %v", err)
@@ -496,7 +497,7 @@ func TestPopulateLegacyKodpkgRejectedByFailClosedPolicy(t *testing.T) {
 	pkgPath := makeLegacyCmdTestKodpkg(t, work)
 	if _, err := supplychain.VerifyArchive(pkgPath, supplychain.VerifyOptions{TrustAnchorPath: os.Getenv(supplychain.EnvTrustAnchorFile)}); err == nil {
 		t.Fatal("legacy unsigned package was accepted; fail-closed policy must reject it")
-	} else if !strings.Contains(err.Error(), "missing kod-sumfile.json") {
-		t.Fatalf("legacy package rejection did not report missing sumfile: %v", err)
+	} else if !strings.Contains(err.Error(), "missing") || !strings.Contains(err.Error(), ".sha256 sidecar") {
+		t.Fatalf("legacy package rejection did not report missing outer sidecar: %v", err)
 	}
 }

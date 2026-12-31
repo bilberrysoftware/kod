@@ -58,10 +58,12 @@ rebuilds the Kod docs subsite; Kod does not run a second docs build workflow.
 ## Build and signing prerequisites
 
 Kod requires Go 1.27 or later (`go.mod` declares `go 1.27.0`) so verification
-can use the standard library `crypto/mldsa` package. CI installs OpenSSL 3.5.5
-when the runner does not already provide OpenSSL 3.5+ so hermetic signing tests
-exercise real ML-DSA-87 and P-384 support. Package creation on a signing host
-requires OpenSSL 3.5.5 or later; verification is pure Go and offline. See
+can use the standard library `crypto/mldsa` package. Package creation on a
+signing host requires OpenSSL 3.5.5 or later; verification is pure Go and
+offline. PR CI does not download external binaries or source archives: when the
+GitHub runner lacks OpenSSL 3.5.5+ support, OpenSSL-dependent signing tests skip
+while the hermetic non-signing suite still runs. Run the signing tests locally
+or in an environment with OpenSSL 3.5.5+ before release. See
 [Supply-chain integrity and signing](../supply-chain.md) for the FIPS caveat,
 key environment variables, trust-anchor schema and the supported signature
 algorithms.
