@@ -22,15 +22,17 @@ var unpackToolsCmd = &cobra.Command{
 	Short: "Safely unpacks an offline tools archive for inspection",
 	Long: `Safely unpacks a kod-tools archive into an output directory without executing
 anything. The archive format is detected from its contents (tar.xz, tar.gz, tgz
-or plain tar). Traversal paths, links, special files, duplicate entries and
-unsafe permissions are rejected.`,
+or plain tar). Kod-generated archives are verified before extraction; generic
+external install.sh archives without Kod metadata warn and continue. Traversal
+paths, links, special files, duplicate entries and unsafe permissions are
+rejected.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if unpackToolsPackage == "" {
 			fmt.Println("Error: --package is required")
 			os.Exit(1)
 		}
-		dest, err := internal.UnpackTools(unpackToolsPackage, unpackToolsOutput)
+		dest, err := internal.UnpackToolsWithTrustAnchor(unpackToolsPackage, unpackToolsOutput, trustAnchorPath)
 		if err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)

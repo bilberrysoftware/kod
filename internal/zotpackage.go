@@ -250,13 +250,18 @@ func PackageZot(ctx context.Context, opts ZotPackageOptions) (*ZotPackageResult,
 	if err != nil {
 		return nil, fmt.Errorf("writing Zot SBOM: %w", err)
 	}
+	if _, err := supplychain.WriteSumfile(stageRoot); err != nil {
+		return nil, fmt.Errorf("writing Zot sumfile: %w", err)
+	}
 	if err := writeToolsArchive(ctx, stageRoot, rootName, outputPath, format); err != nil {
 		return nil, err
 	}
-	if err := supplychain.SignSBOMSidecar(outputPath, sbomPath, sbomBytes, opts.SigningKeys, time.Now().UTC()); err != nil {
+	if err := supplychain.SignArchiveArtifacts(outputPath, sbomPath, sbomBytes, opts.SigningKeys, time.Now().UTC()); err != nil {
 		_ = os.Remove(outputPath)
+		_ = os.Remove(outputPath + ".sha256")
+		_ = os.Remove(outputPath + ".sig.json")
 		_ = os.Remove(outputPath + ".sbom.sig.json")
-		return nil, fmt.Errorf("signing Zot SBOM: %w", err)
+		return nil, fmt.Errorf("signing Zot archive: %w", err)
 	}
 	return &ZotPackageResult{OutputPath: outputPath, RootName: rootName, Manifest: manifest}, nil
 }
@@ -328,10 +333,17 @@ func stageZotBinary(ctx context.Context, opts ZotPackageOptions, name, stagedPat
 }
 
 func UnpackZot(packagePath, outputDir string) (string, error) {
+	return UnpackZotWithTrustAnchor(packagePath, outputDir, "")
+}
+
+func UnpackZotWithTrustAnchor(packagePath, outputDir, trustAnchorPath string) (string, error) {
 	if strings.TrimSpace(packagePath) == "" {
 		return "", fmt.Errorf("Zot package path must not be empty")
 	}
 	if _, err := DetectToolsArchive(packagePath); err != nil {
+		return "", err
+	}
+	if _, err := VerifyZotArchive(packagePath, trustAnchorPath); err != nil {
 		return "", err
 	}
 	if outputDir == "" {
@@ -371,10 +383,17 @@ func UnpackZot(packagePath, outputDir string) (string, error) {
 }
 
 func DeployZot(ctx context.Context, packagePath string, opts ZotDeployOptions, stdout, stderr io.Writer) error {
+	return DeployZotWithTrustAnchor(ctx, packagePath, opts, "", stdout, stderr)
+}
+
+func DeployZotWithTrustAnchor(ctx context.Context, packagePath string, opts ZotDeployOptions, trustAnchorPath string, stdout, stderr io.Writer) error {
 	if strings.TrimSpace(packagePath) == "" {
 		return fmt.Errorf("Zot package path must not be empty")
 	}
 	if _, err := DetectToolsArchive(packagePath); err != nil {
+		return err
+	}
+	if _, err := VerifyZotArchive(packagePath, trustAnchorPath); err != nil {
 		return err
 	}
 	tempDir, err := os.MkdirTemp("", "kod-deploy-zot-")

@@ -352,3 +352,9 @@ func VerifySumfileDir(root string, allowMissing bool) (*Sumfile, []string, error
 	}
 	return sumfile, missing, nil
 }
+
+// HashFile returns the SHA-256 hex digest and size of a regular file using
+// streaming I/O.
+func HashFile(path string) (string, int64, error) {
+	return hashFileStreaming(path)
+}

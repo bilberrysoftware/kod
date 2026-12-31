@@ -40,11 +40,11 @@ first.
 - [X] Add --ci flag to not prompt with questions (E.g. skopeo login)
 - [X] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
 - [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm (S07)
-- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci` and `.kodapp` (S07); tools/Zot sidecars remain S10
-- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile (S07); tools/Zot sumfile remains S10
+- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives (S07/S10)
+- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile and tools/Zot sumfiles (S07/S10)
     - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
     - Fail on deploy if the sha doesn't match
-- [ ] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too
+- [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — S10 sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
 
 ### v0.6.0 release - Ease of use enhancements, and OCI support
 

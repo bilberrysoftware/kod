@@ -35,7 +35,8 @@ var deployZotCmd = &cobra.Command{
 	Short: "Safely extracts and runs a Zot package install.sh",
 	Long: `Safely extracts a kod-zot archive to a private temporary directory and runs
 only its validated, regular install.sh script to install, configure and start
-Zot as an Ubuntu systemd service. Kod never invokes sudo automatically; run as
+Zot as an Ubuntu systemd service. Kod-generated Zot archives are verified before
+extraction or execution and missing Kod metadata fails closed. Kod never invokes sudo automatically; run as
 root or with sudo. No downloads are performed by Kod.
 
 Defaults: prefix /usr/local, listen 127.0.0.1:5000, config /etc/zot, data
@@ -47,7 +48,7 @@ Wildcard binds are rejected and non-loopback listen addresses require --htpasswd
 			fmt.Println("Error: --package is required")
 			os.Exit(1)
 		}
-		err := internal.DeployZot(context.Background(), deployZotPackage, internal.ZotDeployOptions{
+		err := internal.DeployZotWithTrustAnchor(context.Background(), deployZotPackage, internal.ZotDeployOptions{
 			Prefix:         deployZotPrefix,
 			Listen:         deployZotListen,
 			Port:           deployZotPort,
@@ -61,7 +62,7 @@ Wildcard binds are rejected and non-loopback listen addresses require --htpasswd
 			ValidityDays:   deployZotValidityDays,
 			RegenerateCert: deployZotRegenerateCert,
 			Upgrade:        deployZotUpgrade,
-		}, os.Stdout, os.Stderr)
+		}, trustAnchorPath, os.Stdout, os.Stderr)
 		if err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)

@@ -22,15 +22,17 @@ var deployToolsCmd = &cobra.Command{
 	Use:   "deploy-tools",
 	Short: "Safely extracts and runs a tools archive install.sh",
 	Long: `Safely extracts a kod-tools archive to a private temporary directory and runs
-only its validated, regular install.sh script. No downloads, sudo or prompts are
-used. Use --prefix to install into a directory other than /usr/local.`,
+only its validated, regular install.sh script. Kod-generated archives are
+verified before extraction or execution; generic external install.sh archives
+without Kod metadata warn and continue. No downloads, sudo or prompts are used.
+Use --prefix to install into a directory other than /usr/local.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if deployToolsPackage == "" {
 			fmt.Println("Error: --package is required")
 			os.Exit(1)
 		}
-		if err := internal.DeployTools(context.Background(), deployToolsPackage, deployToolsPrefix, os.Stdout, os.Stderr); err != nil {
+		if err := internal.DeployToolsWithTrustAnchor(context.Background(), deployToolsPackage, deployToolsPrefix, trustAnchorPath, os.Stdout, os.Stderr); err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}

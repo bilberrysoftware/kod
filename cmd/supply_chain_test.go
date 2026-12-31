@@ -6,11 +6,14 @@ SPDX-License-Identifier: Apache-2.0
 package cmd
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"kod/internal"
 	"kod/internal/supplychain"
 	"kod/internal/testkeys"
 )
@@ -182,4 +185,93 @@ func TestEmitVerificationFailsClosedWithoutToolsOrOutput(t *testing.T) {
 		t.Fatalf("emit printed commands for tampered package: %q", out)
 	}
 	requireEmptyFile(t, logPath, "tampered populate emit")
+}
+
+func TestVerifyCommandToolsAndZotArchives(t *testing.T) {
+	requireOpenSSL(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	toolsBin := filepath.Join(dir, "toolsbin")
+	if err := os.MkdirAll(toolsBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"skopeo", "helm", "helmfile", "kubectl", "oras"} {
+		if err := os.WriteFile(filepath.Join(toolsBin, name), []byte("#!/bin/sh\necho "+name+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	self := filepath.Join(toolsBin, "kod")
+	if err := os.WriteFile(self, []byte("#!/bin/sh\necho kod\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lookPath := func(name string) (string, error) { return filepath.Join(toolsBin, name), nil }
+	toolsPath := filepath.Join(dir, "kod-tools.tar.xz")
+	if _, err := internal.PackageTools(ctx, internal.ToolsPackageOptions{
+		OS: "linux", Arch: "amd64", Local: true, KodVersion: "v0.4.0", Output: toolsPath,
+		LookPath: lookPath, ValidateBinary: func([]byte, string, string) error { return nil },
+		SelfExecutable: func() (string, error) { return self, nil },
+		VersionProbe:   func(_ string, name string) string { return name + "-test" },
+		Fetch:          func(context.Context, string) ([]byte, error) { return nil, os.ErrNotExist },
+	}); err != nil {
+		t.Fatalf("PackageTools failed: %v", err)
+	}
+	oldPath := verifyPackagePath
+	defer func() { verifyPackagePath = oldPath }()
+	verifyPackagePath = toolsPath
+	out, errOut, runErr := captureEmit(t, func() error { verifyCmd.Run(verifyCmd, nil); return nil })
+	if runErr != nil || !strings.Contains(out, "Verified Kod tools archive:") || !strings.Contains(out, "Signature algorithm: p521+ml-dsa87") {
+		t.Fatalf("verify tools output = %q err=%v stderr=%s", out, runErr, errOut)
+	}
+	zotDir := filepath.Join(dir, "zotbin")
+	if err := os.MkdirAll(zotDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"zot", "zli"} {
+		if err := os.WriteFile(filepath.Join(zotDir, name), []byte("#!/bin/sh\necho v2.1.24\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zotLookPath := func(name string) (string, error) { return filepath.Join(zotDir, name), nil }
+	zotPath := filepath.Join(dir, "kod-zot.tar.xz")
+	if _, err := internal.PackageZot(ctx, internal.ZotPackageOptions{
+		Local: true, KodVersion: "v0.4.0", Output: zotPath,
+		LookPath: zotLookPath, ValidateBinary: func([]byte, string, string) error { return nil },
+		Fetch: func(context.Context, string) ([]byte, error) { return nil, os.ErrNotExist },
+	}); err != nil {
+		t.Fatalf("PackageZot failed: %v", err)
+	}
+	verifyPackagePath = zotPath
+	out, errOut, runErr = captureEmit(t, func() error { verifyCmd.Run(verifyCmd, nil); return nil })
+	if runErr != nil || !strings.Contains(out, "Verified Kod zot archive:") || !strings.Contains(out, "Signature algorithm: p521+ml-dsa87") {
+		t.Fatalf("verify Zot output = %q err=%v stderr=%s", out, runErr, errOut)
+	}
+}
+
+func TestVerifyCommandGenericExternalExitsNonZero(t *testing.T) {
+	if os.Getenv("KOD_VERIFY_GENERIC_CHILD") == "1" {
+		verifyPackagePath = os.Getenv("KOD_VERIFY_GENERIC_PACKAGE")
+		verifyCmd.Run(verifyCmd, nil)
+		return
+	}
+	dir := t.TempDir()
+	stage := filepath.Join(dir, "stage")
+	if err := os.MkdirAll(stage, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stage, "install.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(dir, "generic-tools.tgz")
+	if output, err := exec.Command("tar", "-czf", archivePath, "-C", stage, "install.sh").CombinedOutput(); err != nil {
+		t.Fatalf("create generic archive: %v: %s", err, output)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestVerifyCommandGenericExternalExitsNonZero$")
+	cmd.Env = append(os.Environ(), "KOD_VERIFY_GENERIC_CHILD=1", "KOD_VERIFY_GENERIC_PACKAGE="+archivePath)
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("verify command accepted generic external archive: %s", output)
+	}
+	if !strings.Contains(string(output), "Not a Kod-signed archive") {
+		t.Fatalf("verify generic output missing not-signed message: %s", output)
+	}
 }

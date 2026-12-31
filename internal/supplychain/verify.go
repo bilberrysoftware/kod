@@ -394,7 +394,7 @@ func VerifyArchive(archivePath string, opts VerifyOptions) (*VerificationResult,
 	lower := strings.ToLower(archivePath)
 	isKodoci := strings.HasSuffix(lower, ".kodoci")
 	if !isKodoci && !strings.HasSuffix(lower, ".kodpkg") && !strings.HasSuffix(lower, ".kodapp") {
-		return nil, fmt.Errorf("unsupported package type for verification: %s (supported: .kodpkg, .kodoci, .kodapp; tools/Zot verification is S10)", archivePath)
+		return nil, fmt.Errorf("unsupported package type for verification: %s (supported: .kodpkg, .kodoci, .kodapp; use kod verify -p for Kod-generated tools/Zot archives)", archivePath)
 	}
 	result := &VerificationResult{}
 	now := opts.Now

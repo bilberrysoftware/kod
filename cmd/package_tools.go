@@ -37,7 +37,10 @@ downloaded and verified with their upstream SHA-256 checksums. skopeo is resolve
 from the local PATH because upstream does not publish binary release assets, and
 kod uses the running executable when the target platform matches (otherwise a
 target-platform kod from PATH). --local resolves every required tool from PATH
-without network access. --extras adds local-only extra tools.`,
+without network access. --extras adds local-only extra tools. The archive embeds
+an SPDX SBOM and kod-sumfile.json and is written with outer .sha256, archive
+signature and SBOM signature sidecars; --signature-algorithm selects the signing
+scheme.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		signingKeys, signingErr := supplychain.PrepareSigning(packageToolsSignatureAlgorithm)

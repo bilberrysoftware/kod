@@ -22,15 +22,16 @@ var unpackZotCmd = &cobra.Command{
 	Short: "Safely unpacks an offline Zot package for inspection",
 	Long: `Safely unpacks a kod-zot archive into an output directory without executing
 anything. The archive format is detected from its contents (tar.xz, tar.gz, tgz
-or plain tar). Traversal paths, links, special files, duplicate entries and
-unsafe permissions are rejected.`,
+or plain tar). Kod-generated Zot archives are verified before extraction and
+missing Kod metadata fails closed; traversal paths, links, special files,
+duplicate entries and unsafe permissions are rejected.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if unpackZotPackage == "" {
 			fmt.Println("Error: --package is required")
 			os.Exit(1)
 		}
-		dest, err := internal.UnpackZot(unpackZotPackage, unpackZotOutput)
+		dest, err := internal.UnpackZotWithTrustAnchor(unpackZotPackage, unpackZotOutput, trustAnchorPath)
 		if err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)

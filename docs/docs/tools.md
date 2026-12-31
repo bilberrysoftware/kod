@@ -52,9 +52,27 @@ kod-tools-<kod-version>-<os>-<arch>/
     <tool>/
       LICENSE
       NOTICE*
+  sbom/kod-kod-tools-<version>.spdx.json
+  kod-sumfile.json
 ```
 
-Kod 0.5.0 also embeds `sbom/kod-kod-tools-<version>.spdx.json` and writes a signed `<archive>.sbom.sig.json` sidecar using the signature algorithm recorded in `kod-tools.yaml`; see [Supply-chain integrity and signing](supply-chain.md). Sumfile, outer `.sha256` and archive signature support for tools archives are completed in S10.
+Beside the archive Kod writes `<archive>.sha256`, `<archive>.sig.json` and
+`<archive>.sbom.sig.json`; see [Supply-chain integrity and signing](supply-chain.md).
+Kod-generated archives in any existing `--format` (`tar.xz` default, `tar.gz`,
+`tgz`) carry the same metadata and verify as Kod-signed; `.tar.xz` remains the
+standard output.
+
+`unpack-tools` and `deploy-tools` verify the outer `.sha256`, archive signature,
+`kod-sumfile.json`, SBOM signature/schema and recorded signature algorithm before
+extracting or running `install.sh`. A Kod-generated archive with missing,
+malformed or invalid metadata fails closed. A generic external tar-family
+archive containing `install.sh` with no Kod metadata (S02 compatibility) prints
+a warning and continues with safe extraction only; it is not treated as
+Kod-signed. An entirely unmarked `install.sh` archive could be a stripped Kod
+archive and is only warned about, not verified. Any Kod manifest/prefix/sumfile/
+SBOM/sidecar marker forces the strict Kod path with no downgrade. `kod verify -p`
+supports Kod-generated tools archives and reports generic external archives as
+not Kod-signed (non-zero exit).
 
 `kod-tools.yaml` has `format: kod-tools`, `formatVersion: "1"`, a `platform` block, `signatureAlgorithm`, and a `tools` list. Each tool records its name, required flag, exact version, source (`download`, `local`, `self` or `extras`), source URL/checksum where applicable, verification flag, archive path, SHA-256, licence, licence files, warnings and optional signature metadata URLs. Top-level `licences.detected` and `licences.warnings` summarise the bundle.
 

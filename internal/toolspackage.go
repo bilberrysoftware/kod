@@ -325,13 +325,18 @@ func PackageTools(ctx context.Context, opts ToolsPackageOptions) (*ToolsPackageR
 	if err != nil {
 		return nil, fmt.Errorf("writing tools SBOM: %w", err)
 	}
+	if _, err := supplychain.WriteSumfile(stageRoot); err != nil {
+		return nil, fmt.Errorf("writing tools sumfile: %w", err)
+	}
 	if err := writeToolsArchive(ctx, stageRoot, rootName, outputPath, format); err != nil {
 		return nil, err
 	}
-	if err := supplychain.SignSBOMSidecar(outputPath, sbomPath, sbomBytes, opts.SigningKeys, time.Now().UTC()); err != nil {
+	if err := supplychain.SignArchiveArtifacts(outputPath, sbomPath, sbomBytes, opts.SigningKeys, time.Now().UTC()); err != nil {
 		_ = os.Remove(outputPath)
+		_ = os.Remove(outputPath + ".sha256")
+		_ = os.Remove(outputPath + ".sig.json")
 		_ = os.Remove(outputPath + ".sbom.sig.json")
-		return nil, fmt.Errorf("signing tools SBOM: %w", err)
+		return nil, fmt.Errorf("signing tools archive: %w", err)
 	}
 	return &ToolsPackageResult{OutputPath: outputPath, RootName: rootName, Manifest: manifest}, nil
 }
@@ -1461,11 +1466,22 @@ func validateToolsRoot(rootPath string) (*types.ToolsManifest, error) {
 }
 
 func UnpackTools(packagePath, outputDir string) (string, error) {
+	return UnpackToolsWithTrustAnchor(packagePath, outputDir, "")
+}
+
+func UnpackToolsWithTrustAnchor(packagePath, outputDir, trustAnchorPath string) (string, error) {
 	if strings.TrimSpace(packagePath) == "" {
 		return "", fmt.Errorf("tools package path must not be empty")
 	}
 	if _, err := DetectToolsArchive(packagePath); err != nil {
 		return "", err
+	}
+	integrity, err := VerifyToolsArchive(packagePath, trustAnchorPath)
+	if err != nil {
+		return "", err
+	}
+	for _, warning := range integrity.Warnings {
+		fmt.Println(warning)
 	}
 	if outputDir == "" {
 		outputDir = "."
@@ -1504,11 +1520,22 @@ func UnpackTools(packagePath, outputDir string) (string, error) {
 }
 
 func DeployTools(ctx context.Context, packagePath, prefix string, stdout, stderr io.Writer) error {
+	return DeployToolsWithTrustAnchor(ctx, packagePath, prefix, "", stdout, stderr)
+}
+
+func DeployToolsWithTrustAnchor(ctx context.Context, packagePath, prefix, trustAnchorPath string, stdout, stderr io.Writer) error {
 	if strings.TrimSpace(packagePath) == "" {
 		return fmt.Errorf("tools package path must not be empty")
 	}
 	if _, err := DetectToolsArchive(packagePath); err != nil {
 		return err
+	}
+	integrity, err := VerifyToolsArchive(packagePath, trustAnchorPath)
+	if err != nil {
+		return err
+	}
+	for _, warning := range integrity.Warnings {
+		fmt.Fprintln(stderr, warning)
 	}
 	tempDir, err := os.MkdirTemp("", "kod-deploy-tools-")
 	if err != nil {

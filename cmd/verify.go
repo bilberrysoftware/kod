@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"kod/internal"
 	"kod/internal/supplychain"
 
 	"github.com/spf13/cobra"
@@ -21,8 +22,10 @@ var verifyCmd = &cobra.Command{
 	Use:   "verify",
 	Short: "Verifies a signed Kod package without modifying it",
 	Args:  cobra.NoArgs,
-	Long: `Verifies the integrity and signatures of a .kodpkg, .kodoci or .kodapp package
-without unpacking it to an output directory or modifying any input file.
+	Long: `Verifies the integrity and signatures of a .kodpkg, .kodoci, .kodapp or
+Kod-generated tools/Zot archive without unpacking it to an output directory or
+modifying any input file. Generic external tools archives without Kod metadata
+are reported as not Kod-signed and exit non-zero.
 
 Verification is fail-closed: the outer .sha256 sidecar, archive signature,
 internal kod-sumfile.json, SBOM signature and SBOM validity are all required.
@@ -31,7 +34,8 @@ against the signed statement and trust anchor. A trust anchor must be provided
 with --trust-anchor or KOD_TRUST_ANCHOR_FILE; there is no built-in anchor and
 no legacy/unsigned acceptance mode.
 
-Tools and Zot archive verification is completed in S10.`,
+Tools and Zot archive verification covers Kod-generated archives; generic
+external tools archives are reported as not Kod-signed.`,
 	Example: `  kod verify -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg --trust-anchor ./kod-trust-anchor.yaml
   kod verify -p /tmp/kod-demo-1.0.0-linux-amd64.kodoci --trust-anchor ./kod-trust-anchor.yaml
   kod verify -p /tmp/kod-demo-1.0.0-linux-amd64.kodapp --trust-anchor ./kod-trust-anchor.yaml`,
@@ -39,6 +43,34 @@ Tools and Zot archive verification is completed in S10.`,
 		if strings.TrimSpace(verifyPackagePath) == "" {
 			fmt.Println("Error: -p/--package is required")
 			os.Exit(1)
+		}
+		lower := strings.ToLower(strings.TrimSpace(verifyPackagePath))
+		if strings.HasSuffix(lower, ".tar.xz") || strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".tgz") || strings.HasSuffix(lower, ".tar") {
+			toolResult, err := internal.VerifyToolArchiveAuto(verifyPackagePath, trustAnchorPath)
+			if err != nil {
+				fmt.Println("Error:", err)
+				os.Exit(1)
+			}
+			if toolResult.GenericExternal {
+				fmt.Println("Not a Kod-signed archive:", verifyPackagePath)
+				for _, warning := range toolResult.Warnings {
+					fmt.Println(warning)
+				}
+				os.Exit(1)
+			}
+			fmt.Println("Verified Kod", toolResult.Kind, "archive:", verifyPackagePath)
+			fmt.Println("Signature algorithm:", toolResult.Algorithm)
+			fmt.Println("Outer SHA-256 sidecar: verified")
+			fmt.Println("Internal sumfile: verified")
+			fmt.Println("Archive signature: verified")
+			fmt.Println("SBOM signature: verified")
+			fmt.Println("SBOM validation: passed")
+			if toolResult.Signer != nil {
+				fmt.Println("Signer identity:", toolResult.Signer.Identity)
+				fmt.Println("Signature tier:", toolResult.Signer.Tier)
+			}
+			fmt.Println("Done.")
+			return
 		}
 		result, err := supplychain.VerifyArchive(verifyPackagePath, supplychain.VerifyOptions{TrustAnchorPath: trustAnchorPath})
 		if err != nil {

@@ -76,11 +76,35 @@ func verifyArchiveSBOMSidecar(t *testing.T, archivePath, manifestName string) {
 	if signer.Tier != supplychain.DefaultSignatureAlgorithm {
 		t.Fatalf("SBOM sidecar tier = %q", signer.Tier)
 	}
-	if _, err := os.Stat(archivePath + ".sha256"); !os.IsNotExist(err) {
-		t.Fatalf("S07 tools/Zot output must not include outer .sha256 sidecar")
+	if present, err := supplychain.VerifySHA256Sidecar(archivePath); err != nil || !present {
+		t.Fatalf("outer .sha256 sidecar missing or invalid: present=%v err=%v", present, err)
 	}
-	if _, err := os.Stat(archivePath + ".sig.json"); !os.IsNotExist(err) {
-		t.Fatalf("S07 tools/Zot output must not include archive signature sidecar")
+	if _, _, err := supplychain.VerifySumfileDir(root, false); err != nil {
+		t.Fatalf("sumfile verification failed: %v", err)
+	}
+	archiveSig, err := os.ReadFile(archivePath + ".sig.json")
+	if err != nil {
+		t.Fatalf("missing archive signature sidecar: %v", err)
+	}
+	archiveHash, archiveSize, err := supplychain.HashFile(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archiveSigner, err := supplychain.VerifyEnvelopeWithSubject(archiveSig, archiveHash, uint64(archiveSize), filepath.Base(archivePath), supplychain.SubjectTypeArchive, anchor, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("archive signature verification failed: %v", err)
+	}
+	if archiveSigner.Tier != supplychain.DefaultSignatureAlgorithm {
+		t.Fatalf("archive signature tier = %q", archiveSigner.Tier)
+	}
+	var integrityErr error
+	if manifestName == "kod-tools.yaml" {
+		_, integrityErr = VerifyToolsArchive(archivePath, os.Getenv(supplychain.EnvTrustAnchorFile))
+	} else {
+		_, integrityErr = VerifyZotArchive(archivePath, os.Getenv(supplychain.EnvTrustAnchorFile))
+	}
+	if integrityErr != nil {
+		t.Fatalf("shared integrity verification failed: %v", integrityErr)
 	}
 }
 

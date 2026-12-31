@@ -141,13 +141,24 @@ exact inner `.kodpkg` without sidecars and warns that the extracted inner
 package is not standalone verifiable or deployable under the fail-closed
 policy; use the `.kodoci` or re-sign the inner package from a trusted source.
 
-`kod package-tools` and `kod package-zot` embed an SBOM and write only
-`<archive>.sbom.sig.json` in 0.5.0. Sumfile, outer `.sha256`, archive signature
-and tools/Zot deploy/unpack verification are completed in S10 using the same
-formats.
+`kod package-tools` and `kod package-zot` now also write `kod-sumfile.json`,
+outer `<archive>.sha256` and the archive signature using the same S07 formats.
+`unpack-tools`, `deploy-tools`, `unpack-zot` and `deploy-zot` verify all
+artefacts before extraction or `install.sh` execution; `kod verify -p` supports
+Kod-generated tools/Zot archives. Zot always requires Kod metadata and fails
+closed if missing. Generic external tools archives containing `install.sh` with
+no Kod metadata (the S02 compatibility case) warn and continue with safe
+extraction only, are never treated as Kod-signed, and are reported as not
+Kod-signed by `kod verify -p` (non-zero). An entirely unmarked `install.sh`
+archive could be a stripped Kod archive and is only warned about, not verified.
+Any Kod manifest/prefix/sumfile/SBOM/sidecar marker forces the strict Kod path
+with no downgrade. Packaging still supports the existing S02/S03 `--format`
+values; every Kod-generated tools/Zot archive carries the same metadata and
+verifies, with `.tar.xz` as the standard output.
 
 `kod verify -p FILE` performs read-only verification and reports the algorithm,
-sidecar, archive signature, signer, sumfile and SBOM checks. `kod deploy`,
+sidecar, archive signature, signer, sumfile and SBOM checks. It supports
+`.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives. `kod deploy`,
 `kod destroy`, `kod unpack`, `kod populate`, `kod oci inspect`, `kod oci unpack`,
 `kod oci pack` and `kod oci push` verify inputs before mutation. With
 `--output-commands-only`, verification is pure-Go and read-only before any

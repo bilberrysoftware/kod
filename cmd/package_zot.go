@@ -32,7 +32,10 @@ licence metadata. No certificates, private keys or credentials are included.
 
 By default the pinned upstream binaries are downloaded and verified with the
 upstream SHA-256 checksums. --local resolves zot and zli from local PATH without
-network access; --zot/--zli use explicit local ELF linux-amd64 paths.`,
+network access; --zot/--zli use explicit local ELF linux-amd64 paths. The archive
+embeds an SPDX SBOM and kod-sumfile.json and is written with outer .sha256,
+archive signature and SBOM signature sidecars; --signature-algorithm selects the
+signing scheme.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		signingKeys, signingErr := supplychain.PrepareSigning(packageZotSignatureAlgorithm)

@@ -68,17 +68,19 @@ unchanged.
 | `destroy` | `-n/--namespace` | no | `default` | Valid Kubernetes namespace name; rejected when explicitly set for Helmfile packages |
 | `destroy` | `-f/--values` | no, repeatable | none | Existing regular Helmfile state-values override files |
 | `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint; input is verified before extraction |
-| `verify` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp`; read-only fail-closed verification; tools/Zot verification is S10 |
+| `verify` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci`, `.kodapp` or Kod-generated tools/Zot archive; read-only fail-closed verification; generic external tools archives report not Kod-signed and exit non-zero |
 | `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
 
 The root persistent `--trust-anchor FILE` (or `KOD_TRUST_ANCHOR_FILE`) is required
-for package verification. Signing commands (`package`, `package-tools`,
+for Kod package/archive verification. Signing commands (`package`, `package-tools`,
 `package-zot`, `populate`) require `KOD_SIGNING_IDENTITY` and the key path
 environment variables for the selected algorithm; key values/passphrases are
 never accepted in arguments or environment values. Package-consuming commands
 verify before mutation and `--output-commands-only` performs pure-Go read-only
-verification with zero subprocesses. There is no `--allow-legacy`,
-`KOD_ALLOW_LEGACY` or `--require-signatures` flag; see
+verification with zero subprocesses. `unpack-tools`/`deploy-tools` warn and
+continue only for completely unmarked generic external `install.sh` archives;
+`unpack-zot`/`deploy-zot` always require Kod metadata. There is no
+`--allow-legacy`, `KOD_ALLOW_LEGACY` or `--require-signatures` flag; see
 [Supply-chain integrity and signing](../supply-chain.md).
 
 `deploy` and `populate` do not have `--json`; the only current `--json` option is

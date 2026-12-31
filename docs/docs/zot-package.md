@@ -31,9 +31,21 @@ kod-zot-<kod-version>-linux-amd64/
   bin/zli
   config/zot-config.json.template
   licences/zot/LICENSE
+  sbom/kod-kod-zot-<version>.spdx.json
+  kod-sumfile.json
 ```
 
-Kod 0.5.0 also embeds `sbom/kod-kod-zot-<version>.spdx.json` and writes a signed `<archive>.sbom.sig.json` sidecar using the signature algorithm recorded in `kod-zot.yaml`; see [Supply-chain integrity and signing](supply-chain.md). Sumfile, outer `.sha256` and archive signature support for Zot archives are completed in S10.
+Beside the archive Kod writes `<archive>.sha256`, `<archive>.sig.json` and
+`<archive>.sbom.sig.json`; see [Supply-chain integrity and signing](supply-chain.md).
+Kod-generated Zot archives in any existing `--format` carry the same metadata
+and verify as Kod-signed; `.tar.xz` remains the standard output.
+
+`unpack-zot` and `deploy-zot` verify the outer `.sha256`, archive signature,
+`kod-sumfile.json`, SBOM signature/schema and recorded signature algorithm before
+extracting or running `install.sh`. Zot archives always require `kod-zot.yaml`
+and `kod-zot-` metadata; there is no generic external Zot fallback, and missing
+or invalid metadata fails closed. `kod verify -p` supports Kod-generated Zot
+archives.
 
 `kod-zot.yaml` records the pinned Zot version, server/CLI source URLs and checksums, verification flags, binary SHA-256 values, default config paths and licence metadata. No certificates, private keys, htpasswd files or credentials are included.
 
