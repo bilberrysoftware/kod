@@ -44,13 +44,15 @@ func toolArchiveMarkersAndKind(archivePath string) (*supplychain.ToolArchiveMark
 		return nil, "", false, err
 	}
 	base := filepath.Base(archivePath)
+	rootTools := strings.HasPrefix(markers.Root, "kod-tools-")
+	rootZot := strings.HasPrefix(markers.Root, "kod-zot-")
 	kodLooking := markers.HasToolsManifest || markers.HasZotManifest || markers.HasSumfile || markers.HasSBOM || toolArchiveHasSidecar(archivePath) ||
-		strings.HasPrefix(base, "kod-tools-") || strings.HasPrefix(base, "kod-zot-")
+		strings.HasPrefix(base, "kod-tools-") || strings.HasPrefix(base, "kod-zot-") || rootTools || rootZot
 	kind := ""
 	switch {
-	case markers.HasZotManifest || strings.HasPrefix(base, "kod-zot-"):
+	case markers.HasZotManifest || strings.HasPrefix(base, "kod-zot-") || rootZot:
 		kind = "zot"
-	case markers.HasToolsManifest || strings.HasPrefix(base, "kod-tools-"):
+	case markers.HasToolsManifest || strings.HasPrefix(base, "kod-tools-") || rootTools:
 		kind = "tools"
 	}
 	return markers, kind, kodLooking, nil

@@ -194,12 +194,12 @@ func TestS10KodLookingArchiveMissingMetadataFailsClosed(t *testing.T) {
 	if _, err := UnpackTools(archivePath, t.TempDir()); err == nil {
 		t.Fatal("Kod-looking archive without metadata unpacked")
 	}
-	// A stripped Kod archive renamed to a generic filename is only warned about
-	// under the approved S02 compatibility policy.
+	// A truly unmarked archive (no Kod root prefix, manifest, sumfile, SBOM or
+	// sidecars) is only warned about under the approved S02 compatibility policy.
 	genericName := filepath.Join(dir, "renamed-tools.tar.xz")
-	if err := os.WriteFile(genericName, mustRead(t, archivePath), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	makeS10TarXzWithEntries(t, genericName, map[string]string{
+		"my-tools/install.sh": "#!/bin/sh\nexit 0\n",
+	})
 	result, err := VerifyToolsArchive(genericName, "")
 	if err != nil || !result.GenericExternal {
 		t.Fatalf("unmarked generic archive policy changed: %#v, %v", result, err)
@@ -225,15 +225,6 @@ func TestS10ZotMissingMetadataFailsClosed(t *testing.T) {
 	if _, err := UnpackZot(archivePath, t.TempDir()); err == nil {
 		t.Fatal("Zot archive without metadata unpacked")
 	}
-}
-
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
 }
 
 func TestS10VerifyToolArchiveAutoKinds(t *testing.T) {
@@ -358,5 +349,59 @@ func TestS10KodGeneratedAlternateFormatsAndSHA256Sum(t *testing.T) {
 		if _, err := VerifyZotArchive(outPath, anchor); err != nil {
 			t.Fatalf("VerifyZotArchive(%s) failed: %v", format, err)
 		}
+	}
+}
+
+func makeS10TarXzWithEntries(t *testing.T, archivePath string, entries map[string]string) {
+	t.Helper()
+	stage := t.TempDir()
+	for name, content := range entries {
+		full := filepath.Join(stage, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(name, "install.sh") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(full, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("tar", "-cJf", archivePath, "-C", stage, ".")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("create tar.xz fixture: %v: %s", err, output)
+	}
+}
+
+func TestS10RootPrefixDetectionStrictUnderCustomFilename(t *testing.T) {
+	dir := t.TempDir()
+	toolsArchive := filepath.Join(dir, "custom.tar.xz")
+	makeS10TarXzWithEntries(t, toolsArchive, map[string]string{
+		"kod-tools-v0.4.0-linux-amd64/install.sh": "#!/bin/sh\nexit 0\n",
+	})
+	if result, err := VerifyToolsArchive(toolsArchive, ""); err == nil || result != nil {
+		t.Fatalf("internally Kod-prefixed stripped tools archive treated as generic: %#v, %v", result, err)
+	}
+	if result, err := VerifyToolArchiveAuto(toolsArchive, ""); err == nil || result != nil {
+		t.Fatalf("auto detection treated internally Kod-prefixed stripped tools archive as generic: %#v, %v", result, err)
+	}
+	zotArchive := filepath.Join(dir, "custom-zot.tar.xz")
+	makeS10TarXzWithEntries(t, zotArchive, map[string]string{
+		"kod-zot-v0.4.0-linux-amd64/install.sh": "#!/bin/sh\nexit 0\n",
+	})
+	if result, err := VerifyZotArchive(zotArchive, ""); err == nil || result != nil {
+		t.Fatalf("internally Kod-prefixed stripped Zot archive accepted: %#v, %v", result, err)
+	}
+	mixedArchive := filepath.Join(dir, "mixed.tar.xz")
+	makeS10TarXzWithEntries(t, mixedArchive, map[string]string{
+		"kod-tools-v0.4.0-linux-amd64/install.sh": "#!/bin/sh\nexit 0\n",
+		"other/file.txt": "other",
+	})
+	if _, err := supplychain.ScanToolArchiveMarkers(mixedArchive); err == nil || !strings.Contains(err.Error(), "multiple top-level directories") {
+		t.Fatalf("mixed-root archive marker scan error = %v; expected rejection", err)
+	}
+	if _, err := VerifyToolsArchive(mixedArchive, ""); err == nil {
+		t.Fatal("mixed-root archive verified")
 	}
 }

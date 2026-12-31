@@ -16,6 +16,7 @@ import (
 // ToolArchiveMarkers describes Kod/tools metadata found by scanning archive
 // entry names without extracting or trusting file contents.
 type ToolArchiveMarkers struct {
+	Root             string
 	HasToolsManifest bool
 	HasZotManifest   bool
 	HasSumfile       bool
@@ -27,6 +28,8 @@ type ToolArchiveMarkers struct {
 // It does not extract files or parse package contents.
 func ScanToolArchiveMarkers(archivePath string) (*ToolArchiveMarkers, error) {
 	markers := &ToolArchiveMarkers{}
+	topDirs := map[string]bool{}
+	hasRootFile := false
 	err := streamTar(archivePath, func(name string, header *tar.Header, reader io.Reader) error {
 		clean, err := cleanArchivePath(name)
 		if err != nil {
@@ -34,6 +37,11 @@ func ScanToolArchiveMarkers(archivePath string) (*ToolArchiveMarkers, error) {
 		}
 		if clean == "" {
 			return nil
+		}
+		if idx := strings.Index(clean, "/"); idx > 0 {
+			topDirs[clean[:idx]] = true
+		} else {
+			hasRootFile = true
 		}
 		base := path.Base(clean)
 		switch base {
@@ -55,6 +63,14 @@ func ScanToolArchiveMarkers(archivePath string) (*ToolArchiveMarkers, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if len(topDirs) > 1 && !hasRootFile {
+		return nil, fmt.Errorf("archive contains multiple top-level directories")
+	}
+	if len(topDirs) == 1 && !hasRootFile {
+		for root := range topDirs {
+			markers.Root = root
+		}
 	}
 	return markers, nil
 }
