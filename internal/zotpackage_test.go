@@ -288,7 +288,7 @@ func TestZotInstallScriptCertificateLifecycle(t *testing.T) {
 	writeFakeInstallerCommand(t, fakeBin, "useradd", "#!/bin/sh\nexit 0\n")
 	writeFakeInstallerCommand(t, fakeBin, "userdel", "#!/bin/sh\nexit 0\n")
 	writeFakeInstallerCommand(t, fakeBin, "groupdel", "#!/bin/sh\nexit 0\n")
-	writeFakeInstallerCommand(t, fakeBin, "runuser", "#!/bin/sh\nshift 3\ntest -r \"${2:-}\"\n")
+	writeFakeInstallerCommand(t, fakeBin, "runuser", "#!/bin/sh\nshift 3\ntest -r \"${3:-}\"\n")
 	writeFakeInstallerCommand(t, fakeBin, "hostname", "#!/bin/sh\nif [ \"${1:-}\" = \"-f\" ]; then echo zot-test.example.test; else echo zot-test; fi\n")
 	systemctlLog := filepath.Join(rootDir, "systemctl.log")
 	writeFakeInstallerCommand(t, fakeBin, "systemctl", "#!/bin/sh\necho \"$*\" >> \""+systemctlLog+"\"\nexit 0\n")
@@ -379,6 +379,70 @@ func TestZotInstallScriptCertificateLifecycle(t *testing.T) {
 	}
 	if got := certFingerprint(t, filepath.Join(tlsDir, "server.crt")); got != fingerprint {
 		t.Fatal("certificate changed on a valid second install")
+	}
+
+	customDir := filepath.Join(rootDir, "custom")
+	if err := os.MkdirAll(customDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	customCert := filepath.Join(customDir, "operator.crt")
+	customKey := filepath.Join(customDir, "operator.key")
+	certBytes, err := os.ReadFile(filepath.Join(tlsDir, "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyBytes, err := os.ReadFile(filepath.Join(tlsDir, "server.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(customCert, certBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(customKey, keyBytes, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runInstall("--cert", customCert, "--key", customKey, "--upgrade")
+	if err != nil {
+		t.Fatalf("custom certificate install failed: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "Generated ECDSA P-521") || strings.Contains(out, "Reusing existing managed") {
+		t.Fatalf("custom certificate should not be regenerated/reused: %s", out)
+	}
+	configData, err = os.ReadFile(filepath.Join(configDir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(configData, &config); err != nil {
+		t.Fatal(err)
+	}
+	tlsBlock := config["http"].(map[string]any)["tls"].(map[string]any)
+	if tlsBlock["cert"] != customCert || tlsBlock["key"] != customKey {
+		t.Fatalf("custom certificate paths not used: %#v", tlsBlock)
+	}
+	if err := os.Chmod(customKey, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	worldOut, worldErr := runInstall("--cert", customCert, "--key", customKey, "--upgrade")
+	if worldErr == nil || !strings.Contains(worldOut, "world-readable") {
+		t.Fatalf("expected world-readable custom key refusal, got %v\n%s", worldErr, worldOut)
+	}
+	if err := os.Chmod(customKey, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	mismatchKey := filepath.Join(customDir, "mismatch.key")
+	mismatchCert := filepath.Join(customDir, "mismatch.crt")
+	if out, err := exec.Command("openssl", "ecparam", "-name", "secp521r1", "-genkey", "-noout", "-out", mismatchKey).CombinedOutput(); err != nil {
+		t.Fatalf("generating mismatch key failed: %v %s", err, out)
+	}
+	if out, err := exec.Command("openssl", "req", "-x509", "-new", "-key", mismatchKey, "-sha512", "-days", "1", "-subj", "/CN=other.example", "-addext", "subjectAltName=DNS:other.example", "-out", mismatchCert).CombinedOutput(); err != nil {
+		t.Fatalf("generating mismatch cert failed: %v %s", err, out)
+	}
+	if err := os.Chmod(mismatchKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sanOut, sanErr := runInstall("--cert", mismatchCert, "--key", mismatchKey, "--upgrade")
+	if sanErr == nil || !strings.Contains(sanOut, "does not cover the required SANs") {
+		t.Fatalf("expected SAN mismatch refusal, got %v\n%s", sanErr, sanOut)
 	}
 
 	if err := os.WriteFile(filepath.Join(configDir, "config.json"), []byte("{}\n"), 0o640); err != nil {
