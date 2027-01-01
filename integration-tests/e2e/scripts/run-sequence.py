@@ -332,6 +332,17 @@ class Runner:
                         note(f"create namespace {ns}: rc={rc}")
                         if rc != 0:
                             return False, f"creating namespace {ns} failed: {out.strip()}", round(time.monotonic() - start, 3)
+                # The namespace controller creates the default ServiceAccount
+                # asynchronously; wait for it before applying the pull secret.
+                sa_ready = False
+                for _ in range(60):
+                    rc, _ = self.capture([self.kubectl, "-n", ns, "get", "serviceaccount", "default"], timeout=30)
+                    if rc == 0:
+                        sa_ready = True
+                        break
+                    time.sleep(1)
+                if not sa_ready:
+                    return False, f"default ServiceAccount did not appear in namespace {ns}", round(time.monotonic() - start, 3)
                 # Build the secret YAML from the Docker auth file without logging it.
                 rc, yaml_doc = self.capture(
                     [
