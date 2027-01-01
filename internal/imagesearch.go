@@ -206,40 +206,8 @@ func FindContainerImagesByImageTagSearch(chartDef types.HelmChart, parentPath st
 					}
 
 					// Check for imagePullSecrets under here too
-					ipsh := types.SecretHint{}
-					ipsh.PackagedSecrets = []types.SecretReference{}
-					ipsEl := el["imagePullSecrets"]
-					if ipsEl != nil {
-						// Option 1. It's an array of strings as per K8s specification
-						// This is if it has a value specified. It will be an empty interface{} if blank (which is the norm)
-						if reflect.TypeOf(ipsEl) == reflect.TypeOf([]string{}) {
-							ips := ipsEl.([]string)
-							for _, secretRef := range ips {
-								ipsh.PackagedSecrets = append(ipsh.PackagedSecrets, types.SecretReference{Name: secretRef})
-							}
-							//} else {
-							//	hints.ImagePullSecrets.PackagedSecrets = []string{}
-							ipsh.SecretArrayPath = valuePath + ".imagePullSecrets"
-							hints.ImagePullSecrets = append(hints.ImagePullSecrets, ipsh)
-						}
-						// Option 2. It's a single secret name with an enabling flag
-						// Ensure type is map[string]interface{}{}, otherwise check for 'enabled' boolean and 'name'(which may not exist) - NiFiKop operator
-						if reflect.TypeOf(ipsEl) == reflect.TypeOf(map[string]interface{}{}) {
-							ipsNonArray := ipsEl.(map[string]interface{})
-
-							nameEl := ipsNonArray["name"]
-							if nameEl != nil {
-								ipsh.PackagedSecrets = append(ipsh.PackagedSecrets, types.SecretReference{Name: nameEl.(string)})
-							}
-							ipsh.SecretNamePath = valuePath + ".imagePullSecrets.name"
-
-							enabledEl := ipsNonArray["enabled"]
-							if enabledEl != nil {
-								ipsh.EnabledFlagPath = valuePath + ".imagePullSecrets.enabled"
-							}
-
-							hints.ImagePullSecrets = append(hints.ImagePullSecrets, ipsh)
-						}
+					if ipsEl := el["imagePullSecrets"]; ipsEl != nil {
+						AppendImagePullSecretsHint(ipsEl, valuePath+".imagePullSecrets", hints)
 					}
 				} else {
 					// Otherwise, process sub keys (depth first search

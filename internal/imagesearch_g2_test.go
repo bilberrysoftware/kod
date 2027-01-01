@@ -32,6 +32,13 @@ func TestStrimziDefaultImageConventionDetection(t *testing.T) {
 			t.Fatalf("expected Strimzi defaultImage* hint paths, got %#v", hint)
 		}
 	}
+	if len(result.HintsFile.ImagePullSecrets) != 1 || result.HintsFile.ImagePullSecrets[0].SecretArrayPath != "image.imagePullSecrets" {
+		t.Fatalf("expected image.imagePullSecrets object-list hint, got %#v", result.HintsFile.ImagePullSecrets)
+	}
+	secrets := result.HintsFile.ImagePullSecrets[0].PackagedSecrets
+	if len(secrets) != 1 || secrets[0].Name != "kod-zot-pull" {
+		t.Fatalf("expected kod-zot-pull in imagePullSecrets hint, got %#v", secrets)
+	}
 }
 
 func TestGlobalImageRegistryOverrideDetection(t *testing.T) {
