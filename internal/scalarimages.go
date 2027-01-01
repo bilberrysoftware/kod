@@ -48,27 +48,39 @@ func FindContainerImagesByHubTagScalarImage(chartDef types.HelmChart, parentPath
 		return nil
 	}
 	root := *valuesMap
-	rootHub := imageValueAsString(root["hub"])
-	rootTag := imageValueAsString(root["tag"])
+	rootHub := hubTagScalarValue(root["hub"])
+	rootTag := hubTagScalarValue(root["tag"])
 	if global, ok := root["global"].(map[string]interface{}); ok {
 		if rootHub == "" {
-			rootHub = imageValueAsString(global["hub"])
+			rootHub = hubTagScalarValue(global["hub"])
 		}
 		if rootTag == "" {
-			rootTag = imageValueAsString(global["tag"])
+			rootTag = hubTagScalarValue(global["tag"])
 		}
 	}
 	return walkHubTagScalarImages(chartDef, parentPath, valuesMap, rootHub, rootTag, containers, hints)
 }
 
+// hubTagScalarValue accepts only scalar hub/tag values. Charts may use the same
+// key names for structured values (for example Traefik's hub and oci_meta
+// image maps); those must not be inherited as hub/tag strings.
+func hubTagScalarValue(value interface{}) string {
+	switch value.(type) {
+	case string, float64, float32, int, int64:
+		return imageValueAsString(value)
+	default:
+		return ""
+	}
+}
+
 func walkHubTagScalarImages(chartDef types.HelmChart, parentPath string, valuesMap *map[string]interface{}, inheritedHub, inheritedTag string, containers *[]types.ContainerImage, hints *types.HintsFile) error {
 	values := *valuesMap
 	hub := inheritedHub
-	if currentHub := imageValueAsString(values["hub"]); currentHub != "" {
+	if currentHub := hubTagScalarValue(values["hub"]); currentHub != "" {
 		hub = currentHub
 	}
 	tag := inheritedTag
-	if currentTag := imageValueAsString(values["tag"]); currentTag != "" {
+	if currentTag := hubTagScalarValue(values["tag"]); currentTag != "" {
 		tag = currentTag
 	}
 	if imageEl, exists := values["image"]; exists {

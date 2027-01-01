@@ -7,3 +7,26 @@ deployment:
   imagePullSecrets: []
 global:
   imagePullSecrets: []
+  azure:
+    enabled: false
+    images:
+      proxy:
+        image: traefik
+        tag: latest
+        registry: docker.io/library
+      hub:
+        image: traefik-hub
+        tag: latest
+        registry: ghcr.io/traefik
+hub:
+  enabled: false
+  token: ""
+oci_meta:
+  enabled: false
+  images:
+    proxy:
+      image: traefik
+      tag: latest
+    hub:
+      image: traefik-hub
+      tag: latest
