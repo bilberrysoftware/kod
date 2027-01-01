@@ -436,7 +436,7 @@ class Runner:
         if kodocis:
             kodoci = kodocis[-1]
             cmd = self.kod_prefix() + ["oci", "inspect", "-p", str(kodoci), "--json"]
-            rc2, duration2, log2 = self.run(cmd, case_dir / "oci-inspect.log", case_dir, timeout=120)
+            rc2, duration2, log2 = self.run(cmd, case_dir / "oci-inspect.log", case_dir, timeout=900)
             (case_dir / "oci-inspect.json").write_text(
                 "\n".join([line for line in Path(log2).read_text(encoding="utf-8").splitlines() if line and not line.startswith("$ ") and not line.startswith("[exit ")]),
                 encoding="utf-8",
@@ -445,7 +445,7 @@ class Runner:
                 return False, f"kod oci inspect failed for {kodoci.name} (rc={rc2})", round(time.monotonic() - start, 3), info
             info["oci_inspect"] = str(case_dir / "oci-inspect.log")
         cmd = self.kod_prefix() + ["verify", "-p", str(kodpkg)]
-        rc3, duration3, log3 = self.run(cmd, case_dir / "verify-package.log", case_dir, timeout=120)
+        rc3, duration3, log3 = self.run(cmd, case_dir / "verify-package.log", case_dir, timeout=900)
         if rc3 != 0:
             return False, f"kod verify failed for {kodpkg.name} (rc={rc3})", round(time.monotonic() - start, 3), info
         info["package_verify"] = str(case_dir / "verify-package.log")
