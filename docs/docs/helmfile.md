@@ -160,7 +160,7 @@ Helm plugins during deploy.
 - `-f/--values` files are passed as `helmfile sync --state-values-file` in
   command-line order; see [Overrides](#overrides).
 - `-r`, `-j`, `-s`, `--create-secret`, `--no-digests`, `--no-install`,
-  `--cleanup`, `--os`/`--arch` and `--allow-latest-tag` keep their existing
+  `--cleanup`, `--os`/`--arch`, `--allow-latest-tag` and `--resolve-latest-tag` keep their existing
   roles.
 - The preserved Helmfile remains authoritative for release order, `needs`,
   conditions, namespaces and release values.

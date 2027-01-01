@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package internal
@@ -88,13 +88,14 @@ type OCIInspectManifest struct {
 }
 
 type OCIInspectResult struct {
-	Valid     bool               `json:"valid"`
-	Package   OCIInspectPackage  `json:"package"`
-	Format    OCIInspectFormat   `json:"format"`
-	Layer     OCIInspectLayer    `json:"layer"`
-	Manifest  OCIInspectManifest `json:"manifest"`
-	LayoutTag string             `json:"layoutTag"`
-	Created   string             `json:"created"`
+	Valid              bool               `json:"valid"`
+	SignatureAlgorithm string             `json:"signatureAlgorithm,omitempty"`
+	Package            OCIInspectPackage  `json:"package"`
+	Format             OCIInspectFormat   `json:"format"`
+	Layer              OCIInspectLayer    `json:"layer"`
+	Manifest           OCIInspectManifest `json:"manifest"`
+	LayoutTag          string             `json:"layoutTag"`
+	Created            string             `json:"created"`
 }
 
 func InspectOCIKodoci(kodociPath string) (OCIInspectResult, error) {
@@ -105,7 +106,8 @@ func InspectOCIKodoci(kodociPath string) (OCIInspectResult, error) {
 	}
 	layer := summary.Info.Manifest.Layers[0]
 	result = OCIInspectResult{
-		Valid: true,
+		Valid:              true,
+		SignatureAlgorithm: summary.Info.Manifest.Annotations["com.bilberrysoftware.kod.signature.algorithm"],
 		Package: OCIInspectPackage{
 			Name:               summary.Info.PackageName,
 			Version:            summary.Info.PackageVersion,
@@ -387,8 +389,9 @@ func runOras(args []string) (string, error) {
 	output.NoEchoToStdOut = true
 	orasExec.Stdout = &output
 	orasExec.Stderr = &output
+	ConfigureCommand(orasExec)
 	if err := orasExec.Run(); err != nil {
-		return output.String(), fmt.Errorf("%v: %s", err, strings.TrimSpace(output.String()))
+		return output.String(), WrapCIError(fmt.Errorf("%v: %s", err, strings.TrimSpace(output.String())), "preconfigure ORAS login or --registry-config before running with --ci (passwords are never passed on the command line)")
 	}
 	return output.String(), nil
 }
@@ -555,6 +558,7 @@ func PullOCIKodoci(sourceRef, outputPath string, opts OCIRegistryOptions) (OCIPu
 	tarOutput.NoEchoToStdOut = true
 	tarExec.Stdout = &tarOutput
 	tarExec.Stderr = &tarOutput
+	ConfigureCommand(tarExec)
 	if err := tarExec.Run(); err != nil {
 		return result, fmt.Errorf("failed to create .kodoci archive: %v: %s", err, strings.TrimSpace(tarOutput.String()))
 	}

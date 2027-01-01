@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var version = "v0.4.0"
+var version = "v0.5.0"
 
 // versionCmd represents the version command
 var versionCmd = &cobra.Command{

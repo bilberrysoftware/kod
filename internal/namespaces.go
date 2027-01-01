@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -271,8 +271,9 @@ func runKubectl(args []string) error {
 	output.NoEchoToStdOut = true
 	cmd.Stdout = &output
 	cmd.Stderr = &output
+	ConfigureCommand(cmd)
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("kubectl %s failed: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(output.String()))
+		return WrapCIError(fmt.Errorf("kubectl %s failed: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(output.String())), "provide KUBECONFIG and non-interactive cluster credentials before running with --ci")
 	}
 	return nil
 }
@@ -282,8 +283,9 @@ func namespaceExistsForSetup(name string) (bool, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	ConfigureCommand(cmd)
 	if err := cmd.Run(); err != nil {
-		return false, fmt.Errorf("kubectl get namespace %q failed: %v: %s", name, err, strings.TrimSpace(stderr.String()))
+		return false, WrapCIError(fmt.Errorf("kubectl get namespace %q failed: %v: %s", name, err, strings.TrimSpace(stderr.String())), "provide KUBECONFIG and non-interactive cluster credentials before running with --ci")
 	}
 	return strings.TrimSpace(stdout.String()) != "", nil
 }
@@ -359,9 +361,10 @@ func DeleteOwnedNamespaces(ownership NamespaceOwnership) error {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	ConfigureCommand(cmd)
 	fmt.Println("Executing", cmd.String())
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed listing Kod-owned namespaces: %v: %s", err, strings.TrimSpace(stderr.String()))
+		return WrapCIError(fmt.Errorf("failed listing Kod-owned namespaces: %v: %s", err, strings.TrimSpace(stderr.String())), "provide KUBECONFIG and non-interactive cluster credentials before running with --ci")
 	}
 	for _, line := range strings.Split(stdout.String(), "\n") {
 		name := strings.TrimSpace(line)

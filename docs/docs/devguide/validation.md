@@ -22,10 +22,12 @@ unchanged.
 | `package` | `--namespaces` | no | none | Existing regular file; parsed and validated strictly as `kod-namespaces` before packaging; original bytes are embedded unchanged |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
-| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images; default rejects them with a pinned-tag suggestion |
+| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the selected platform manifest digest where the chart supports it; default rejects them; not renamed or removed |
+| `package` | `--resolve-latest-tag` | no | `false` | Bool; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same selected platform manifest digest (longest tag, then lexicographic ascending); combinable with `--allow-latest-tag`; resolve-only fails if no alias exists; default rejects latest |
 | `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
 | `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
 | `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
+| `package` | `--signature-algorithm` | no | `p521+ml-dsa87` | One of `p521+ml-dsa87`, `p521`, `p384`, `p384+ml-dsa87`; P-256, P-256+ML-DSA, RSA and unknown values are rejected with the allowed list; recorded in package metadata, SBOM and signed statement |
 | `generate namespaces` | `-n/--namespace` | no, repeatable | none | Valid Kubernetes namespace names; empty, invalid and duplicate names rejected; entries preserve argument order |
 | `generate namespaces` | `--istio` | no | `false` | Adds `istio-injection: enabled` to every pre-filled entry; requires at least one `-n/--namespace` |
 | `generate namespaces` | output file | n/a | `kod-namespaces.yaml` in current directory | Refuses to overwrite an existing file |
@@ -50,6 +52,7 @@ unchanged.
 | `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>-<os>-<arch>.kodapp` | If provided must end in `.kodapp` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename platform (or local CLI OS) and package `arch` |
 | `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
 | `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
+| `populate` | `--signature-algorithm` | no | `p521+ml-dsa87` | Allowed set as for `package`; recorded in `kod-app.yaml`, SBOM and signed statement |
 | `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
 | `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |
 | `deploy` | `-n/--namespace` | no | `default` | Valid DNS-1123 label, maximum 63 characters |
@@ -65,8 +68,21 @@ unchanged.
 | `destroy` | `-d/--deployment` | chart packages yes; Helmfile rejected | none | Valid Helm release name; rejected for Helmfile packages |
 | `destroy` | `-n/--namespace` | no | `default` | Valid Kubernetes namespace name; rejected when explicitly set for Helmfile packages |
 | `destroy` | `-f/--values` | no, repeatable | none | Existing regular Helmfile state-values override files |
-| `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint |
+| `unpack` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected with a deploy hint; input is verified before extraction |
+| `verify` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci`, `.kodapp` or Kod-generated tools/Zot archive; read-only fail-closed verification; generic external tools archives report not Kod-signed and exit non-zero |
 | `version` | positional arguments | none allowed | n/a | No flags; unexpected positional arguments are rejected by Cobra |
+
+The root persistent `--trust-anchor FILE` (or `KOD_TRUST_ANCHOR_FILE`) is required
+for Kod package/archive verification. Signing commands (`package`, `package-tools`,
+`package-zot`, `populate`) require `KOD_SIGNING_IDENTITY` and the key path
+environment variables for the selected algorithm; key values/passphrases are
+never accepted in arguments or environment values. Package-consuming commands
+verify before mutation and `--output-commands-only` performs pure-Go read-only
+verification with zero subprocesses. `unpack-tools`/`deploy-tools` warn and
+continue only for completely unmarked generic external `install.sh` archives;
+`unpack-zot`/`deploy-zot` always require Kod metadata. There is no
+`--allow-legacy`, `KOD_ALLOW_LEGACY` or `--require-signatures` flag; see
+[Supply-chain integrity and signing](../reference/supply-chain.md).
 
 `deploy` and `populate` do not have `--json`; the only current `--json` option is
 `oci inspect --json`. The `oci` parent command has subcommands only.
@@ -148,6 +164,29 @@ rewritten for offline use and never scans `charts/` for installable releases.
 
 ## No-latest-tag policy
 
+`--allow-latest-tag` and `--resolve-latest-tag` are separate, combinable
+`kod package` flags. They are used as follows:-
+
+- Neither flag: latest/absent/fallback latest rejected.
+- `--allow-latest-tag` alone: keep `latest`, always resolve the selected platform
+manifest digest and use it where a digest path exists; do not search aliases.
+- `--resolve-latest-tag` alone: require a verified non-latest alias tag pointing
+at the same selected manifest digest and use it (never `latest`); fail with
+advice if none exists.
+- Both flags: use aliases where present and leave images
+without aliases as `latest` under allow. Both flags always resolve the digest;
+only populate/deploy `--no-digests` suppresses digest rendering, and alias tags
+still render.
+
+Alias lookup uses `skopeo list-tags` plus per-candidate platform manifest digest
+resolution; only verified platform-mismatch/missing-manifest candidates are
+skipped as non-matches, while listing/transport/inspect errors fail clearly.
+Preferred alias is the longest verified tag, with lexicographically ascending
+tie-break. Provenance (`requestedTag`, `aliasTag`, `aliasCandidates`,
+`latestResolution`) is recorded in package metadata, hints and local overlay and
+covered by the archive sumfile/SBOM/signatures. Populate/deploy `--allow-latest-tag`
+validation remains unchanged.
+
 `package`, `populate` and `deploy` reject container images whose tag is `latest`
 (explicit or differing only by case) or whose tag is absent and resolves to
 `latest` during resolution. The error names the image and, where `skopeo inspect`
@@ -167,8 +206,10 @@ the resolved tag and suggested pinned tag before copying the image.
 # Rejected by default when the chart resolves to latest
 kod package -c ./charts/demo
 
-# Explicit override for packaging, populating or deploying a latest-tag image
+# Explicit overrides for packaging, populating or deploying a latest-tag image
 kod package -c ./charts/demo --allow-latest-tag
+kod package -c ./charts/demo --resolve-latest-tag
+kod package -c ./charts/demo --resolve-latest-tag --allow-latest-tag
 kod populate -p ./kod-demo-1.0.0-linux-amd64.kodpkg -r https://registry.example:5000 --allow-latest-tag
 kod deploy -p ./kod-demo-1.0.0-linux-amd64.kodapp -n demo -d demo --allow-latest-tag
 ```
@@ -187,7 +228,10 @@ If the destination already exists with a different digest from the packaged
 source digest, Kod fails before invoking `skopeo copy`, naming both references and
 both digests; the existing destination image is not overwritten. Identical
 digests proceed normally, and a missing destination or missing digest data leaves
-the copy path unchanged.
+the copy path unchanged. When both sides expose raw configs, Kod also compares
+the image config semantically (ignoring JSON key order and null-valued optional
+fields) so a destination that rewrote a manifest digest without changing image
+content is allowed.
 
 `kod package` also checks an existing cached `docker-archive` container file when
 a digest is recorded for the image; conflicting archive content is rejected before
@@ -216,6 +260,49 @@ WARNING: multiple versions of container image repository "docker.io/library/busy
 This warning applies to chart/package image resolution only. `kod populate` and
 `kod deploy` consume already-resolved package metadata, and the `kod oci` wrapper
 commands do not resolve container image versions, so they are outside this check.
+
+## Container image digest verification
+
+New packages record the selected target-platform manifest digest in the
+top-level container `digest` field, which is the digest used after `@` in image
+references. For a multi-architecture source, the source index/list digest is
+stored only in `digests.sourceIndexDigest`; nested fields are explicitly named
+`sourceManifestDigest`, `sourceConfigDigest`, `sourceLayerDigests`,
+`sourceDiffIDs`, `packagedManifestDigest`, `targetManifestDigest`,
+`targetConfigDigest` and `targetDiffIDs`. Layer or config digests are never
+placed in the top-level `digest` field.
+
+Kod fails before writing a package when source manifest/config metadata is
+missing or mismatched, or when the docker-archive manifest, config or layer
+bytes do not match the selected source image. During populate it verifies the
+archive before upload and verifies the destination manifest/config/diff IDs
+after upload; a target config may be reordered or omit null optional fields but
+its ordered rootfs diff IDs and remaining semantics must match. Before Helm or
+Helmfile installation, Kod verifies the target digest still matches the recorded
+target identity and fails before installation on mismatch. This applies to
+`.kodpkg`/`.kodoci` deploys and `.kodapp` records; `.kodapp` deployment requires
+`skopeo` and read-only registry inspection (no write credentials). Packages and
+`.kodapp` records without `digests` metadata (including v0.3.0 and v0.4.0
+records) are rejected under the v0.5.0 fail-closed policy; re-create them with
+Kod 0.5.0.
+
+## Unsupported platform images
+
+Container images with no manifest for the target OS/architecture fail packaging
+unless Kod can prove they are intentionally not applicable to this target.
+Kod renders packaged chart workloads and inspects pod scheduling constraints
+(`nodeSelector` and required `nodeAffinity`, including `kubernetes.io/os` and
+`beta.kubernetes.io/os`). If at least one rendered workload references the image
+and every such reference is constrained to another OS, Kod records the image in
+the package's `skippedContainers` list with a warning, marks matching hints as
+`skipped`, excludes it from required-archive checks and populate copies, and
+does not render local-registry overrides for it. If any workload reference is
+unconstrained or allows the target OS, packaging fails unless
+`--wrong-arch-warn-only` is supplied, which records the image as skipped.
+Detection matches rendered image references and scheduling constraints, never
+image names or keywords. Normal packaged containers must always have a resolved
+digest; other inspection or copy failures fail packaging. All Helm chart
+dependencies remain packaged because deploy-time values can enable them.
 
 ## Runtime preconditions for populate and deploy
 

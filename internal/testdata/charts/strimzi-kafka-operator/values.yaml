@@ -6,6 +6,8 @@ image:
   repository: ""
   name: operator
   tag: ""
+  imagePullSecrets:
+    - name: kod-zot-pull
 kafkaBridge:
   image:
     registry: ""

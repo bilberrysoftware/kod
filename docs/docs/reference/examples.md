@@ -16,7 +16,7 @@ We further assume you have skopeo logged into this registry before running kod.
 
 Generated archives use a `-<os>-<arch>` platform suffix (the examples below use `-linux-amd64`);
 commands that accept `-o` append the suffix automatically if it is missing. Container images using
-the `latest` tag are rejected by default; pass `--allow-latest-tag` only when that is intended.
+the `latest` tag are rejected by default. Pass `--resolve-latest-tag` to use a verified non-latest alias tag for the same selected manifest digest (recommended for charts without native digest support), `--allow-latest-tag` to keep `latest` while resolving and using the digest where supported, or both when only some images have aliases.
 
 ## Package a chart directly from an OCI registry (preferred)
 
@@ -52,24 +52,22 @@ kod package -c charts/bitnami/redis
 ```
 
 Note: The Bitnami chart container references will be incorrect - see the Broadcom release notes from Sep 2025 for the reason. 
-Also read [our note on Bitnami charts](validated.md).
+Also read [our note on Bitnami charts](validated.md#a-note-on-bitnami-charts).
 
 ## Examples for known working charts
 
 Below are the commands we use in QA and testing for kod for the well known charts.
 Each chart below is covered by the offline container-detection regression baseline
-in [validated.md](validated.md#container-detection-regression-baseline), which records the
+in [methods](../devguide/methods.md#container-detection-regression-baseline), which records the
 detection method(s) each chart exercises, its fixture version and its expected image set.
 
 ### kube-prometheus-stack
 
 Note that we need a custom values file to make this work on more secure K8s environments. This is a known prometheus-node-exporter chart limitation.
 
-Note that we need --no-digests on deploy here as the packaging time and deploy time container SHA references do not match.
-
 ```sh
 kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack -f chartfiles/kube-prometheus-stack/values.yaml
-kod deploy  -p /tmp/kod-kube-prometheus-stack-84.4.0-linux-amd64.kodpkg -n monitoring -d kps -s zot --create-secret --no-digests -r $REGISTRY
+kod deploy  -p /tmp/kod-kube-prometheus-stack-84.4.0-linux-amd64.kodpkg -n monitoring -d kps -s zot --create-secret -r $REGISTRY
 ```
 
 Note that the above does work, but there's a bug inside grafana-sc-dashboard container in the grafana pod which causes it to restart regularly:-
@@ -120,11 +118,9 @@ Consider using the full kube-prometheus-stack chart instead as that includes Gra
 
 Note that we need a custom values file to make this work on more secure K8s environments. This is a known prometheus-node-exporter chart limitation.
 
-Note that we need --no-digests on deploy here as the packaging time and deploy time container SHA references do not match.
-
 ```sh
 kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfiles/prometheus/values.yaml
-kod deploy -p /tmp/kod-prometheus-29.4.0-linux-amd64.kodpkg -n prometheus -d myprom -s zot --create-secret --no-digests -r $REGISTRY
+kod deploy -p /tmp/kod-prometheus-29.4.0-linux-amd64.kodpkg -n prometheus -d myprom -s zot --create-secret -r $REGISTRY
 ```
 
 ### Loki

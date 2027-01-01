@@ -1,0 +1,21 @@
+# groundhog2k/rabbitmq 2.3.12 recipe for offline packaging.
+# Pin the init image away from its floating 'stable' default and declare the
+# local registry pull secret used at deploy time. The chart requires an Erlang
+# cookie and initial credentials.
+image:
+  registry: docker.io
+  repository: rabbitmq
+  tag: "4.4.2"
+initImage:
+  registry: docker.io
+  repository: busybox
+  tag: "1.37.0"
+imagePullSecrets:
+  - name: kod-zot-pull
+authentication:
+  user:
+    value: kodadmin
+  password:
+    value: kodadmin-validation
+  erlangCookie:
+    value: "kod-validation-rabbitmq-cookie-2027"

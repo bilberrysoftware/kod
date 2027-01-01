@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -87,11 +87,27 @@ func SuggestedPinnedContainerTagFromInspect(requestedTag string, inspect types.S
 	return SuggestedPinnedContainerTag(requestedTag, inspect.RepoTags)
 }
 
+// LatestTagPolicy controls the package latest-tag policy. AllowLatest keeps
+// latest and permits digest rendering where supported. ResolveLatest requires a
+// verified non-latest alias for every latest image unless AllowLatest is also
+// set. The two modes are separate and combinable.
+type LatestTagPolicy struct {
+	AllowLatest   bool
+	ResolveLatest bool
+}
+
 // ValidateContainerTagPolicy enforces the default no-latest-tag policy. A
 // reference with a non-empty digest is digest-pinned and is not subject to the
 // tag ban. allowLatest is the explicit --allow-latest-tag override.
 func ValidateContainerTagPolicy(imageRef, tag, digest, suggestedTag string, allowLatest bool) error {
-	if allowLatest {
+	return ValidateContainerTagPolicyWithOptions(imageRef, tag, digest, suggestedTag, LatestTagPolicy{AllowLatest: allowLatest})
+}
+
+// ValidateContainerTagPolicyWithOptions applies the package allow/resolve mode.
+// Resolve-only accepts latest provisionally; alias resolution must then succeed
+// before the package is accepted. Default (neither mode) still rejects latest.
+func ValidateContainerTagPolicyWithOptions(imageRef, tag, digest, suggestedTag string, policy LatestTagPolicy) error {
+	if policy.AllowLatest || policy.ResolveLatest {
 		return nil
 	}
 	if strings.TrimSpace(digest) != "" {
@@ -110,7 +126,7 @@ func ValidateContainerTagPolicy(imageRef, tag, digest, suggestedTag string, allo
 	}
 	suggestion := strings.TrimSpace(suggestedTag)
 	if suggestion != "" {
-		return fmt.Errorf("container image %q %s; pin a specific tag (for example %q) or pass --allow-latest-tag to allow it", image, description, suggestion)
+		return fmt.Errorf("container image %q %s; pin a specific tag (for example %q), pass --resolve-latest-tag to use a verified non-latest alias, or pass --allow-latest-tag to keep latest with its digest; use both when only some images have aliases", image, description, suggestion)
 	}
-	return fmt.Errorf("container image %q %s; pin a specific version tag or digest, or pass --allow-latest-tag to allow it", image, description)
+	return fmt.Errorf("container image %q %s; pin a specific version tag or digest, pass --resolve-latest-tag to use a verified non-latest alias, or pass --allow-latest-tag to keep latest with its digest; use both when only some images have aliases", image, description)
 }

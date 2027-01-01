@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -8,6 +8,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,10 +74,14 @@ func splitHelmfileHints(tmpFolder string, kodPackage types.Package, combined typ
 }
 
 func writeHelmfileChartValuesFromHints(tmpFolder string, charts []helmfileChartHints, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool) (map[string]string, map[string]map[string]interface{}, error) {
+	return writeHelmfileChartValuesFromHintsTo(tmpFolder, charts, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests, os.Stdout)
+}
+
+func writeHelmfileChartValuesFromHintsTo(tmpFolder string, charts []helmfileChartHints, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, noDigests bool, warnings io.Writer) (map[string]string, map[string]map[string]interface{}, error) {
 	files := map[string]string{}
 	valuesByChart := map[string]map[string]interface{}{}
 	for _, chart := range charts {
-		valuesFile := generateDeploymentValues(chart.Hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests)
+		valuesFile := generateDeploymentValuesTo(chart.Hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests, warnings)
 		valuesPath := filepath.Join(tmpFolder, "charts", chart.Chart.Key+"-values.yaml")
 		if err := writeValuesFile(valuesPath, valuesFile); err != nil {
 			return nil, nil, fmt.Errorf("error writing values file for chart %q: %w", chart.Chart.Key, err)
@@ -207,8 +212,9 @@ func runHelmfileSync(statePath string, deployValuesFiles []string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = &output
 	cmd.Stderr = &stderr
+	internal.ConfigureCommand(cmd)
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("helmfile sync failed: %v: %s", err, strings.TrimSpace(output.String()+" "+stderr.String()))
+		return internal.WrapCIError(fmt.Errorf("helmfile sync failed: %v: %s", err, strings.TrimSpace(output.String()+" "+stderr.String())), "preconfigure Helmfile/Helm repository credentials and KUBECONFIG before running with --ci")
 	}
 	return nil
 }
@@ -227,8 +233,9 @@ func createHelmfileNamespacesAndSecrets(kodPackage types.Package, secretNames []
 			continue
 		}
 		seen[namespace] = struct{}{}
-		if _, err := internal.NamespaceExists(namespace); err != nil {
+		if exists, err := internal.NamespaceExists(namespace); err != nil || !exists {
 			createCmd := exec.Command("kubectl", "create", "namespace", namespace)
+			internal.ConfigureCommand(createCmd)
 			if output, createErr := createCmd.CombinedOutput(); createErr != nil && !strings.Contains(string(output), "AlreadyExists") {
 				return fmt.Errorf("failed creating namespace %q for helmfile release: %v: %s", namespace, createErr, strings.TrimSpace(string(output)))
 			}

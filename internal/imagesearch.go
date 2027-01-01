@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -70,7 +70,13 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 				vImageDigestStr = imageValueAsString(vImageDigest)
 				hint.DigestPath = "digest"
 			}
-			if vImageRegistry == nil {
+			vImageDefaultRegistry := imageValueAsString(vImage["defaultRegistry"])
+			if (vImageRegistry == nil || imageValueAsString(vImageRegistry) == "") && vImageDefaultRegistry != "" {
+				// Kyverno-style image blocks leave registry unset and declare a
+				// defaultRegistry fallback alongside the repository and tag.
+				vImageRegistryStr = vImageDefaultRegistry
+				hint.RegistryPath = "defaultRegistry"
+			} else if vImageRegistry == nil {
 				hint.RegistryPath = "repository./"
 				// Get Registry from the first part of repository if it looks like a URL, OR default to docker.io
 				idx := strings.Index(vImageRepositoryStr, "/")
@@ -167,6 +173,33 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 
 			hint.PackagedImage = ctrObj
 			hints.Images = append(hints.Images, hint)
+
+			if crdRepo := imageValueAsString(vImage["crdRepository"]); crdRepo != "" {
+				// Gatekeeper-style sibling CRD repository image sharing the release tag.
+				crdRegistry := "docker.io"
+				crdRepository := crdRepo
+				if idx := strings.Index(crdRepo, "/"); idx != -1 {
+					first := crdRepo[:idx]
+					fqdnRE := regexp.MustCompile(`^[a-zA-Z0-9._-]+[a-zA-Z0-9](\.[a-zA-Z0-9._-]+[a-zA-Z0-9])+$`)
+					if fqdnRE.MatchString(first) {
+						crdRegistry = first
+						crdRepository = crdRepo[idx+1:]
+					}
+				}
+				crdTag := imageValueAsString(vImage["release"])
+				if crdTag == "" {
+					crdTag = chartDef.AppVersion
+				}
+				crdCtr := types.ContainerImage{Registry: crdRegistry, Repository: crdRepository, Tag: crdTag}
+				*containers = append(*containers, crdCtr)
+				hints.Images = append(hints.Images, types.ContainerImageHint{
+					ParentPath:     parentPath,
+					RegistryPath:   "crdRepository./",
+					RepositoryPath: "crdRepository",
+					TagPath:        "release",
+					PackagedImage:  crdCtr,
+				})
+			}
 		}
 	}
 
@@ -200,40 +233,8 @@ func FindContainerImagesByImageTagSearch(chartDef types.HelmChart, parentPath st
 					}
 
 					// Check for imagePullSecrets under here too
-					ipsh := types.SecretHint{}
-					ipsh.PackagedSecrets = []types.SecretReference{}
-					ipsEl := el["imagePullSecrets"]
-					if ipsEl != nil {
-						// Option 1. It's an array of strings as per K8s specification
-						// This is if it has a value specified. It will be an empty interface{} if blank (which is the norm)
-						if reflect.TypeOf(ipsEl) == reflect.TypeOf([]string{}) {
-							ips := ipsEl.([]string)
-							for _, secretRef := range ips {
-								ipsh.PackagedSecrets = append(ipsh.PackagedSecrets, types.SecretReference{Name: secretRef})
-							}
-							//} else {
-							//	hints.ImagePullSecrets.PackagedSecrets = []string{}
-							ipsh.SecretArrayPath = valuePath + ".imagePullSecrets"
-							hints.ImagePullSecrets = append(hints.ImagePullSecrets, ipsh)
-						}
-						// Option 2. It's a single secret name with an enabling flag
-						// Ensure type is map[string]interface{}{}, otherwise check for 'enabled' boolean and 'name'(which may not exist) - NiFiKop operator
-						if reflect.TypeOf(ipsEl) == reflect.TypeOf(map[string]interface{}{}) {
-							ipsNonArray := ipsEl.(map[string]interface{})
-
-							nameEl := ipsNonArray["name"]
-							if nameEl != nil {
-								ipsh.PackagedSecrets = append(ipsh.PackagedSecrets, types.SecretReference{Name: nameEl.(string)})
-							}
-							ipsh.SecretNamePath = valuePath + ".imagePullSecrets.name"
-
-							enabledEl := ipsNonArray["enabled"]
-							if enabledEl != nil {
-								ipsh.EnabledFlagPath = valuePath + ".imagePullSecrets.enabled"
-							}
-
-							hints.ImagePullSecrets = append(hints.ImagePullSecrets, ipsh)
-						}
+					if ipsEl := el["imagePullSecrets"]; ipsEl != nil {
+						AppendImagePullSecretsHint(ipsEl, valuePath+".imagePullSecrets", hints)
 					}
 				} else {
 					// Otherwise, process sub keys (depth first search

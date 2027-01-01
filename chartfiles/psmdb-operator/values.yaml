@@ -1,0 +1,10 @@
+# Percona Server for MongoDB operator 1.24.0 recipe for offline clusters.
+# The chart image has no registry field, so Kod uses docker.io. The operator
+# and chart are Apache-2.0; MongoDB server and Percona Server for MongoDB are
+# SSPL v1 (see the redistribution footnote in validated.md).
+image:
+  repository: percona/percona-server-mongodb-operator
+  tag: "1.24.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets:
+  - name: kod-zot-pull

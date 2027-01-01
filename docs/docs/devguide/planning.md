@@ -1,84 +1,82 @@
 # Feature planning
 
-Below are our future plans... Please 
-[Log an Issue on GitHub](https://github.com/bilberrysoftware/kod/issues) 
+Below are our future plans... Please
+[Log an Issue on GitHub](https://github.com/bilberrysoftware/kod/issues)
 if you have any strong opinions on our product direction.
 
-Please read the [Contributions Guide](https://github.com/bilberrysoftware/kod/blob/main/contributing.md) 
+Please read the [Contributions Guide](https://github.com/bilberrysoftware/kod/blob/main/contributing.md)
 and the
 [Code of Conduct](https://github.com/bilberrysoftware/kod/blob/main/code_of_conduct.md)
 first.
 
 ## Upcoming releases
 
-### v0.5.0 release - Usability and compliance improvements
+### v0.6.0 release - Ease of use enhancements, and OCI source and target repository support
 
-- [ ] Add `package-tools` support - To enable all offline external components to be packaged
-    - Note: Linux amd64 support only initially
-    - [ ] Include skopeo, helm3, kubectl, and of course kod itself
-    - [ ] Include a helper install.sh in the package
-    - [ ] Add `deploy-tools` support that unpacks and executes install.sh
-        - Note: Would work with any tgz with an install.sh file in it
-            - Add auto archive format detection support to deploy command to support this use case
-    - [ ] Add `unpack-tools` support to unpack but not install the archive
-    - [ ] Add --local flag to copy ones on the local system instead of downloading the latest from the interwebs
-        - Or do the opposite by adding a --latest flag to download the latest only
-    - [ ] Consider adding --extras flag to include some of my favourite tools - kube-capacity, zotcli
-    - [ ] Add MacOS support (arm64)
-- [ ] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
-- [ ] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
-- [ ] Add --ci flag to not prompt with questions (E.g. skopeo login)
-- [ ] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
-- [ ] Generate SBOM files during package generation
-- [ ] Output sha256 digest file alongside archive
-- [ ] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations
-    - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
-    - Fail on deploy if the sha doesn't match
-- [ ] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too
-
-### v0.6.0 release - Ease of use enhancements, and OCI support
-
-- [ ] Add common mappings for the top ten charts' image specs into the kod binary
-- [ ] Add colour terminal and emoji support to the output in the terminal
-- [ ] Add --cleanup flag to package and deploy to clean up temporary folder after all operations (except unpack)
-- [ ] Add --sanitise flag to remove the internal container registry names from the helm charts and hints files, and generate our own
-- [ ] Add support for local .tgz helm chart archives for `package -c`
-- [X] Done on Mon 06 Apr 2026 - Add support for `oci://` URLs for helm chart archives via `package -c`
-- [ ] OCI artifact support
-    - Note: Skopeo doesn't support remote OCI registries, so use ORAS instead. See https://oras.land/
-    - See https://zotregistry.dev/v2.0.0/articles/workflow/ for an example OCI artifact workflow 
-    - [ ] Add a populate command which is basically deploy with --no-install specified 
-    - [ ] Store deployed/populated helm charts in a target OCI repository, if the registry supports OCI artifacts
-    - [ ] Store a kodpkg in the target OCI registry directly (I.e. `populate --no-unpack`)
-    - [ ] Rework the kodpkg format as required such that the hints files and values overrides are within their own artifact
-        - This may well actually be the kodinfo package format for a helm chart
-    - [ ] Ensure `deploy -c` supports an OCI URL to a kodinfo OCI artifact archive
+- [ ] Some basic usability fixes
+    - [ ] Add colour terminal and emoji support to the output in the terminal
+    - [ ] Add --cleanup flag to package and deploy to clean up temporary folder after all operations (except unpack)
+    - [ ] Add --sanitise flag to remove the internal container registry names from the helm charts and hints files, and generate our own
+    - [ ] Add support for local .tgz helm chart archives for `package -c`
+    - [ ] Make `--resolve-latest-tag` enabled by default, but warn when we apply this rule to a container image (some helm chart publishers will keep using 'latest' so they don't have to modify the helm chart repo on each container release)
+- [ ] kodinfo file support
+    - [ ] Support `package -c` pointing to an external (https, github repo) or local (file) .kodinfo file - provided by chart vendors or helmfile creators to provide hints and pointers to helm charts and additional values files so we don't have to do this in our project ourselves
         - Note: Maintain the old file-system based functionality so that we continue to support non-OCI registries or target environments
-- Helm enhancements
-    - [ ] Check to see if helm needs to be logged in when fetching packages, or errors due to this on package
-    - [ ] Consider adding -o option on deploy to specify where in the container/artifact registry to save helm artifacts to (implies adding support for storing helm files in an OCI artifact store and deploying from there, simplifying our .kodapp container)
-- [ ] Add support for artifactory URLs for helm chart archives via `--rt` flag and the `jf rt dl` command, if jf is installed
-    - Do this as an addon?
-    - Also need to update the package-tools command to include --rt and the jfrog cli
+    - [ ] Add MYPACKAGE.kodinfo file creation advice webpage to docs site under Reference
+- [ ] OCI artefact support
+    - [X] Done on Mon 06 Apr 2026 - Add support for `oci://` URLs for helm chart archives via `package -c`
+    - Note: Skopeo doesn't support remote OCI registries, so use ORAS instead. See https://oras.land/
+    - See https://zotregistry.dev/v2.0.0/articles/workflow/ for an example OCI artefact workflow
+    - [ ] Ensure the populate command (which is basically deploy with --no-install) targets OCI repositories not just dockerv1
+    - [ ] Store deployed/populated helm charts in a target OCI repository, if the registry supports OCI artefacts and/or helm chart storage. Note that helmfile chart refs do support oci:// style URLs, so we can rewrite these in a helmfiles state values override in our kodapp package on populate/deploy.
+        - Note that this will reduce the size of a kodapp file, as we can refer to the helm charts in the deployed OCI repository as well as the container images as is currently supported
+    - [X] Done on 29 Dec 2026 - Store a kodpkg in the target OCI registry directly (I.e. `populate --no-unpack`)
+    - [ ] Ensure `package -c` supports a https or OCI URL to a kodinfo OCI artefact archive
+        - Implies that we first add support for storing a kodinfo file as an OCI artefact
+    - [ ] Switch `kod package --oci` to the default instead of legacy docker container use - use docker as fallback only, and warn when doing so. Introduce a --no-docker-fallback flag too to prevent this legacy support. (Helms users enforce OCI compliance in their workflows)
+- [ ] Helm enhancements
+    - [ ] Check to see if helm needs to be logged in when fetching packages, or errors due to this on `kod package`
+    - [ ] Consider adding -o option on populate/deploy to specify where in the container/artefact registry to save helm artefacts to (implies adding support for storing helm files in an OCI artefact store and deploying from there, simplifying our .kodapp container)
+    - [ ] Allow the specification of a version when packaging charts from a remote URL, rather than using the latest available
+    - [ ] Test a --helm4 mode that uses helm v4, and see which helm charts (if any) support this
+    - [ ] Test all the additional untested "popular on artifact hub" helm charts mentioned on the validated.md page summary table
+    - [ ] Check that --wait is supported and works as expected, with appropriate output log messages on progress
+- [ ] Helmfile enhancements
+    - [ ] Move to helmfile v1.1 directly, drop older version support - actually use the new v1.10.0: https://github.com/helmfile/helmfile/releases/tag/v1.10.0
+    - [ ] Support for v1 features - See statements on this functionality: https://github.com/helmfile/helmfile/raw/refs/heads/main/docs/proposals/towards-1.0.md
+    - [ ] Support both inline (actual values) and external values files (filename list) for use with helm charts in a helmfile
+    - [ ] Support sub helmfiles (the .helmfiles[] element in the root helmfile)
+    - [ ] Support --selector to restrict what a `kod package` processes when creating a kodpkg for a helmfile. Ensure the selector is reflected in the suffix of the resultant filename (so that running the same command with different selectors doesn't overwrite the original file)
+    - [ ] Support for dynamic helmfile templates - helmfile.yaml.gotmpl files
+    - [ ] Support release template metadata: https://helmfile.readthedocs.io/en/latest/writing-helmfile/#release-template-conventional-directory-structure
+    - [ ] Support the --helm4 flag too, as helmfile also supports helm4 so we need to test this
+    - [ ] Feature sweep for additional common helmfile features we should support in the package and populate and deploy commands
+    - [ ] Search online for publishers of maintained helmfile examples that we could use for testing, and document the ones we find and test on an additional table on the validated.md page. Link to this from the main helmfile page
+- [ ] Further external tools support
+    - [ ] Add support for artifactory URLs for helm chart archives via `--rt` flag and the `jf rt dl` command, if jf is installed
+        - Also need to update the package-tools command to include --rt and the jfrog cli (Don't include it by default though)
 
-### v0.7.0 release - Release automation
+### v0.7.0 release - Release automation and testing
 
-- [ ] Create GitHub Actions build and CI linting check support
-- [ ] Create Concourse public builds and testing pipeline
-    - Include support for Windows, arm64, raspberry pi arm architectures
-- [X] Done on Mon 06 Apr 2026 - via GoReleaser and GitHub Actions - Add support for GoLang builds onto multiple environments
-- [X] Done on Mon 06 Apr 2026 - via GitHub Actions instead - Push out a v1.0-rc1 release package using Concourse as a pipe cleaning exercise
-    - Note: It's a manual step to tag a release, so just run Concourse tests after a commit to main but before a tagging to ensure all platforms pass before release
+- [ ] GitHub Actions improvements
+    - [ ] Ensure build badges are included in the top of the GitHub README.md file - as per Linux Foundation style norms
+    - [ ] Calculate code coverage (and add appropriate badge to the README.md file) - note that this will likely be low as we're a CLI that requires external components to fully test
+    - [X] Done 29 Dec 2026 - Create GitHub Actions build and CI linting check support
+    - [ ] Build kod for alternative platforms and update GitHub Actions workflows and kod release artifacts accordingly
+        - [ ] kod linux amd64 binary
+        - [ ] kod linux arm64 (Raspberry pi and Apple Silicon) binary
+        - [ ] Remove goreleaser YAML if we're no longer using it
+    - [X] Done on Mon 06 Apr 2026 - via GoReleaser and GitHub Actions - Add support for GoLang builds onto multiple environments
+    - [X] Done on Mon 06 Apr 2026 - via GitHub Actions instead - Push out a v1.0-rc1 release package using Concourse as a pipe cleaning exercise
+        - Note: It's a manual step to tag a release, so just run Concourse tests after a commit to main but before a tagging to ensure all platforms pass before release
+- [ ] linux arm64 container helm chart checks
+    - [ ] Attempt to build linux arm64 kodpkg packages for existing tested helm charts, and see which ones support arm64 container variants already - document this on a docs/docs/reference/platforms.md page
+    - [ ] Test building of an arm64 package-tools package (on a Pi5 or similar), including installation of the tools
+    - [ ] Test building of an arm64 package-zot package (on a Pi5 or similar), including installation of the zot service and running it
+    - [ ] Test deploying to microk8s (or similar) on arm64 (on a Pi5 or similar)
+    - [ ] Recheck to ensure all the above still works on amd64 after any code changes are made
 
-### v0.8.0 release - Ensure V1 is ready for prime time
-
-- [ ] Add in community required files, security procedure, etc
-- [ ] Ensure new Bilberry website is live, with a page about kod, and links to/from kod repo
-- [ ] Ensure build badges are included in the README.md file
-- [ ] Add automated creation of an Issue (bug) if a CD build or integration test fails
-- Anything glaring I've missed...
-
-### v0.9.0 release - Day-two operations, supply-chain trust and interoperability
+### v0.8.0 release - Day-two operations, supply-chain trust and interoperability
 
 - [ ] Add first-class instance inventory and day-two commands
     - Record release name, namespace, package digest and values in use for each deployed instance
@@ -94,21 +92,44 @@ first.
 - [ ] Add differential package support (`package --base <pkg>`) for media-only airgaps
 - [ ] Validate Helm values against the chart's `values.schema.json` and warn on unknown keys
 - [ ] Add multi-layer `.kodoci` support (design Option C) so chart, images and hints/values can be separate layers
+    - [ ] Check to see if this will reduce storage space used when `kod populate` is ran, because the same layers are already present for the container images
 - [ ] Consider optional host-side pre/post-deploy hooks in `kod-package.yaml`, with no in-cluster runtime, subject to evidence of demand
+    - [ ] This could be a malware vector - we may not want to do this
 - [ ] Add a consumer-facing reusable GitHub Action and CI examples (`setup-kod`, `kod deploy`)
 - [ ] Publish positioning and comparison documentation ("why not uber-packages" and "Kod vs existing airgap packagers") with fair Zarf counterpoints
+- [ ] Create a 'kod-tooling' container image that includes kod and deployed package-tools tools, and publish publically to GHCR, to enable CI/CD automation using kod
+    - [ ] Consider if we need to use spf13/Viper for plugging in env vars or env files to kod invocations for CI/CD tool integration
+
+### v0.9.0 release - Ensure V1 materials are ready for prime time
+
+- [ ] Documentation work
+    - [ ] Add in community required files, security procedure, etc
+    - [ ] Ensure new Bilberry website is live, with a page about kod, and links to/from kod repo
+    - [ ] Simplify README.md to mostly point to website, show build status, and include copyright/contributing statements and file pointers
+    - [ ] Add an AGENTS.md file to the root of the GitHub repo for kod
+- [ ] kod binary distribution
+    - [ ] deb file creation support
+    - [ ] RPM file creation support
+    - [ ] arch linux package creation support
+    - [ ] GitHub Actions changes to sign and sha256 the above and include in the release pipeline
+- [ ] Fully review the codebase and website to discover anything glaring I've missed...
 
 ### v1.0.0 full release
 
-- Should hopefully just be a more solid build of rc2, with automated publishing
+- Should hopefully just be a more solid build of v0.9.0, with automated publishing
+- Fix any reported bugs or missed features
 
-### v1.1.0 release - Helm chart and helmfile consumption and kod package generation aids
+### v1.1.0 release - Help chart developers to harden their helm charts
 
-- [ ] Self-publishing support - Consider adding a way to allow third party helm/helmfile developers to include default values and hints file without us creating it
-    - E.g. a .kodinfo package containing a kod-package.yaml, one or more MYCHART-MYCHARTVER-kod-hints.yaml files
-    - Will require an update to the package command E.g. -i <mypackage.kodinfo>
-    - Should support fetching over public https (E.g. to published website or GitHub direct file URL)
-    - Consider how this would compose if, for example, someone created two helm charts with a kodinfo and one helmfile referencing them with its own kodinfo
+- [ ] Add support for `kod package --harden` for helm charts (and helmfiles using helm charts)
+    - [ ] Inspect all deployment,job,statefulset templates' ContainerSpec and PodSpec elements and harden them with best practice after downloading the chart files
+        - This does require modifying the source template, so any sources being from OCI repositories will no longer match their source SHA256 sum, so note this in the SBOM as a modification
+    - [ ] In particular apply SE Linux and user/group and capabilities restrictions that often trip up deployers of helm charts
+    - [ ] Detect any deliberate use of the root user and fail fast as modern k8s clusters will simply reject this
+- [ ] Add `kod chart --harden` standalone command to help chart developers so this before kod gets near their chart files
+    - [ ] Add a --in-place flag to modify the templates in place rather than create a mirrored directory structure (useful if they're on a Git Repo so modifying files doesn't matter for them)
+- [ ] Refactoring and re-use for --harden
+    - Alter this functionality so it abstracts norms into a template helper for ContainerSpec and PodSpec for best practice default values, and refer to these from the individual templates
 
 ### Descoped
 
@@ -148,7 +169,7 @@ first.
         - Defaults tag to Chart.appVersion - was not defaulted because tag was 'null' string - FIXED
         - Also has image.fips=false by default
     - [X] Bitnami MongoDB - WORKS
-    - [X] Most popular on artifact hub. See https://artifacthub.io/stats on right hand side
+    - [X] Most popular on artefact hub. See https://artifacthub.io/stats on right hand side
         - [X] kube-prometheus-stack
             - oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
             - https://prometheus-community.github.io/helm-charts with chart kube-prometheus-stack
@@ -181,7 +202,7 @@ first.
         - [X] keycloak (This is Bitnami Keycloak)
             - NO TAGS - Looks abandoned or moved from docker.io
         - [X] prometheus
-            - OCI Artifact: oci://ghcr.io/prometheus-community/charts/prometheus
+            - OCI artefact: oci://ghcr.io/prometheus-community/charts/prometheus
             - Helm Repository: https://prometheus-community.github.io/helm-charts with chart prometheus
             - https://artifacthub.io/packages/helm/prometheus-community/prometheus
             - server.image {repository (includes registry), tag (blank, defaults to Chart.appVersion), digest (blank)
@@ -235,7 +256,7 @@ first.
 - [X] Basics for v1.0-alpha1 release
     - [X] Add basic documentation
     - [X] Ensure docs are built and pushed to the oss.bilberrysoftware.com/kod subsite
-        - Created as 'kod-website' artifact in GitHub Actions workflow
+        - Created as 'kod-website' artefact in GitHub Actions workflow
     - [X] Perform manual build and test of kod CLI ready to create Release bundle
 - [X] Complete and push this version
 
@@ -286,7 +307,7 @@ first.
         - [X] Search entire tree for '.*\[iI\]mage' and sub elements (4 of top ten)
             - ArgoCD, kube-prometheus-stack
   - [X] Add subchart support
-      - [X] Separate chart packaging into its own function 
+      - [X] Separate chart packaging into its own function
       - [X] Read dependency chart information
           - Required for all Bitnami charts that use the bitnami-common dependency (Redis, MongoDB are known)
           - Also needed for kube-prometheus-stack (Grafana et al)
@@ -361,7 +382,7 @@ first.
       - [X] Add equivalent to Archiving of the final kodpkg file
 - [X] BUG: Output of long commands with \n in them such as helm upgrade --install doesn't prepend emoji on every line
 - [X] Allow packaging with -f option to override default values, especially image paths to a local container registry
-    - Note that this is useful where you're already copying container images from public repos to private repos, as you'll want to package those versions up, and will likely already have the values override file to specify the right container images 
+    - Note that this is useful where you're already copying container images from public repos to private repos, as you'll want to package those versions up, and will likely already have the values override file to specify the right container images
     - [X] NOT NEEDED YET - Consider using this with helm template to parse final output to find all container image references
         - How to reverse engineer this back into properties that can be overridden?
     - [X] Include these as CHARTNAME-CHARTVERSION-001-values.yaml and 002, 003 etc within the package
@@ -382,7 +403,7 @@ first.
             - [X] imagePullSecrets at top level not detected - if empty, is an []interface{} not a []string
   - [X] Retest kube-prometheus-stack - Fails as node-exporter uses both tag and digest if provided, and our digests don't match the original source yet
     - go run main.go package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack -f chartfiles/kube-prometheus-stack/values.yaml
-    - go run main.go deploy -p $TMPDIR/kod-kube-prometheus-stack-83.6.0.kodpkg -n monitoring -d kps -s zot --create-secret --no-digests -r $REGISTRY 
+    - go run main.go deploy -p $TMPDIR/kod-kube-prometheus-stack-83.6.0.kodpkg -n monitoring -d kps -s zot --create-secret --no-digests -r $REGISTRY
     - [X] BUG: Package doesn't pick up global.imagePullSecrets: [] anymore and doesn't inject it into the hints file
     - BUG: Doesn't like version number and SHA in ref - but only because the sha doesn't match the one in the repo
       - Back-off pulling image "$REGISTRY/kod/containers/quay.io/prometheus/node-exporter:v1.11.1@sha256:0f422f62c15f154af8d8572b23d623aebfb10cec73a5c654d18f911f3f9df241"
@@ -434,7 +455,7 @@ first.
     - go run main.go deploy -p $TMPDIR/kod-loki-13.1.2.kodpkg -n loki -d myl -s zot --create-secret -r $REGISTRY
     - LATER: Packaging: loki: NIGGLE: Uses null instead of "" for global.imageRegistry (but each container has their own anyway)
     - [X] BUG: imagePullSecrets at top level was not detected
-      - Because it has a global but this is NOT where imagePullSecrets sits! 
+      - Because it has a global but this is NOT where imagePullSecrets sits!
     - LATER: Packaging: loki: Create values file for default basic installation
       - Error: execution error at (loki/templates/monolithic/statefulset.yaml:48:8): Please define loki.storage.bucketNames.chunks
   - LATER: Retest keycloak (if non-Bitnami and non-OLM can be found)
@@ -525,7 +546,7 @@ first.
     - Accept regex patterns (e.g. `.*` hides all matched registries); repeat the flag to provide multiple regex entries
     - Note that the image itself may still include this reference as a separate tag value
 - [X] Done 29 Dec 2026 — Improve container detection support
-    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [validated.md](../reference/validated.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
+    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [methods.md](methods.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
     - [X] Done 29 Dec 2026 — Another convention is global.imageRegistry (2 of top ten) (Will override other registry refs)
     - [X] Done 29 Dec 2026 — top level defaultImageRegistry/Repository/Tag: Strimzi Kafka Operator
         - defaultImageRegistry: quay.io
@@ -616,6 +637,43 @@ first.
     - [X] Done 30 Dec 2026 — `kod deploy` creates and labels declared namespaces with user labels/annotations plus Kod ownership metadata before Helm/Helmfile; existing namespaces unchanged; `--no-install` and populate skip
     - [X] Done 30 Dec 2026 — `kod destroy` removes releases then only Kod-owned namespaces matching full ownership labels; pre-existing namespaces survive; chart and Helmfile paths including `.kodoci` and `.kodapp` verified
 - [X] Done 30 Dec 2026 — Update Helmfile documentation how-to pages (Helmfile guide, Istio/Kiali walkthrough, namespace guidance, architecture, methods and examples)
+
+### v0.5.0 release - Usability and compliance improvements
+
+- [X] Verify container source digests through package, populate and deploy
+    - [X] Research `skopeo inspect` and `skopeo copy` manifest, index, config and layer digest behaviour for single- and multi-architecture sources (`--raw`, `--override-os`/`--override-arch`, `--multi-arch`, `--preserve-digests`, `--digestfile`); record which source digest is authoritative
+    - [X] Record and verify source manifest/index, config and layer digests when packaging a single-architecture `.kodpkg`/`.kodoci` from single- or multi-architecture images
+    - [X] Verify the populated local registry target digest after upload, record the actual local digest, and verify it again before Helm or Helmfile deployment; fail on mismatch
+    - [X] Verify the current package/populate output for the three smallest test charts (NiFiKop, cert-manager and standalone PostgreSQL) and re-verify after the digest fix
+    - [X] Add Prometheus and kube-prometheus-stack as digest test charts (they show the wrong SHA digest issue); after the fix, validate whether they still need `--no-digests`, and update documentation and examples if not
+- [X] Add `package-tools` support - To enable all offline external components to be packaged
+    - Note: Linux amd64, Linux arm64 (Raspberry Pi) and macOS arm64 supported
+    - [X] Include skopeo, helm3, helmfile, kubectl, ORAS and of course kod itself
+    - [X] Include a helper install.sh in the package
+    - [X] Add `deploy-tools` support that unpacks and executes install.sh
+        - Note: Would work with any tgz with an install.sh file in it
+            - Add auto archive format detection support to deploy command to support this use case
+    - [X] Add `unpack-tools` support to unpack but not install the archive
+    - [X] Add --local flag to copy ones on the local system instead of downloading the latest from the interwebs
+        - Or do the opposite by adding a --latest flag to download the latest only
+    - [X] Add --extras flag to include local-only extra tools
+    - [X] Add macOS (arm64) and Linux arm64 support
+- [X] Add package-zot to package up zot binaries and cli and an install.sh script - Linux Ubuntu amd64 only
+    - [X] Pinned Zot v2.1.24 server and zli CLI with SHA-256 and ELF linux-amd64 verification
+    - [X] Generated Zot server config template, systemd unit and install.sh
+    - [X] ECDSA P-521 certificate generation/reuse with SANs, custom cert paths and key permissions
+    - [X] deploy-zot/unpack-zot with safe Unix tar handling, explicit --upgrade and install.sh --uninstall/--purge
+- [X] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
+- [X] Add --ci flag to not prompt with questions (E.g. skopeo login)
+- [X] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
+- [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm
+- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives
+- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile and tools/Zot sumfiles
+    - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
+    - Fail on deploy if the sha doesn't match
+- [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
+- [X] Use external Unix archive tools and remove Go archive modules — external `tar` staging/validation for `.kodapp`, charts, archive and tools/Zot verification and `--output-commands-only` read-only tar emit; removed `mholt/archives`, `ulikunitz/xz`, `mikelolasagasti/xz`; contributing rule added
+- [X] Add `--resolve-latest-tag` package option — separate, combinable with `--allow-latest-tag`; verified alias-tag lookup (longest tag, lexicographic tie-break), selected platform digest preserved, provenance recorded in hints/local overlay and covered by archive integrity
 
 ## Other dev notes
 

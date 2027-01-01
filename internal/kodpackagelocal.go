@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -103,6 +103,9 @@ func ValidateKodPackageLocalAgainstPackage(local *types.KodPackageLocal, pkg *ty
 		want := pkg.Containers[idx]
 		if got.Registry != want.Registry || got.Repository != want.Repository || got.Tag != want.Tag || got.Digest != want.Digest {
 			return fmt.Errorf("kod-package-local container %d original reference does not match kod-package.yaml", idx+1)
+		}
+		if got.RequestedTag != want.RequestedTag || got.AliasTag != want.AliasTag || got.LatestResolution != want.LatestResolution || !sameStringSlice(got.AliasCandidates, want.AliasCandidates) {
+			return fmt.Errorf("kod-package-local container %d latest-tag provenance does not match kod-package.yaml", idx+1)
 		}
 	}
 	return nil

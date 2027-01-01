@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -88,24 +88,9 @@ if [ "$1" = "login" ]; then
   echo "fake-user"
   exit 0
 fi
+` + fakeSkopeoDigestPrelude + `
 if [ "$1" = "inspect" ]; then
-  if [ "$2" = "--config" ]; then
-    echo '{"architecture":"amd64"}'
-    exit 0
-  fi
   echo '{"Name":"example/app","Digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","RepoTags":["1.0.0"],"Architecture":"amd64","Os":"linux"}'
-  exit 0
-fi
-if [ "$1" = "copy" ]; then
-  for arg in "$@"; do
-    case "$arg" in
-      docker-archive:*) dest="${arg#docker-archive:}" ;;
-    esac
-  done
-  if [ -n "${dest:-}" ]; then
-    mkdir -p "$(dirname "$dest")"
-    printf 'fake archive\n' > "$dest"
-  fi
   exit 0
 fi
 exit 0

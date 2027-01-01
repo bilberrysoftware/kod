@@ -253,3 +253,14 @@ Does this mean you have some work to do? Maybe, but its limited to just creating
 in some very specific, one off, circumstances. Once they're created you'll probably never have to touch them
 again. You'll also not have to learn any kod-specific tweaks or workarounds to what are, fundamentally,
 solutions to be achieved with Helm and helmfile.
+## Archive handling
+
+Kod uses external Unix `tar` (GNU tar or macOS bsdtar) with private staging
+directories for `.kodpkg`, `.kodapp`, chart `.tgz`/`.tar.gz` and tools/Zot
+archive creation, listing, validation and extraction. No third-party Go archive
+or compression modules are used; zip archives are not supported. Archive paths
+and entry names are passed as direct argument vectors, never interpolated into
+a shell string. Archives are validated for traversal, unsafe links, devices,
+duplicates and unsafe modes before extraction. GNU tar and bsdtar may produce
+different archive bytes; unpacked file SHA-256 values (sumfile/SBOM) and
+final-archive checksums/signatures are verified on the produced bytes.

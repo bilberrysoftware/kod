@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"kod/internal"
+	"kod/internal/supplychain"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -55,7 +56,7 @@ var ociPackCmd = &cobra.Command{
 
 Examples:
   kod oci pack -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg               # Writes /tmp/kod-demo-1.0.0-linux-amd64.kodoci
-  kod oci pack -p /tmp/legacy.kodpkg --arch amd64                       # Explicit architecture for an imported archive
+  kod oci pack -p /tmp/imported.kodpkg --arch amd64                       # Explicit architecture for an imported archive
   kod oci pack -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg -o ./inspect/demo.kodoci   # Explicit base path; platform suffix is applied
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -68,6 +69,25 @@ Examples:
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		if err := verifyPackageForCommand(ociPackPackagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
+			os.Exit(1)
+		}
+		recordedAlgorithm, algoErr := supplychain.RecordedSignatureAlgorithm(ociPackPackagePath)
+		if algoErr != nil {
+			fmt.Println("Error reading recorded signature algorithm:", algoErr)
+			os.Exit(1)
+		}
+		signingKeys, signingErr := supplychain.PrepareSigning(recordedAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
+			os.Exit(1)
+		}
+		sbomPath, sbomBytes, sbomErr := supplychain.ReadPackageSBOM(ociPackPackagePath)
+		if sbomErr != nil {
+			fmt.Println("Error reading package SBOM:", sbomErr)
+			os.Exit(1)
+		}
 		options := internal.OCIPackOptions{CreatorVersion: version, PlatformFilename: true}
 		if ociPackArch != "" {
 			options.Architecture = ociPackArch
@@ -76,6 +96,14 @@ Examples:
 		result, err := internal.PackOCIFromKodpkg(ociPackPackagePath, ociPackOutputPath, options)
 		if err != nil {
 			fmt.Println("Error creating OCI wrapper:", err)
+			os.Exit(1)
+		}
+		if err := signPackageArtifacts(result.OutputPath, sbomPath, sbomBytes, signingKeys); err != nil {
+			_ = os.Remove(result.OutputPath)
+			_ = os.Remove(result.OutputPath + ".sha256")
+			_ = os.Remove(result.OutputPath + ".sig.json")
+			_ = os.Remove(result.OutputPath + ".sbom.sig.json")
+			fmt.Println("Error signing OCI wrapper:", err)
 			os.Exit(1)
 		}
 		fmt.Println("OCI wrapper written to", result.OutputPath)
@@ -105,12 +133,17 @@ Examples:
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		if err := verifyPackageForCommand(ociUnpackPackagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
+			os.Exit(1)
+		}
 		restoredPath, err := internal.UnpackOCIKodoci(ociUnpackPackagePath, ociUnpackOutputDir)
 		if err != nil {
 			fmt.Println("Error unpacking OCI wrapper:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Restored kodpkg to", restoredPath)
+		fmt.Println("WARNING: the extracted inner .kodpkg has no standalone signature sidecars and is not standalone verifiable or deployable under the fail-closed policy; use the .kodoci or re-sign the inner package from a trusted source.")
 		fmt.Println("Done.")
 	},
 }
@@ -140,6 +173,10 @@ Examples:
 			RegistryConfig: ociPushRegistryConfig,
 		}); err != nil {
 			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if err := verifyPackageForCommand(ociPushPackagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
 			os.Exit(1)
 		}
 		result, err := internal.PushOCIKodoci(ociPushPackagePath, args[0], internal.OCIRegistryOptions{
@@ -224,6 +261,10 @@ Examples:
 			fmt.Println("Error:", err)
 			os.Exit(1)
 		}
+		if err := verifyPackageForCommand(ociInspectPackagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
+			os.Exit(1)
+		}
 		result, err := internal.InspectOCIKodoci(ociInspectPackagePath)
 		if err != nil {
 			fmt.Println("Error inspecting OCI wrapper:", err)
@@ -241,6 +282,9 @@ Examples:
 		fmt.Println("Valid OCI wrapper:", ociInspectPackagePath)
 		fmt.Println("Package:", result.Package.Name, result.Package.Version, "("+result.Package.Type+")")
 		fmt.Println("Architecture:", result.Package.Architecture, "(source: "+result.Package.ArchitectureSource+")")
+		if result.SignatureAlgorithm != "" {
+			fmt.Println("Signature algorithm:", result.SignatureAlgorithm)
+		}
 		fmt.Println("Wrapper version:", result.Format.WrapperVersion)
 		fmt.Println("Kodpkg format:", result.Format.Kodpkg, result.Format.KodpkgFormatVersion)
 		fmt.Println("Layout tag:", result.LayoutTag)

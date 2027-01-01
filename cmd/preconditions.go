@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -28,6 +28,7 @@ func checkSkopeoLogin(registryURL string) (string, error) {
 	loginCmd.Stdin = os.Stdin
 	loginCmd.Stdout = &output
 	loginCmd.Stderr = &stderr
+	internal.ConfigureCommand(loginCmd)
 	if err := loginCmd.Run(); err != nil {
 		detail := strings.TrimSpace(strings.TrimSpace(stderr.String()) + " " + strings.TrimSpace(output.String()))
 		message := fmt.Sprintf("not logged in to target registry %s (skopeo login check failed: %v)", registry, err)
@@ -35,7 +36,7 @@ func checkSkopeoLogin(registryURL string) (string, error) {
 			message += ": " + detail
 		}
 		message += fmt.Sprintf("; run 'skopeo login %s' before copying images", registry)
-		return "", fmt.Errorf("%s", message)
+		return "", internal.WrapCIError(fmt.Errorf("%s", message), fmt.Sprintf("preconfigure skopeo login or auth file for %s before running with --ci (run 'skopeo login %s' outside CI; passwords are never passed on the command line)", registry, registry))
 	}
 	return strings.TrimSpace(output.String()), nil
 }

@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package types
@@ -8,16 +8,28 @@ package types
  * Describes a final packaged kod Package. Just what is included and not how we derived this content.
  */
 type Package struct {
-	Format        string           `yaml:"format,omitempty"`
-	FormatVersion string           `yaml:"formatVersion,omitempty"`
-	Arch          string           `yaml:"arch,omitempty"`
-	Type          string           `yaml:"type"`
-	Name          string           `yaml:"name"`
-	Version       string           `yaml:"version"`
-	Sources       []string         `yaml:"sources,omitempty"`
-	Containers    []ContainerImage `yaml:"containers,omitempty"`
-	Helmfile      *HelmfilePackage `yaml:"helmfile,omitempty"`
-	Deploy        *DeploySpec      `yaml:"deploy,omitempty"`
+	Format             string             `yaml:"format,omitempty"`
+	FormatVersion      string             `yaml:"formatVersion,omitempty"`
+	Arch               string             `yaml:"arch,omitempty"`
+	SignatureAlgorithm string             `yaml:"signatureAlgorithm,omitempty"`
+	Type               string             `yaml:"type"`
+	Name               string             `yaml:"name"`
+	Version            string             `yaml:"version"`
+	Sources            []string           `yaml:"sources,omitempty"`
+	Containers         []ContainerImage   `yaml:"containers,omitempty"`
+	SkippedContainers  []SkippedContainer `yaml:"skippedContainers,omitempty"`
+	Helmfile           *HelmfilePackage   `yaml:"helmfile,omitempty"`
+	Deploy             *DeploySpec        `yaml:"deploy,omitempty"`
+}
+
+// SkippedContainer records a container image that was not packaged because
+// --wrong-arch-warn-only was set and no image matched the target platform.
+type SkippedContainer struct {
+	Registry   string `yaml:"registry,omitempty"`
+	Repository string `yaml:"repository"`
+	Tag        string `yaml:"tag"`
+	Digest     string `yaml:"digest,omitempty"`
+	Reason     string `yaml:"reason"`
 }
 
 /*
@@ -40,6 +52,7 @@ type ContainerImageHint struct {
 	TagPath        string         `yaml:"tagPath,omitempty"`
 	DigestPath     string         `yaml:"digestPath,omitempty"`
 	PackagedImage  ContainerImage `yaml:"packagedImage"`
+	Skipped        bool           `yaml:"skipped,omitempty"`
 }
 
 /*

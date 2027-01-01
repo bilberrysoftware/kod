@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -23,7 +23,7 @@ func TestVersionCommandRegistered(t *testing.T) {
 	if !found {
 		t.Fatal("version command is not registered on the root command")
 	}
-	if version != "v0.4.0" {
-		t.Fatalf("default version = %q, want v0.4.0", version)
+	if version != "v0.5.0" {
+		t.Fatalf("default version = %q, want v0.5.0", version)
 	}
 }

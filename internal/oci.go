@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package internal
@@ -24,6 +24,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"kod/internal/supplychain"
 	"kod/types"
 )
 
@@ -111,16 +112,17 @@ type OCILayoutInfo struct {
 }
 
 type kodpkgMetadata struct {
-	Format        string                 `yaml:"format,omitempty"`
-	Type          string                 `yaml:"type"`
-	Name          string                 `yaml:"name"`
-	Version       string                 `yaml:"version"`
-	Sources       []string               `yaml:"sources,omitempty"`
-	Containers    []types.ContainerImage `yaml:"containers,omitempty"`
-	Arch          string                 `yaml:"arch,omitempty"`
-	Architecture  string                 `yaml:"architecture,omitempty"`
-	FormatVersion string                 `yaml:"formatVersion,omitempty"`
-	Platform      string                 `yaml:"platform,omitempty"`
+	Format             string                 `yaml:"format,omitempty"`
+	Type               string                 `yaml:"type"`
+	Name               string                 `yaml:"name"`
+	Version            string                 `yaml:"version"`
+	Sources            []string               `yaml:"sources,omitempty"`
+	Containers         []types.ContainerImage `yaml:"containers,omitempty"`
+	Arch               string                 `yaml:"arch,omitempty"`
+	Architecture       string                 `yaml:"architecture,omitempty"`
+	FormatVersion      string                 `yaml:"formatVersion,omitempty"`
+	Platform           string                 `yaml:"platform,omitempty"`
+	SignatureAlgorithm string                 `yaml:"signatureAlgorithm,omitempty"`
 }
 
 func CheckOrasVersion() error {
@@ -128,7 +130,9 @@ func CheckOrasVersion() error {
 	if err != nil {
 		return fmt.Errorf("oras CLI (minimum v1.5.0) not found on PATH; install the official ORAS release and retry")
 	}
-	output, err := exec.Command(orasPath, "version").CombinedOutput()
+	versionCmd := exec.Command(orasPath, "version")
+	ConfigureCommand(versionCmd)
+	output, err := versionCmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("failed to run oras version: %v: %s", err, strings.TrimSpace(string(output)))
 	}
@@ -212,6 +216,7 @@ func readKodpkgMetadata(packagePath string) (kodpkgMetadata, string, error) {
 	cmd.Stdout = &output
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	ConfigureCommand(cmd)
 	if err := cmd.Run(); err != nil {
 		return kodpkgMetadata{}, "", fmt.Errorf("failed to read kod-package.yaml from archive: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
@@ -314,6 +319,7 @@ func containerArchitectures(packagePath, folderName string) ([]string, error) {
 	listExec.Stdout = &listOutput
 	var listStderr bytes.Buffer
 	listExec.Stderr = &listStderr
+	ConfigureCommand(listExec)
 	if err := listExec.Run(); err != nil {
 		return nil, fmt.Errorf("failed listing archive entries: %v: %s", err, strings.TrimSpace(listStderr.String()))
 	}
@@ -345,6 +351,7 @@ func containerArchitectures(packagePath, folderName string) ([]string, error) {
 
 func containerArchiveArchitectures(packagePath, entry string) ([]string, error) {
 	cmd := exec.Command("tar", "-xJf", packagePath, "-O", entry)
+	ConfigureCommand(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -464,6 +471,9 @@ func buildOCIAnnotations(meta kodpkgMetadata, arch, archSource, layerDigest stri
 	}
 	if platform := strings.TrimSpace(meta.Platform); platform != "" {
 		annotations["com.bilberrysoftware.kod.package.platform"] = platform
+	}
+	if signatureAlgorithm := strings.TrimSpace(meta.SignatureAlgorithm); signatureAlgorithm != "" {
+		annotations[supplychain.OCIAnnotationSignatureAlgorithm] = signatureAlgorithm
 	}
 	return annotations
 }
@@ -853,12 +863,16 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	orasOutput.NoEchoToStdOut = true
 	orasExec.Stdout = &orasOutput
 	orasExec.Stderr = &orasOutput
+	ConfigureCommand(orasExec)
 	if err := orasExec.Run(); err != nil {
 		return result, fmt.Errorf("oras push to OCI layout failed: %v: %s", err, strings.TrimSpace(orasOutput.String()))
 	}
 	info, err := validateOCILayoutDir(layoutDir, false)
 	if err != nil {
 		return result, fmt.Errorf("generated OCI layout is invalid: %w", err)
+	}
+	if _, err := supplychain.WriteSumfile(layoutDir); err != nil {
+		return result, fmt.Errorf("failed to write outer OCI layout sumfile: %w", err)
 	}
 
 	tempOutput, err := os.CreateTemp(filepath.Dir(absOutputPath), ".kodoci-*")
@@ -872,11 +886,12 @@ func PackOCIFromKodpkg(packagePath, outputPath string, opts OCIPackOptions) (OCI
 	}
 	defer os.Remove(tempOutputPath)
 
-	tarExec := exec.Command("tar", "-C", layoutDir, "-cf", tempOutputPath, "oci-layout", "index.json", "blobs")
+	tarExec := exec.Command("tar", "-C", layoutDir, "-cf", tempOutputPath, "oci-layout", "index.json", "blobs", supplychain.SumfileName)
 	var tarOutput SaveOutput
 	tarOutput.NoEchoToStdOut = true
 	tarExec.Stdout = &tarOutput
 	tarExec.Stderr = &tarOutput
+	ConfigureCommand(tarExec)
 	if err := tarExec.Run(); err != nil {
 		return result, fmt.Errorf("failed to create .kodoci archive: %v: %s", err, strings.TrimSpace(tarOutput.String()))
 	}
@@ -926,7 +941,7 @@ func validateOCITarEntry(name string, typeflag byte) error {
 		}
 		return nil
 	case tar.TypeReg, tar.TypeRegA:
-		if clean == "oci-layout" || clean == "index.json" {
+		if clean == "oci-layout" || clean == "index.json" || clean == supplychain.SumfileName {
 			return nil
 		}
 		if strings.HasPrefix(clean, "blobs/sha256/") {
@@ -1012,6 +1027,11 @@ func UnpackOCIKodoci(kodociPath, outputDir string) (string, error) {
 			}
 			indexBytes, err = readSmallTarFile(tr, header, maximumOCIManifestSize)
 			if err != nil {
+				file.Close()
+				return "", err
+			}
+		case supplychain.SumfileName:
+			if _, err := readSmallTarFile(tr, header, 16*1024*1024); err != nil {
 				file.Close()
 				return "", err
 			}

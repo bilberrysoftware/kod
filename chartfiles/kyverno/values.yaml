@@ -1,0 +1,14 @@
+# Kyverno 3.10.0 recipe for offline clusters.
+# The chart's controllers default to reg.kyverno.io while hook and test images
+# default to ghcr.io. Setting global.image.registry to ghcr.io collapses both
+# onto the public Kyverno OCI source; Kod mirrors the images into the local
+# registry at deploy time.
+# The chart's top-level imagePullSecrets is a map of policy-verification
+# registry credentials (not pod pull secrets). Leave it null so Kod does not
+# write a secret-name hint into the map; pod pull secrets use the global list.
+global:
+  image:
+    registry: ghcr.io
+  imagePullSecrets:
+    - name: kod-zot-pull
+imagePullSecrets: null
