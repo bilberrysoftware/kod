@@ -4,31 +4,53 @@ Below is the validation progress and the tested working versions of kod that sup
 
 As of kod v0.5.0:
 
-- 9 of the top 10 charts package successfully (ingress-nginx is retired by its owner)
-- 8 of those are deploy-verified (on the versions recorded in the table below)
-- 6 additional `personal needs` charts package successfully; 5 are deploy-verified (on the versions recorded in the table below)
+- 8 of the top 10 charts package successfully on 0.5.0 so far (ingress-nginx is retired by its owner; the old Loki 7.8.0 row failed on unavailable upstream MinIO and is pending replacement)
+- 8 of those are deploy-verified on 0.5.0
+- 6 additional `personal needs` charts package successfully; all 6 are deploy-verified on 0.5.0
 
 Packaging verification means `kod package` produced a package and container discovery/archives were checked.
 Deployment verification means the deployed chart was tested with kod's generated values and containers.
 The 0.3.0 chart work (Traefik, OT Redis Operator, Loki, keycloakx, OPA Gatekeeper, plus ECK and
 NiFiKop package re-verification) covers the package work below. Traefik, OT Redis Operator, keycloakx,
 ECK Operator and NiFiKop were deploy-verified in 0.3.0 on a MicroK8s cluster with a local Zot registry.
-Loki and OPA Gatekeeper deployment checks did not complete and remain unverified; see the notes.
+Loki and OPA Gatekeeper deployment checks did not complete in 0.3.0; OPA Gatekeeper was later deploy-verified on 0.5.0.
 The 0.4.0 Helmfile example was deploy-verified on MicroK8s/Zot with Istio 1.32.2 (base, istiod and
 three gateway releases) and Kiali 2.36.1, including namespace configuration and teardown paths.
-The 0.5.0 branch was used to re-verify digest integrity during S01: updated packages for NiFiKop,
-cert-manager, standalone PostgreSQL, Prometheus and kube-prometheus-stack resolved and recorded
-source digests, populate verified target digests, and deploys succeeded without `--no-digests` on
-the MicroK8s/Zot VM (all Prometheus and kube-prometheus-stack pods were Running after freeing the
-node-exporter host port). That run predates the S07 fail-closed package format, so no chart is
-newly marked deploy-verified for 0.5.0 in the table; re-package and re-verify with the final 0.5.0
-release before relying on a chart there. Kod 0.5.0 fails closed on packages without the new
-integrity metadata; v0.3.0/v0.4.0 archives must be re-packaged. S07 supply-chain integrity (SBOM,
-sumfile, outer `.sha256`, archive/SBOM signatures, trust anchors and `kod verify`), S10 tools/Zot
-verification, S11 `--resolve-latest-tag` and S12 external tar handling are covered by the hermetic
-test suite. Real-download tools/Zot integration and real-registry `--resolve-latest-tag`
-integration were not run in this environment; `--resolve-latest-tag` has fake-skopeo test coverage
-only. Local archive verification used GNU tar 1.35; macOS bsdtar was verified by Graham.
+The final 0.5.0 validation run used the MicroK8s/Zot test VM with signed, fail-closed packages.
+Every successful package passed `kod verify` (default `p521+ml-dsa87`; outer `.sha256`, sumfile,
+archive signature, SBOM signature and SBOM validation) and `sha256sum -c`. No chart used
+`--no-digests` or `--allow-latest-tag`; latest-tag failures were retried first with
+`--resolve-latest-tag` as recorded below. Charts were validated across the final fix commits as
+fixes were found; the binary hash used for each chart is recorded in the run table. S01 VM
+digest-integrity rechecks for NiFiKop, cert-manager, standalone PostgreSQL, Prometheus and
+kube-prometheus-stack were also recorded before the S07 fail-closed format. Kod 0.5.0 fails closed
+on packages without the new integrity metadata; v0.3.0/v0.4.0 archives must be re-packaged. S07
+supply-chain integrity, S10 tools/Zot verification, S11 `--resolve-latest-tag` and S12 external
+tar handling are covered by the hermetic test suite. Real-download tools/Zot integration and
+real-registry `--resolve-latest-tag` integration were not run in this environment;
+`--resolve-latest-tag` has fake-skopeo test coverage only. Local archive verification used GNU tar
+1.35; macOS bsdtar was verified by Graham.
+
+## Kod 0.5.0 validation run
+
+| Chart | Package | Deploy | Flags and notes |
+|-------|---------|--------|-----------------|
+| kube-prometheus-stack 84.4.0 | PASS | PASS (6 pods ready) | Default failed on `busybox:latest`; `--resolve-latest-tag` resolved `grafana-image-renderer:latest` to `v5.12.15-amd64` and busybox to its verified alias. No `--no-digests`/`--allow-latest-tag`. Binary `443e509`. |
+| argo-cd 9.5.2 | PASS | PASS (7 pods ready) | No flags. Binary `91e3c4f`. |
+| cert-manager v1.22.0 | PASS | PASS (3 pods ready) | No flags. Binary `f2ff796`. |
+| postgresql 0.1.1 | PASS | PASS (1 pod ready) | Pinned chart archive packaged locally after the documented remote `.tgz` example was rejected by validation. No flags. Binary `5b1efdf`. |
+| traefik 43.4.0 | PASS | PASS (1 pod ready) | No flags. Binary `e3d6930`. |
+| redis-operator 0.28.1 | PASS | PASS (1 pod ready) | No flags. Binary `e3d6930`. |
+| loki 7.8.0 | FAIL | not run | Default failed on latest tags; `--resolve-latest-tag` resolved `enterprise-provisioner` and `loki-helm-test`, then packaging failed on `quay.io/minio/minio:RELEASE.2024-12-18T13-15-44Z` (upstream unauthorized). Row pending replacement with Loki 22.8.3. Binary `e3d6930`. |
+| keycloakx 7.4.1 | PASS | PASS (1 pod ready) | No flags. Binary `e3d6930`. |
+| prometheus 29.4.0 | PASS | PASS (5 pods ready) | Default failed on `busybox:latest`; `--resolve-latest-tag` resolved it to `uclibc`. No `--no-digests`/`--allow-latest-tag`. Binary `443e509`. |
+| istio 1.32.2 (Helmfile) | PASS | PASS (all releases; pods ready) | No flags; Helmfile created namespaces before secrets after fix. Binary `47ee882`. |
+| kiali 2.36.1 (Helmfile) | PASS | PASS (pods ready) | Same Istio/Kiali Helmfile package. Binary `47ee882`. |
+| NiFiKop 1.18.0 | PASS | PASS (1 pod ready) | Requires cert-manager CRDs; deployed after cert-manager. No flags. Binary `f2ff796`. |
+| ECK Operator 3.6.0 | PASS | PASS (1 pod ready) | No flags; ECK CRDs recreated on a healthy API server after a MicroK8s restart. Binary `e3d6930`. |
+| OPA Gatekeeper 3.22.2 | PASS | PASS (4 pods ready) | No flags. Binary `e3d6930`. |
+| Postgres Operator 0.28.0 | PASS | PASS (1 pod ready) | No flags. Binary `5b1efdf`. |
+| Helmfile website example (Prometheus 29.4.0) | PASS | PASS (5 pods ready) | Default failed on `busybox:latest`; `--resolve-latest-tag` used. Alertmanager PVC needed the hostpath helper image and became ready after the VM reboot. No `--no-digests`/`--allow-latest-tag`. Binary `47ee882`. |
 Downloaded-folder sizes below are measured from the combined unpacked `charts/` and `containers/`
 directories and the final `.kodpkg` file, in MiB/GiB.
 
@@ -41,7 +63,7 @@ directories and the final `.kodpkg` file, in MiB/GiB.
 | Artifact.io top ten | traefik               | 0.3.0         | 0.3.0        | 219.0 MiB download, 41.4 MiB kodpkg. Package verified with chart 43.4.0 plus `chartfiles/traefik/values.yaml` (explicit image pin); `deployment.imagePullSecrets` support added. Deploy-verified in 0.3.0 on MicroK8s/Zot (LoadBalancer external IP remains pending on MicroK8s without MetalLB). | [Helm](https://traefik.github.io/charts) - [GitHub](https://github.com/traefik/traefik-helm-chart) |
 | Artifact.io top ten | redis                 | 0.3.0         | 0.3.0        | 59.7 MiB download, 12.1 MiB kodpkg. Non-Bitnami OT Redis Operator chart `redis-operator` 0.28.1 package verified; `imageName`/`imageTag`/`initContainerImageTag` and `redisOperator.imagePullSecrets` supported. Deploy-verified in 0.3.0 on MicroK8s/Zot. | [Helm](https://ot-container-kit.github.io/helm-charts/redis-operator) - [GitHub](https://github.com/OT-CONTAINER-KIT/redis-operator) |
 | Artifact.io top ten | ingress-nginx         | N/A           | N/A          | Retired by owner.                                                                                                                                     | [Retired 24 Mar 2026](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)                                                                                                                                            |
-| Artifact.io top ten | loki                  | 0.3.0         | ?            | 973.6 MiB download, 241.4 MiB kodpkg. Package verified with chart 7.8.0 and `chartfiles/loki/values.yaml`. Uses null instead of "" for `global.imageRegistry`; null is handled safely. Upstream quay.io MinIO images were unavailable at package time (MinIO disabled in example values). Deploy not verified in 0.3.0: the cached package lacks the MinIO archives and contains `latest`-tagged test images. | [Helm](https://grafana.github.io/helm-charts) - [GitHub](https://github.com/grafana/helm-charts/tree/main/charts/loki) |
+| Artifact.io top ten | loki                  | 0.3.0         | ?            | 973.6 MiB download, 241.4 MiB kodpkg. Package verified with chart 7.8.0 and `chartfiles/loki/values.yaml`. Uses null instead of "" for `global.imageRegistry`; null is handled safely. Upstream quay.io MinIO images were unavailable at package time (MinIO disabled in example values). Deploy not verified in 0.3.0: the cached package lacks the MinIO archives and contains `latest`-tagged test images. In 0.5.0 the old 7.8.0 row failed on unavailable upstream MinIO and is pending replacement with Loki 22.8.3. | [Helm](https://grafana.github.io/helm-charts) - [GitHub](https://github.com/grafana/helm-charts/tree/main/charts/loki) |
 | Artifact.io top ten | keycloak              | 0.3.0         | 0.3.0        | 2.48 GiB download, 893.5 MiB kodpkg. Non-Bitnami, non-OLM chart `codecentric/keycloakx` 7.4.1 package verified (numeric `dbchecker.image.tag` handled safely). Deploy-verified in 0.3.0 on MicroK8s/Zot with `chartfiles/keycloakx/values.yaml` for the required start command and dev-file database. | [Helm](https://codecentric.github.io/helm-charts) - [GitHub](https://github.com/codecentric/helm-charts) |
 | Artifact.io top ten | prometheus            | 0.2.0         | 0.2.0        | 719MiB download, 224MiB kodpkg. Requires `package -f chartfiles/prometheus/values.yaml` | [OCI](oci://ghcr.io/prometheus-community/charts/prometheus) - [Helm](https://prometheus-community.github.io/helm-charts/prometheus) - [GitHub]                                                                                          |
 | Personal Needs      | istio                 | 0.4.0         | 0.4.0        | Helmfile example verified on MicroK8s/Zot with 1.32.2 `base`, `istiod` and three `gateway` releases (egress ClusterIP; admin and app ingress LoadBalancer, external IPs pending). Uses `examples/istio-kiali/helmfile.yaml` and `chartfiles/istio/`; proxyv2 injection and pull-secret format detection covered. | [Helm-base](https://blob.istio.io/istio-release/charts) - [GitHub](https://github.com/istio/istio) |
@@ -50,7 +72,7 @@ directories and the final `.kodpkg` file, in MiB/GiB.
 | Personal Needs      | NiFiKop operator      | 0.2.0         | 0.3.0        | 79.8 MiB download, 28.3 MiB kodpkg. Chart 1.18.0 package re-verified in 0.3.0; nested `image.imagePullSecrets` hint retained. Deploy-verified in 0.3.0 on MicroK8s/Zot. | [OCI](oci://ghcr.io/konpyutaika/helm-charts/nifikop) - [GitHub](https://github.com/konpyutaika/nifikop) |
 | Personal Needs      | elastic cloud Operator | 0.2.0         | 0.3.0        | 1.54 GiB download, 619.5 MiB kodpkg. ECK operator 3.6.0 package re-verified in 0.3.0; `chartfiles/eck-operator/values.yaml` declares the installed Elasticsearch image for packaging. Deploy-verified in 0.3.0 on MicroK8s/Zot. | [Helm](https://helm.elastic.co/eck-operator) - [GitHub](https://github.com/elastic/cloud-on-k8s) |
 | Personal Needs      | RabbitMQ Operator     | ?             | ?            | No non-Bitnami public chart.                                                                                                                          | No non-Bitnami public chart                                                                                                                                                                                                       |
-| Personal Needs      | OPA Gatekeeper        | 0.3.0         | ?            | 187.4 MiB download, 53.5 MiB kodpkg. Chart 3.22.2 package verified; primary image `image.release` tag path handled. Deploy not verified in 0.3.0: pull-secret paths require values and the post-install webhook-probe hook did not complete in MicroK8s testing. | [Helm](https://open-policy-agent.github.io/gatekeeper/charts) - [GitHub](https://github.com/open-policy-agent/gatekeeper) |
+| Personal Needs      | OPA Gatekeeper        | 0.3.0         | 0.5.0        | 187.4 MiB download, 53.5 MiB kodpkg. Chart 3.22.2 package verified; primary image `image.release` tag path handled. Deploy not verified in 0.3.0: pull-secret paths require values and the post-install webhook-probe hook did not complete in MicroK8s testing. Deploy-verified on 0.5.0 (4 pods ready). | [Helm](https://open-policy-agent.github.io/gatekeeper/charts) - [GitHub](https://github.com/open-policy-agent/gatekeeper) |
 | Personal Needs      | Kyverno Operator      | ?             | ?            | Not verified in 0.3.0; previously known to have image/pull-secret detection issues.                                                                    | [GitHub](https://github.com/kyverno/kyverno) - [Docs](https://kyverno.io/docs/installation/installation/)                                                                                                                          |
 | Personal Needs      | Postgres Operator     | 0.1.0         | 0.1.0        | cloudnative-pg operator.                                                                                                                              | [TGZ](https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz) - [GitHub](https://github.com/cloudnative-pg/charts)                                                              |
 | Personal Needs      | MongoDB Operator      | ?             | ?            | Non-Bitnami chart not yet verified.                                                                                                                   | [Helm](https://mongodb.github.io/helm-charts/community-operator) - [GitHub]                                                                                                                                                          |
