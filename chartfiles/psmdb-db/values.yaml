@@ -1,0 +1,27 @@
+# Percona Server for MongoDB database 1.24.0 recipe for offline clusters.
+# Pins the four images the chart renders (server, init container, backup agent
+# and Fluent Bit log collector) and switches imagePullPolicy from Always to
+# IfNotPresent for air-gapped clusters. MongoDB server images are SSPL v1.
+image:
+  repository: percona/percona-server-mongodb
+  tag: "8.3.17-5"
+imagePullPolicy: IfNotPresent
+imagePullSecrets:
+  - name: kod-zot-pull
+initImage:
+  repository: percona/percona-server-mongodb-operator
+  tag: "1.24.0"
+backup:
+  enabled: true
+  image:
+    repository: percona/percona-backup-mongodb
+    tag: "2.17.1"
+logcollector:
+  enabled: true
+  image:
+    repository: percona/fluentbit
+    tag: "5.2.1-1"
+# Use a single-member replica set for the validation VM.
+replsets:
+  rs0:
+    size: 1

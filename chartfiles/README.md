@@ -12,7 +12,13 @@ Use a chart values file with `kod package -f`:
 | kube-prometheus-stack | `chartfiles/kube-prometheus-stack/values.yaml` | Disables the node-exporter host root filesystem mount on secure clusters and enables Grafana persistence |
 | prometheus | `chartfiles/prometheus/values.yaml` | Disables the node-exporter host root filesystem mount on secure clusters |
 | cert-manager | `chartfiles/cert-manager/values.yaml` | Enables CRD installation |
-| loki | `chartfiles/loki/values.yaml` | Minimal single-binary filesystem/test-schema configuration because the chart's default SimpleScalable mode expects object storage |
+| loki | `chartfiles/loki/values.yaml` | Loki 22.8.3 from the grafana-community repository: Monolithic single-binary filesystem configuration, with test, canary, cache, gateway and rollout-operator components disabled and the chart-default test and kubectl image tags pinned |
+| rabbitmq | `chartfiles/rabbitmq/values.yaml` | groundhog2k RabbitMQ 2.3.12: pins the RabbitMQ and busybox init image tags away from `stable`, sets `imagePullSecrets` and supplies the required Erlang cookie and credentials |
+| gatekeeper | `chartfiles/gatekeeper/values.yaml` | Gatekeeper 3.24.0 Recipe A: pins `image.release`/`crdRepository` to v3.24.0, disables the post-install webhook probe and mirrors the namespace-labelling job image and pull secrets |
+| kyverno | `chartfiles/kyverno/values.yaml` | Kyverno 3.10.0: sets `global.image.registry` to ghcr.io so all controller, hook and test images come from one registry, and adds `global.imagePullSecrets` |
+| strimzi | `chartfiles/strimzi/values.yaml` | Strimzi Kafka operator 1.4.0: pins the operator and Kafka 4.4.0 operand image tags explicitly (the chart computes operand tags as `<tagPrefix>-kafka-<version>`) and adds `image.imagePullSecrets` |
+| psmdb-operator | `chartfiles/psmdb-operator/values.yaml` | Percona Server for MongoDB operator 1.24.0: pins the operator image and adds `imagePullSecrets` |
+| psmdb-db | `chartfiles/psmdb-db/values.yaml` | Percona Server for MongoDB 1.24.0 database: pins the server, operator init, backup agent and Fluent Bit log collector images, overrides `imagePullPolicy` to `IfNotPresent` and uses a single-member replica set |
 | traefik | `chartfiles/traefik/values.yaml` | Pins the default Traefik image explicitly because Traefik 43.4.0 derives image defaults inside templates |
 | eck-operator | `chartfiles/eck-operator/values.yaml` | Commented values file declaring the installed Elasticsearch image for offline packaging (ignored by Helm) |
 | keycloakx | `chartfiles/keycloakx/values.yaml` | Minimal offline Keycloak start command and dev-file database configuration |

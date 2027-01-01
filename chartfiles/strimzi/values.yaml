@@ -1,0 +1,34 @@
+# Strimzi Kafka operator 1.4.0 recipe for offline clusters.
+# Pin the operator and operand images explicitly. The chart computes operand
+# tags as <tagPrefix>-kafka-<version>, which Kod cannot infer from values, so
+# set explicit tags for the Kafka 4.4.0 operand images that are packaged.
+# The chart's rendered image-map env vars then point every Kafka version at the
+# packaged 4.4.0 operand image; a Kafka custom resource deployment is therefore
+# outside the scope of this operator-only recipe.
+defaultImageRegistry: quay.io
+defaultImageRepository: strimzi
+defaultImageTag: "1.4.0"
+image:
+  registry: quay.io
+  name: operator
+  tag: "1.4.0"
+  imagePullSecrets:
+    - name: kod-zot-pull
+kafka:
+  image:
+    tag: "1.4.0-kafka-4.4.0"
+kafkaConnect:
+  image:
+    tag: "1.4.0-kafka-4.4.0"
+kafkaMirrorMaker2:
+  image:
+    tag: "1.4.0-kafka-4.4.0"
+kafkaExporter:
+  image:
+    tag: "1.4.0-kafka-4.4.0"
+extraMetrics:
+  image:
+    tag: "1.4.0-kafka-4.4.0"
+cruiseControl:
+  image:
+    tag: "1.4.0-kafka-4.4.0"

@@ -1,0 +1,19 @@
+# Gatekeeper 3.24.0 recipe for offline clusters (Recipe A).
+# Pin the Gatekeeper and CRD hook images to the chart release and mirror the
+# post-install namespace-labelling job image; the webhook probe is disabled
+# because its curl image is not needed for a working deployment.
+image:
+  repository: openpolicyagent/gatekeeper
+  crdRepository: openpolicyagent/gatekeeper-crds
+  release: v3.24.0
+  pullSecrets:
+    - name: kod-zot-pull
+postInstall:
+  probeWebhook:
+    enabled: false
+  labelNamespace:
+    image:
+      repository: openpolicyagent/gatekeeper-crds
+      tag: v3.24.0
+      pullSecrets:
+        - name: kod-zot-pull
