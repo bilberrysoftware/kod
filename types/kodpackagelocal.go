@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package types
@@ -7,11 +7,15 @@ package types
 // KodPackageLocalContainer mirrors a container entry in kod-package.yaml and
 // adds the populated local reference under local{registry,repository,tag,digest}.
 type KodPackageLocalContainer struct {
-	Registry   string         `yaml:"registry,omitempty"`
-	Repository string         `yaml:"repository"`
-	Tag        string         `yaml:"tag"`
-	Digest     string         `yaml:"digest"`
-	Local      ContainerImage `yaml:"local"`
+	Registry         string         `yaml:"registry,omitempty"`
+	Repository       string         `yaml:"repository"`
+	Tag              string         `yaml:"tag"`
+	Digest           string         `yaml:"digest"`
+	RequestedTag     string         `yaml:"requestedTag,omitempty"`
+	AliasTag         string         `yaml:"aliasTag,omitempty"`
+	AliasCandidates  []string       `yaml:"aliasCandidates,omitempty"`
+	LatestResolution string         `yaml:"latestResolution,omitempty"`
+	Local            ContainerImage `yaml:"local"`
 }
 
 // KodPackageLocal mirrors the kernel shape of kod-package.yaml (types.Package)

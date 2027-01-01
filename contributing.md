@@ -38,3 +38,9 @@ Note: The correct whitespace here is important.
 Please also add yourself to the AUTHORS.md file so your contribution is publicly recognised.
 
 Before submitting a pull request, please make sure that your modifications work for a variety of scenarios and the demo app.
+
+## Archive handling
+
+Use existing Unix archive tools for creating, listing and extracting archives rather than adding third-party Go modules for archive or compression handling. In particular, use `tar cJf` to create xz-compressed archives and `tar xf` for extraction (modern tar auto-detects compression); use temporary staging directories instead of in-process streaming where needed. Pass archive paths and entry names as direct argument vectors, never through a shell string.
+
+Do not introduce Go wrapper libraries such as `github.com/mholt/archives`, `github.com/ulikunitz/xz`, `github.com/mikelolasagasti/xz` or equivalent archive/compression modules. Go standard-library packages may be used only where the Unix tools are unsuitable and with maintainer agreement. Archive safety validation and compatibility requirements still apply: tar-family formats only (zip is not supported), GNU tar and macOS bsdtar portability without requiring byte-identical archives across hosts, unpacked file SHA-256 verification (sumfile/SBOM) and final-archive checksums/signatures on produced bytes. Windows is not a Kod target platform; Unix `tar` with xz/gzip support is a required prerequisite.

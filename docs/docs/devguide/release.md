@@ -1,5 +1,15 @@
 # Release process
 
+## Kod 0.5.0 fail-closed package compatibility
+
+Kod 0.5.0 deliberately has no legacy/unsigned acceptance mode. **v0.3.0 and
+v0.4.0 packages created without the new integrity metadata cannot be read,
+deployed or destroyed by Kod 0.5.0.** Users must re-package those packages with
+Kod 0.5.0 or remain on the older Kod release for them. There is no
+`--allow-legacy`, `KOD_ALLOW_LEGACY`, `--require-signatures` or other bypass;
+missing sumfile, sidecars, signatures, SBOM or recorded signature algorithm
+fails closed. Include this notice in the 0.5.0 release notes.
+
 Maintainers release Kod from `main` only. Release publication and the GitHub
 release tag are controlled by the repository owner; automation prepares the
 release assets before publication and refreshes the OSS documentation site after
@@ -10,7 +20,7 @@ publication.
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
 | `.github/workflows/ci.yaml` (`ci`) | `pull_request` and pushes to `main` | Runs formatting, `go vet` and hermetic tests; on pushes to `main` also builds the linux/amd64 `kod` binary, verifies `kod version` and checksum, and uploads `kod-linux-amd64-<commit>` with `kod` and `kod.sha256` as a 14-day diagnostic artefact (not a release) |
-| `.github/workflows/draft-release.yaml` (`draft-release`) | manual `workflow_dispatch` on `main` with `version` (for example `v0.4.0`) | Builds the exact dispatched commit with the requested version injected, verifies `kod version` and `kod.sha256`, and creates a **draft** GitHub release targeting that commit with `kod` and `kod.sha256` attached; it never publishes |
+| `.github/workflows/draft-release.yaml` (`draft-release`) | manual `workflow_dispatch` on `main` with `version` (for example `v0.5.0`) | Builds the exact dispatched commit with the requested version injected, verifies `kod version` and `kod.sha256`, and creates a **draft** GitHub release targeting that commit with `kod` and `kod.sha256` attached; it never publishes |
 | `.github/workflows/notify-website.yaml` (`notify-website`) | non-prerelease `release: [published]` | Mints a short-lived `bilberry-kod-release-notifier` installation token and sends a `kod-release` `repository_dispatch` to `bilberrysoftware/bilberrysoftware.github.io` |
 | Website `.github/workflows/ci.yaml` | push/PR to `main`, manual dispatch, and `repository_dispatch` (`kod-release`) | Resolves the latest Kod release, builds the Kod docs subsite from that tag, and deploys the OSS website to `gh-pages` |
 
@@ -29,7 +39,7 @@ rebuilds the Kod docs subsite; Kod does not run a second docs build workflow.
    The release workflow runs only from `main`.
 3. **Run the draft release workflow:** GitHub → Actions →
    **Draft release** (`draft-release`) → **Run workflow** → choose branch `main`
-   and enter `version` (for example `v0.4.0`).
+   and enter `version` (for example `v0.5.0`).
 4. The workflow validates the version, rejects an existing tag or release, builds
    `dist/kod` with `-X kod/cmd.version=<version>`, verifies `kod version` reports
    the exact version, writes `kod.sha256` using standard `sha256sum kod` format,
@@ -55,6 +65,19 @@ rebuilds the Kod docs subsite; Kod does not run a second docs build workflow.
    shows the new release version and documentation. Confirm workflow logs do not
    contain tokens or private keys.
 
+## Build and signing prerequisites
+
+Kod requires Go 1.27 or later (`go.mod` declares `go 1.27.0`) so verification
+can use the standard library `crypto/mldsa` package. Package creation on a
+signing host requires OpenSSL 3.5.5 or later; verification is pure Go and
+offline. PR CI does not download external binaries or source archives: when the
+GitHub runner lacks OpenSSL 3.5.5+ support, OpenSSL-dependent signing tests skip
+while the hermetic non-signing suite still runs. Run the signing tests locally
+or in an environment with OpenSSL 3.5.5+ before release. See
+[Supply-chain integrity and signing](../reference/supply-chain.md) for the FIPS caveat,
+key environment variables, trust-anchor schema and the supported signature
+algorithms.
+
 Global version defaults live in `cmd/version.go`; the draft release workflow
 injects the requested release version with `-ldflags`, so local builds report the
 current default version while the draft asset reports the exact release version.
@@ -62,8 +85,7 @@ current default version while the draft asset reports the exact release version.
 ## One-time notifier setup
 
 The Kod → website notification uses the dedicated
-`bilberry-kod-release-notifier` GitHub App (not a personal access token and not
-the coding-agent push App):
+`bilberry-kod-release-notifier` GitHub App (not a personal access token):
 
 - Repository permissions: **Metadata: read-only** and **Contents: read/write**
   only; no webhook is required.

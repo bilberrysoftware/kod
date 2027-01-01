@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"kod/internal"
+	"kod/internal/supplychain"
 	"kod/types"
 	"os"
 	"os/exec"
@@ -19,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mholt/archives"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
@@ -31,9 +31,11 @@ var hideRegistries []string
 var packageNamespacesFile string
 var packageOCI bool
 var packageAllowLatestTag bool
+var packageResolveLatestTag bool
 var packageTargetOS string
 var packageTargetArch string
 var packageWrongArchWarnOnly bool
+var packageSignatureAlgorithm string
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
@@ -55,9 +57,14 @@ for the Helmfile's installable releases; bundled dependency subcharts stay avail
 to Helm and are packaged but are not listed or deployed as independent releases.
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
-rejected by default; pass --allow-latest-tag to allow them explicitly. If a package
-uses multiple tags or digests of the same container image repository, Kod prints a
-warning and continues.
+rejected by default. --allow-latest-tag keeps the tag as latest while resolving and
+recording the selected manifest digest (using it where the chart supports a digest).
+--resolve-latest-tag looks up verified non-latest alias tags pointing at the same
+selected manifest digest and uses the preferred alias (longest tag, then
+lexicographically ascending); it fails if no alias exists unless --allow-latest-tag
+is also set, in which case images without aliases remain latest. Both flags resolve
+the digest and may be combined. If a package uses multiple tags or digests of the
+same container image repository, Kod prints a warning and continues.
 
 Target OS/architecture default to the local CLI platform; use --arch/--os to package for one
 other target platform. Generated .kodpkg/.kodoci filenames include -<os>-<arch>.
@@ -100,6 +107,11 @@ Examples:
 		targetOS, targetArch, targetErr := internal.ResolveTargetPlatform(packageTargetOS, packageTargetArch, cmd.Flags().Changed("os"), cmd.Flags().Changed("arch"))
 		if targetErr != nil {
 			fmt.Println("Error:", targetErr)
+			os.Exit(1)
+		}
+		signingKeys, signingErr := supplychain.PrepareSigning(packageSignatureAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
 			os.Exit(1)
 		}
 		var namespacesBytes []byte
@@ -152,7 +164,7 @@ Examples:
 		}
 
 		if isHelmfileInput {
-			result, err := packageHelmfileWithNamespaces(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI)
+			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI, signingKeys.Scheme, signingKeys)
 			if err != nil {
 				fmt.Println("Error:", err)
 				os.Exit(1)
@@ -208,6 +220,7 @@ Examples:
 
 					helmRepoAddExec := exec.Command("helm", "repo", "add", predictableName, chartRegistry, "--force-update")
 					fmt.Println("Executing", helmRepoAddExec.String())
+					internal.ConfigureCommand(helmRepoAddExec)
 					helmRepoAddOutput, err := helmRepoAddExec.Output()
 					if err != nil {
 						fmt.Println("Error executing helm repo add:", err, "details:", helmRepoAddOutput)
@@ -216,6 +229,7 @@ Examples:
 
 					helmRepoUpdateExec := exec.Command("helm", "repo", "update")
 					fmt.Println("Executing", helmRepoUpdateExec.String())
+					internal.ConfigureCommand(helmRepoUpdateExec)
 					helmRepoUpdateOutput, err := helmRepoUpdateExec.Output()
 					if err != nil {
 						fmt.Println("Error executing helm repo update:", err, "details:", helmRepoUpdateOutput)
@@ -261,6 +275,7 @@ Examples:
 					helmPullExec.Stdin = os.Stdin
 					helmPullExec.Stdout = &helmPullOutput
 					helmPullExec.Stderr = os.Stderr
+					internal.ConfigureCommand(helmPullExec)
 
 					// Execute the command
 					err = helmPullExec.Run()
@@ -299,6 +314,7 @@ Examples:
 					} else {
 						helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
 						fmt.Println("Executing", helmPullExec.String())
+						internal.ConfigureCommand(helmPullExec)
 						helmPullOutput, err := helmPullExec.Output()
 						if err != nil {
 							fmt.Println("Error executing OCI helm pull:", err, "details:", helmPullOutput)
@@ -344,16 +360,15 @@ Examples:
 					os.Exit(1)
 				}
 
-				// Unarchive the folder so we can introspect it
-				tmpFolder, err := internal.Unarchive(context.Background(), chartPath, archives.Gz{}, archives.Tar{},
-					tmpFolderPath)
+				// Extract the archive into a private staging folder so we can introspect it.
+				tmpFolder, err := internal.ExtractTarArchive(context.Background(), chartPath, tmpFolderPath)
 				if err != nil {
 					fmt.Println("Error unarchiving source chart", err)
 					os.Exit(1)
 				}
 
 				// Now find the first (and only) subfolder within this folder, as that's the source chart name
-				subfolder, err := internal.GetFirstSubfolder(context.Background(), chartFolder)
+				subfolder, err := internal.GetFirstSubfolder(context.Background(), tmpFolder)
 				if err != nil {
 					fmt.Println("Error getting subfolder of unpackaged Chart tgz", err, "Malformed tgz file?")
 					os.Exit(1)
@@ -402,7 +417,11 @@ Examples:
 			fmt.Println("Error creating containers folder:", ctrFolder, "error:", err)
 			os.Exit(1)
 		}
+		sourceRegistries := make([]string, len(containerList.Containers))
 		for ctrIdx, ctr := range containerList.Containers {
+			if ctr.RequestedTag == "" && ctr.LatestResolution == "" {
+				ctr.RequestedTag = ctr.Tag
+			}
 			declaredDigest := strings.TrimSpace(ctr.Digest)
 			// Correct missing ctr.Registry first
 
@@ -426,6 +445,7 @@ Examples:
 			}
 
 			sourceRegistry := ctr.Registry
+			sourceRegistries[ctrIdx] = sourceRegistry
 			if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
 				ctr.Registry = "" // hide registry hostname from package YAML and archive path
 			}
@@ -438,7 +458,7 @@ Examples:
 			ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
 			_, err = os.Stat(ctrFile)
 			if err == nil {
-				if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", packageAllowLatestTag); policyErr != nil {
+				if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 					fmt.Println("Error:", policyErr)
 					os.Exit(1)
 				}
@@ -469,6 +489,7 @@ Examples:
 				skopeoInspectExec.Stdin = os.Stdin
 				skopeoInspectExec.Stdout = &skopeoInspectOutput
 				skopeoInspectExec.Stderr = &skopeoInspectOutput
+				internal.ConfigureCommand(skopeoInspectExec)
 				err = skopeoInspectExec.Run()
 				// if this fails, try version prepended with 'v' (Thank kube-state-metrics for this workaround)
 				if err != nil {
@@ -485,6 +506,7 @@ Examples:
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
 					skopeoInspectExec.Stderr = &skopeoInspectOutput
+					internal.ConfigureCommand(skopeoInspectExec)
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						msg := ""
@@ -517,6 +539,7 @@ Examples:
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
 					skopeoInspectExec.Stderr = &skopeoInspectOutput
+					internal.ConfigureCommand(skopeoInspectExec)
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						warnings = append(warnings, types.ComplianceWarning{
@@ -541,6 +564,7 @@ Examples:
 					skopeoInspectExec.Stdin = os.Stdin
 					skopeoInspectExec.Stdout = &skopeoInspectOutput
 					skopeoInspectExec.Stderr = &skopeoInspectOutput
+					internal.ConfigureCommand(skopeoInspectExec)
 					err = skopeoInspectExec.Run()
 					if err == nil {
 						warnings = append(warnings, types.ComplianceWarning{
@@ -564,12 +588,7 @@ Examples:
 							imageRef += ":" + ctr.Tag
 						}
 						archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-						if packageWrongArchWarnOnly {
-							fmt.Println("WARNING:", archErr, "(continuing because --wrong-arch-warn-only was set)")
-						} else {
-							fmt.Println("Error:", archErr, "(use --wrong-arch-warn-only to warn and continue)")
-							os.Exit(1)
-						}
+						fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 					}
 					fmt.Println("Error inspecting skopeo image:", ctrFile, "at url:", imagePath, "error:", err, "details:", skopeoInspectOutput.String())
 					warnings = append(warnings, types.ComplianceWarning{
@@ -601,6 +620,7 @@ Examples:
 						selectedInspectExec.Stdin = os.Stdin
 						selectedInspectExec.Stdout = &selectedInspectOutput
 						selectedInspectExec.Stderr = &selectedInspectOutput
+						internal.ConfigureCommand(selectedInspectExec)
 						if selectedErr := selectedInspectExec.Run(); selectedErr != nil {
 							fmt.Println("WARNING: Could not inspect selected tag", selectedTag, "at url:", selectedImagePath, "error:", selectedErr, "details:", selectedInspectOutput.String())
 						} else {
@@ -628,15 +648,11 @@ Examples:
 						imageRefForArch += ":" + ctr.Tag
 					}
 					if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
-						if packageWrongArchWarnOnly {
-							fmt.Println("WARNING:", archErr.Error(), "(continuing because --wrong-arch-warn-only was set)")
-						} else {
-							fmt.Println("Error:", archErr.Error(), "(use --wrong-arch-warn-only to warn and continue)")
-							os.Exit(1)
-						}
+						fmt.Println("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+						continue
 					}
 					suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
-					if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
+					if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 						fmt.Println("Error:", policyErr)
 						os.Exit(1)
 					}
@@ -674,6 +690,7 @@ Examples:
 						skopeoExec.Stdin = os.Stdin
 						skopeoExec.Stdout = &skopeoOutput
 						skopeoExec.Stderr = &skopeoOutput
+						internal.ConfigureCommand(skopeoExec)
 						fmt.Println("Executing", skopeoExec.String())
 						err := skopeoExec.Run()
 						if err != nil {
@@ -684,14 +701,10 @@ Examples:
 									imageRef += ":" + ctr.Tag
 								}
 								archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-								if packageWrongArchWarnOnly {
-									fmt.Println("WARNING:", archErr, "(continuing because --wrong-arch-warn-only was set)")
-								} else {
-									fmt.Println("Error:", archErr, "(use --wrong-arch-warn-only to warn and continue)")
-									os.Exit(1)
-								}
+								fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+								continue
 							}
-							if !packageAllowLatestTag && declaredDigest == "" {
+							if !packageAllowLatestTag && !packageResolveLatestTag && declaredDigest == "" {
 								imageRef := sourceRegistry + "/" + ctr.Repository
 								suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
 								msg := fmt.Sprintf("container image %q copy failed and fallback to the 'latest' tag is disabled", imageRef)
@@ -700,7 +713,7 @@ Examples:
 								} else {
 									msg += "; pin a specific version tag or digest"
 								}
-								msg += ", or pass --allow-latest-tag to allow it"
+								msg += ", or pass --allow-latest-tag to allow it, or --resolve-latest-tag to use a verified alias"
 								fmt.Println("Error:", msg)
 								os.Exit(1)
 							}
@@ -711,6 +724,7 @@ Examples:
 							skopeoExec.Stdin = os.Stdin
 							skopeoExec.Stdout = &skopeoOutput
 							skopeoExec.Stderr = &skopeoOutput
+							internal.ConfigureCommand(skopeoExec)
 							fmt.Println("Executing", skopeoExec.String())
 
 							err = skopeoExec.Run()
@@ -751,6 +765,14 @@ Examples:
 			// TODO if there's an error, delete the folder so it downloads on the next execution
 		}
 
+		rootChartDir := filepath.Join(tempPath, "charts", chartDef.Name+"-"+chartDef.Version)
+		finalContainers, skippedContainers, finaliseErr := finaliseContainerDigestsWithOptions(tempPath, containerList.Containers, sourceRegistries, targetOS, targetArch, ContainerDigestOptions{WarnOnly: packageWrongArchWarnOnly, AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}, filepath.Join(tempPath, "charts"), rootChartDir, valuesFiles)
+		if finaliseErr != nil {
+			fmt.Println("Error:", finaliseErr)
+			os.Exit(1)
+		}
+		containerList.Containers = finalContainers
+
 		for _, versionWarning := range internal.DetectContainerVersionWarnings(containerList.Containers) {
 			fmt.Println(versionWarning.Message())
 		}
@@ -763,6 +785,8 @@ Examples:
 		// Now write our summary file - done here so container digests are known
 		fmt.Println("Writing kod package file...")
 		pkgDef := newPackageDefinition(chartDef, containerList.Containers, targetArch)
+		pkgDef.SkippedContainers = skippedContainers
+		pkgDef.SignatureAlgorithm = signingKeys.Scheme
 		pkgBytes, err := yaml.Marshal(pkgDef)
 		if err != nil {
 			fmt.Println("Error marshalling kod-package.yaml", err)
@@ -799,6 +823,22 @@ Examples:
 			fmt.Println("Embedded namespaces configuration from", packageNamespacesFile)
 		}
 
+		if err := internal.DereferenceSymlinks(tempPath); err != nil {
+			fmt.Println("Error materialising package symlinks:", err)
+			os.Exit(1)
+		}
+		sbomComponents := []supplychain.SBOMComponent{{Kind: "chart", Name: chartDef.Name, Version: chartDef.Version, PURL: "pkg:helm/" + chartDef.Name + "@" + chartDef.Version, Comment: "knownUnknown=supplier,licence"}}
+		sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
+		sbomPath, sbomBytes, sbomErr := writePackageSBOM(tempPath, chartDef.Name, chartDef.Version, "helm", targetOS+"-"+targetArch, "package", signingKeys.Scheme, sbomComponents, []string{"supplier", "licence"})
+		if sbomErr != nil {
+			fmt.Println("Error writing SBOM:", sbomErr)
+			os.Exit(1)
+		}
+		if _, sumErr := supplychain.WriteSumfile(tempPath); sumErr != nil {
+			fmt.Println("Error writing package sumfile:", sumErr)
+			os.Exit(1)
+		}
+
 		fmt.Println("\xF0\x9F\x93\xA6 Creating final package archive (.kodpkg) ...")
 
 		//firstFolder := filepath.Base(folderName)
@@ -808,28 +848,13 @@ Examples:
 		// Using tar command as a much faster option than the archives module
 		// Also added progress dots as per DoUnpack command use of tar
 		// Note: The below escaping doesn't work when passing directly to exec, you need to use bash's escaping
-		//tempPathForTar := strings.ReplaceAll(tempPath, ".", "\\.")
-		//tempPathForTar := strings.ReplaceAll(tempPath, "/", "\\\\/")
-		//firstFolderForTar := strings.ReplaceAll(firstFolder, ".", "\\.")
-		//firstFolderForTar := strings.ReplaceAll(firstFolder, "/", "\\\\/")
-		//tarExec := exec.Command("tar", "cJf", packagePath, "--checkpoint=1000", "--checkpoint-action=dot", "--transform", "'s,^"+tempPathForTar[3:]+","+firstFolderForTar+",'", tempPath)
-		tarExec := exec.Command("bash", "-c", "tar cJf "+packagePath+" --checkpoint=1000 --checkpoint-action=dot --transform 's,^"+tempPath[1:]+","+firstFolder+",' -C / "+tempPath[1:])
-		// Note: -C / and tempPath[1:] above means you don't get the 'removing /' message in tar messing with the positioning of the ... progress bar with the emoji
-		fmt.Println("Executing", tarExec.String())
-		var tarOutput internal.SaveOutput
-		//tarOutput.Prefix = "\xF0\x9F\x93\x82 " // don't do this as we'll get one per 'dot' in the progress bar!
-		fmt.Print("  \xF0\x9F\x93\x82 ")
-		tarExec.Stdin = os.Stdin
-		tarExec.Stdout = &tarOutput
-		tarExec.Stderr = os.Stderr
-		err = tarExec.Run()
-		fmt.Println("100%")
-		//if err != nil {
-		//	return fmt.Errorf("unpacking kodpkg archive failed: %s", tarOutput.String())
-		//}
+		if err := createPackageArchive(context.Background(), tempPath, packagePath, firstFolder); err != nil {
+			fmt.Println("Error writing kod package archive", err)
+			os.Exit(1)
+		}
+		fmt.Println("Package archive created with external tar:", packagePath)
 
 		// Now package the temp folder as a tar.xz but with the kodpkg extension
-		//files, err := archives.FilesFromDisk(context.Background(), nil, map[string]string{
 		//	tempPath: firstFolder,
 		//})
 		//if err != nil {
@@ -848,15 +873,12 @@ Examples:
 		// we can use the CompressedArchive type to gzip a tarball
 		// (since we're writing, we only set Archival, but if you're
 		// going to read, set Extraction)
-		//format := archives.CompressedArchive{
-		//	Compression: archives.Xz{},
-		//	Archival:    archives.Tar{},
 		//}
 		//
 		//// create the archive
 		//err = format.Archive(context.Background(), out, files)
-		if err != nil {
-			fmt.Println("Error writing kod package archive", err, "details:", tarOutput.String())
+		if err := signPackageArtifacts(packagePath, sbomPath, sbomBytes, signingKeys); err != nil {
+			fmt.Println("Error signing package:", err)
 			os.Exit(1)
 		}
 
@@ -868,12 +890,7 @@ Examples:
 		fmt.Println("Package written to", packagePath)
 		if packageOCI {
 			fmt.Println("Creating OCI wrapper (.kodoci) ...")
-			ociResult, ociErr := internal.PackOCIFromKodpkg(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", internal.OCIPackOptions{
-				Architecture:       targetArch,
-				ArchitectureSource: "package",
-				CreatorVersion:     version,
-				PlatformFilename:   true,
-			})
+			ociResult, ociErr := createSignedOCIWrapper(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", targetArch, signingKeys, sbomPath, sbomBytes)
 			if ociErr != nil {
 				fmt.Println("Error creating OCI wrapper:", ociErr)
 				os.Exit(1)
@@ -904,10 +921,12 @@ func init() {
 	packageCmd.Flags().StringVar(&packageNamespacesFile, "namespaces", "", "Path to a kod-namespaces.yaml namespace configuration file to validate and embed unchanged in the package")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
-	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported, instead of rejecting them by default")
+	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", false, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); combinable with --allow-latest-tag")
 	packageCmd.Flags().StringVar(&packageTargetOS, "os", runtime.GOOS, "Target operating system for the package and generated filename suffix (one platform per invocation)")
 	packageCmd.Flags().StringVar(&packageTargetArch, "arch", runtime.GOARCH, "Target architecture for the package and generated filename suffix (one architecture per invocation; --arch=all is not supported)")
 	packageCmd.Flags().BoolVar(&packageWrongArchWarnOnly, "wrong-arch-warn-only", false, "Warn instead of failing when a requested container image does not support the target platform")
+	packageCmd.Flags().StringVar(&packageSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }
 
 func chartDownloadKey(registry, chartPath, version string) string {

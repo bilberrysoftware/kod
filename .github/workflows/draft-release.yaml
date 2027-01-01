@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag/version to create as a draft, for example v0.4.0"
+        description: "Release tag/version to create as a draft, for example v0.5.0"
         required: true
         type: string
 
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           version="$RELEASE_VERSION"
           if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::version must look like v0.4.0 (received: ${version})"
+            echo "::error::version must look like v0.5.0 (received: ${version})"
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"

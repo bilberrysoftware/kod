@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -94,6 +94,10 @@ func processChartFolder(valuesFiles []string, detectionValueFiles []string, dete
 		folderName := "kod-package-" + chartAndVersion
 		tempPath = filepath.Join(os.TempDir(), folderName)
 		rootPackageFolder = tempPath
+		if err := os.RemoveAll(tempPath); err != nil {
+			fmt.Println("Error cleaning temp folder", err)
+			os.Exit(1)
+		}
 		err = os.MkdirAll(tempPath, os.ModePerm)
 		if err != nil {
 			fmt.Println("Error creating temp folder", err)
@@ -274,7 +278,11 @@ func processChartFolder(valuesFiles []string, detectionValueFiles []string, dete
 	// Apply a non-empty global.imageRegistry override to the discovered images.
 	globalRegistry := FindGlobalImageRegistryOverride(valuesMap)
 	if globalRegistry != "" {
-		ApplyGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+		if IsNestedGlobalImageRegistryOverride(valuesMap) {
+			ApplyNestedGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+		} else {
+			ApplyGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+		}
 	}
 
 	// Now search for ImagePullSecrets

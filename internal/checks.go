@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package internal
@@ -24,6 +24,7 @@ func CommandExists(command string) bool {
 		whichCmd = "where.exe"
 	}
 	whichExec := exec.Command(whichCmd, command)
+	ConfigureCommand(whichExec)
 	whichOutput, err := whichExec.Output()
 	if err != nil {
 		fmt.Println("Error using which to find command", command, "err:", err, "details:", whichOutput)

@@ -19,7 +19,7 @@ Please visit the [Installation Guide](install.md) then the [Quick Start Guide](q
 
 ## We're new!
 
-This project was only started in April 2026, and so we're still working on our Alpha quality releases.
+This project was only started in April 2026, and so we're still working on our pre-launch quality releases.
 Please be patient with us as we develop this new tool. Even better, 
 [Raise an Issue or Request a feature](https://github.com/bilberrysoftware/kod/issues) 
 on the kod Issues tracker. All feedback is welcome!
@@ -29,7 +29,8 @@ our examples.
 We evaluate our current 
 [Technology Readiness Level (TRL)](https://www.ukri.org/councils/stfc/guidance-for-applicants/check-if-youre-eligible-for-funding/eligibility-of-technology-readiness-levels-trl/) 
 as TRL3. This means we have a Proof of Concept level tool which has not been evaluated or used by outside
-organisations yet. Below is a brief explanation of the TRL levels:-
+organisations yet. We have some external organisations now evaluating the tool and giving feedback, so this will
+change soon. Below is a brief explanation of the TRL levels:-
 
 [![TRL 3](./images/trl3.png)](./images/trl3.png)
 
@@ -44,5 +45,5 @@ community. Specialist builds, support, and consulting are also available from
 
 kod is an Apache-2.0 licensed software project. The documentation on this site is released under the CC-BY-4.0 license.
 
-kod is Copyright 2026 kod project contributors. The authors have asserted their moral rights.
+kod is Copyright 2026-2027 kod project contributors. The authors have asserted their moral rights.
 

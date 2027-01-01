@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -29,6 +29,10 @@ This is useful if you think the deploy command has not completely unpacked the p
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validateUnpackInputs(packagePath); err != nil {
 			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		if err := verifyPackageForCommand(packagePath); err != nil {
+			fmt.Println("Error verifying package:", err)
 			os.Exit(1)
 		}
 		fmt.Println("unpack called")

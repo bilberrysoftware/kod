@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -21,20 +21,9 @@ import (
 
 const fakeHelmfileSkopeo = `#!/bin/sh
 printf '%s\n' "$@" >> "$SKOPEO_LOG"
+` + fakeSkopeoDigestPrelude + `
 if [ "$1" = "inspect" ]; then
   printf '%s\n' '{"Name":"example/app","Digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111","RepoTags":["1.0.0"],"Architecture":"amd64","Os":"linux"}'
-  exit 0
-fi
-if [ "$1" = "copy" ]; then
-  for arg in "$@"; do
-    case "$arg" in
-      docker-archive:*) dest="${arg#docker-archive:}" ;;
-    esac
-  done
-  if [ -n "$dest" ]; then
-    mkdir -p "$(dirname "$dest")"
-    printf 'fake archive\n' > "$dest"
-  fi
   exit 0
 fi
 exit 0
@@ -74,6 +63,7 @@ func writeHelmfileTestChart(t *testing.T, root, name, version string) {
 
 func setupHelmfileTestTools(t *testing.T) (string, string) {
 	t.Helper()
+	requireOpenSSL(t)
 	binDir := t.TempDir()
 	installFakeCommand(t, binDir, "skopeo", fakeHelmfileSkopeo)
 	installFakeCommand(t, binDir, "helmfile", fakeHelmfileCLI)

@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -125,7 +125,7 @@ func LoadCustomHintsFiles(chartFolder string, chartDef types.HelmChart) (types.H
 
 func containsContainerImage(images []types.ContainerImage, candidate types.ContainerImage) bool {
 	for _, image := range images {
-		if image == candidate {
+		if containerImageKey(image) == containerImageKey(candidate) {
 			return true
 		}
 	}

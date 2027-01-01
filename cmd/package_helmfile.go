@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -20,9 +20,9 @@ import (
 	"time"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 	"kod/types"
 
-	"github.com/mholt/archives"
 	"gopkg.in/yaml.v3"
 )
 
@@ -106,6 +106,7 @@ func resolveHelmfileList(absHelmfile string, stateValuesFiles []string) ([]helmf
 		args = append(args, "--state-values-file", absState)
 	}
 	command := exec.Command("helmfile", args...)
+	internal.ConfigureCommand(command)
 	fmt.Println("Executing", command.String())
 	output, err := command.CombinedOutput()
 	if err != nil {
@@ -161,7 +162,7 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 			if err := os.MkdirAll(dest, 0o755); err != nil {
 				return "", err
 			}
-			if _, err := internal.Unarchive(context.Background(), localCandidate, archives.Gz{}, archives.Tar{}, dest); err != nil {
+			if _, err := internal.ExtractTarArchive(context.Background(), localCandidate, dest); err != nil {
 				return "", fmt.Errorf("failed to unpack local chart archive %q: %w", localCandidate, err)
 			}
 			return findChartFolder(dest)
@@ -176,6 +177,7 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 		}
 		args := helmPullArgs(chartRef, dest, version)
 		command := exec.Command("helm", args...)
+		internal.ConfigureCommand(command)
 		fmt.Println("Executing", command.String())
 		if output, err := command.CombinedOutput(); err != nil {
 			return "", fmt.Errorf("helm pull failed for %q: %v: %s", chartRef, err, strings.TrimSpace(string(output)))
@@ -196,6 +198,7 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 	args := []string{"pull", chartName, "--repo", repoURL, "--untar", "--untardir", dest}
 	args = appendChartVersionArgs(args, version)
 	command := exec.Command("helm", args...)
+	internal.ConfigureCommand(command)
 	fmt.Println("Executing", command.String())
 	if output, err := command.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("helm pull failed for %q from %q: %v: %s", chartRef, repoURL, err, strings.TrimSpace(string(output)))
@@ -271,8 +274,9 @@ func collectHelmfileDetectionValues(helmfileDir string, releases []internal.Helm
 	return detectionFiles, detectionMaps, nil
 }
 
-func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImageList, targetOS, targetArch string, registryRegexp []*regexp.Regexp) []types.ComplianceWarning {
+func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImageList, targetOS, targetArch string, registryRegexp []*regexp.Regexp) ([]types.ComplianceWarning, []string) {
 	warnings := []types.ComplianceWarning{}
+	sourceRegistries := make([]string, len(containerList.Containers))
 	ctrFolder := filepath.Join(tempPath, "containers")
 	if err := os.MkdirAll(ctrFolder, 0o755); err != nil {
 		fmt.Println("Error creating containers folder:", ctrFolder, "error:", err)
@@ -280,6 +284,9 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 	}
 	for idx := range containerList.Containers {
 		ctr := containerList.Containers[idx]
+		if ctr.RequestedTag == "" && ctr.LatestResolution == "" {
+			ctr.RequestedTag = ctr.Tag
+		}
 		sourceRegistry := ctr.Registry
 		if sourceRegistry == "" {
 			first := strings.SplitN(ctr.Repository, "/", 2)[0]
@@ -291,6 +298,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			}
 		}
 		ctr.Registry = sourceRegistry
+		sourceRegistries[idx] = sourceRegistry
 		if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
 			ctr.Registry = ""
 		}
@@ -300,7 +308,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 		if _, err := os.Stat(ctrFile); err == nil {
-			if policyErr := internal.ValidateContainerTagPolicy(sourceRegistry+"/"+ctr.Repository, ctr.Tag, ctr.Digest, "", packageAllowLatestTag); policyErr != nil {
+			if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, ctr.Digest, "", internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 				fmt.Println("Error:", policyErr)
 				os.Exit(1)
 			}
@@ -310,6 +318,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		srcRef := sourceRegistry + "/" + ctr.Repository
 		imagePath := "docker://" + srcRef + ":" + ctr.Tag
 		inspectExec := exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
+		internal.ConfigureCommand(inspectExec)
 		fmt.Println("Executing", inspectExec.String())
 		var inspectOutput internal.SaveOutput
 		inspectOutput.NoEchoToStdOut = true
@@ -325,6 +334,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			}
 			fmt.Println("Attempting tag version workaround:", fallbackPath)
 			retryExec := exec.Command("skopeo", skopeoInspectPlatformArgs(fallbackPath, targetOS, targetArch)...)
+			internal.ConfigureCommand(retryExec)
 			retryOutput := internal.SaveOutput{NoEchoToStdOut: true}
 			var retryErr bytes.Buffer
 			retryExec.Stdout = &retryOutput
@@ -344,6 +354,10 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 				})
 			} else {
 				fmt.Println("Error inspecting container image", imagePath, err, "details:", strings.TrimSpace(inspectErrBuffer.String()+" "+retryErr.String()))
+				if internal.IsWrongArchitectureMessage(inspectErrBuffer.String() + " " + retryErr.String()) {
+					fmt.Println("WARNING: container image", imagePath, "does not support target platform", targetOS+"/"+targetArch, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+					continue
+				}
 				os.Exit(1)
 			}
 		}
@@ -357,6 +371,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			ctr.Tag = selectedTag
 			imagePath = "docker://" + srcRef + ":" + ctr.Tag
 			retryInspect := exec.Command("skopeo", skopeoInspectPlatformArgs(imagePath, targetOS, targetArch)...)
+			internal.ConfigureCommand(retryInspect)
 			retryOutput := internal.SaveOutput{NoEchoToStdOut: true}
 			var retryStderr bytes.Buffer
 			retryInspect.Stdout = &retryOutput
@@ -370,16 +385,12 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		imageRefForArch := srcRef + ":" + ctr.Tag
 		if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
-			if packageWrongArchWarnOnly {
-				fmt.Println("WARNING:", archErr.Error(), "(continuing because --wrong-arch-warn-only was set)")
-			} else {
-				fmt.Println("Error:", archErr.Error())
-				os.Exit(1)
-			}
+			fmt.Println("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+			continue
 		}
 		declaredDigest := strings.TrimSpace(ctr.Digest)
 		suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(ctr.Tag, inspectData)
-		if policyErr := internal.ValidateContainerTagPolicy(imageRefForArch, ctr.Tag, declaredDigest, suggestedTag, packageAllowLatestTag); policyErr != nil {
+		if policyErr := internal.ValidateContainerTagPolicyWithOptions(imageRefForArch, ctr.Tag, declaredDigest, suggestedTag, internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
 			fmt.Println("Error:", policyErr)
 			os.Exit(1)
 		}
@@ -394,6 +405,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			srcPath = "docker://" + srcRef + "@" + ctr.Digest
 		}
 		copyExec := exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
+		internal.ConfigureCommand(copyExec)
 		fmt.Println("Executing", copyExec.String())
 		var copyOutput internal.SaveOutput
 		copyExec.Stdout = &copyOutput
@@ -411,7 +423,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		containerList.Containers[idx] = ctr
 	}
-	return warnings
+	return warnings, sourceRegistries
 }
 
 func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
@@ -419,7 +431,18 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 }
 
 func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
+	return packageHelmfileWithSigning(helmfilePath, stateValuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, oci, "", nil)
+}
+
+func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool, signatureAlgorithm string, keys *supplychain.SigningKeys) (helmfilePackageResult, error) {
 	result := helmfilePackageResult{}
+	var err error
+	if keys == nil {
+		keys, err = supplychain.PrepareSigning(signatureAlgorithm)
+		if err != nil {
+			return result, err
+		}
+	}
 	absHelmfile, err := filepath.Abs(helmfilePath)
 	if err != nil {
 		return result, fmt.Errorf("failed to resolve Helmfile path: %w", err)
@@ -600,7 +623,12 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 	for _, versionWarning := range internal.DetectContainerVersionWarnings(allContainers.Containers) {
 		fmt.Println(versionWarning.Message())
 	}
-	warnings := fetchHelmfileContainers(tempPath, &allContainers, targetOS, targetArch, registryRegexp)
+	warnings, sourceRegistries := fetchHelmfileContainers(tempPath, &allContainers, targetOS, targetArch, registryRegexp)
+	finalContainers, skippedContainers, finaliseErr := finaliseContainerDigestsWithOptions(tempPath, allContainers.Containers, sourceRegistries, targetOS, targetArch, ContainerDigestOptions{WarnOnly: packageWrongArchWarnOnly, AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}, filepath.Join(tempPath, "charts"), "", nil)
+	if finaliseErr != nil {
+		return result, finaliseErr
+	}
+	allContainers.Containers = finalContainers
 	allContainers.Containers = internal.DeduplicateContainerImages(allContainers.Containers)
 	if err := internal.SynchroniseHintsWithContainers(filepath.Join(tempPath, "charts"), allContainers.Containers); err != nil {
 		return result, fmt.Errorf("error synchronising hints files with packaged containers: %w", err)
@@ -621,16 +649,18 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 		})
 	}
 	pkgDef := types.Package{
-		Format:        types.KodpkgFormat,
-		FormatVersion: types.KodpkgFormatVersion,
-		Arch:          targetArch,
-		Type:          "helmfile",
-		Name:          packageName,
-		Version:       packageVersion,
-		Sources:       []string{filepath.Base(absHelmfile)},
-		Containers:    allContainers.Containers,
-		Helmfile:      helmfileMeta,
-		Deploy:        &types.DeploySpec{List: deployEntries},
+		Format:             types.KodpkgFormat,
+		FormatVersion:      types.KodpkgFormatVersion,
+		Arch:               targetArch,
+		Type:               "helmfile",
+		Name:               packageName,
+		Version:            packageVersion,
+		Sources:            []string{filepath.Base(absHelmfile)},
+		Containers:         allContainers.Containers,
+		SkippedContainers:  skippedContainers,
+		Helmfile:           helmfileMeta,
+		Deploy:             &types.DeploySpec{List: deployEntries},
+		SignatureAlgorithm: keys.Scheme,
 	}
 	if err := internal.ValidatePackageMetadata(&pkgDef); err != nil {
 		return result, err
@@ -658,27 +688,30 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 			return result, fmt.Errorf("error writing embedded namespaces file: %w", err)
 		}
 	}
+	if err := internal.DereferenceSymlinks(tempPath); err != nil {
+		return result, fmt.Errorf("error materialising package symlinks: %w", err)
+	}
+	sbomComponents := sbomComponentsForHelmfileCharts(charts)
+	sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
+	sbomPath, sbomBytes, err := writePackageSBOM(tempPath, packageName, packageVersion, "helmfile", targetOS+"-"+targetArch, "package", keys.Scheme, sbomComponents, []string{"supplier", "licence"})
+	if err != nil {
+		return result, fmt.Errorf("error writing SBOM: %w", err)
+	}
+	if _, err := supplychain.WriteSumfile(tempPath); err != nil {
+		return result, fmt.Errorf("error writing package sumfile: %w", err)
+	}
 
 	firstFolder := "kod-" + packageName + "-" + packageVersion
 	packagePath := internal.ArchiveFilenameForPlatform(filepath.Join(os.TempDir(), firstFolder+".kodpkg"), targetOS, targetArch)
-	tarExec := exec.Command("bash", "-c", "tar cJf "+packagePath+" --checkpoint=1000 --checkpoint-action=dot --transform 's,^"+tempPath[1:]+","+firstFolder+",' -C / "+tempPath[1:])
-	fmt.Println("Executing", tarExec.String())
-	var tarOutput internal.SaveOutput
-	fmt.Print("  \xF0\x9F\x93\x82 ")
-	tarExec.Stdin = os.Stdin
-	tarExec.Stdout = &tarOutput
-	tarExec.Stderr = os.Stderr
-	if err := tarExec.Run(); err != nil {
+	if err := createPackageArchive(context.Background(), tempPath, packagePath, firstFolder); err != nil {
 		return result, fmt.Errorf("error writing package archive: %w", err)
 	}
-	fmt.Println("100%")
+	fmt.Println("Package archive created with external tar:", packagePath)
+	if err := signPackageArtifacts(packagePath, sbomPath, sbomBytes, keys); err != nil {
+		return result, fmt.Errorf("error signing package: %w", err)
+	}
 	if oci {
-		if _, err := internal.PackOCIFromKodpkg(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", internal.OCIPackOptions{
-			Architecture:       targetArch,
-			ArchitectureSource: "package",
-			CreatorVersion:     version,
-			PlatformFilename:   true,
-		}); err != nil {
+		if _, err := createSignedOCIWrapper(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", targetArch, keys, sbomPath, sbomBytes); err != nil {
 			return result, fmt.Errorf("error creating OCI wrapper: %w", err)
 		}
 	}

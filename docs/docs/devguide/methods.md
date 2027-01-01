@@ -197,8 +197,105 @@ We apply the following logic when looking for container versions:-
 - We look for `CONTAINERNAME:TAG` in the `repository` element, as described in container image search
 - If `tag` is missing/empty and the image section has a sibling `release` field (for example OPA Gatekeeper), `release` is used as the tag path and tag value
 - We fallback to the Chart.yaml's `appVersion` element
-- Legacy fallback may try the `latest` tag and then the `master` tag, but a resolved/explicit `latest` tag is rejected by default unless `--allow-latest-tag` is supplied; images lacking the target platform also fail unless `--wrong-arch-warn-only` is supplied
+- Legacy fallback may try the `latest` tag and then the `master` tag, but a resolved/explicit `latest` tag is rejected by default unless `--allow-latest-tag` or `--resolve-latest-tag` is supplied (the flags are separate and combinable; see validation.md); images lacking the target platform also fail unless `--wrong-arch-warn-only` is supplied
 - When `skopeo inspect` returns a `RepoTags` list, we select the requested version if present, otherwise `latest`, otherwise the first listed (most recent) tag, and re-inspect that tag for its digest before running `skopeo copy`
-- If a container cannot be inspected or copied, Kod continues packaging with a warning so you can fix the chart with a values.yaml or hints file
+- All Helm chart dependencies remain packaged, including condition-disabled subcharts, because deploy-time values can enable them
+- When an image has no target-platform manifest, Kod renders packaged chart workloads and inspects their pod scheduling constraints (`nodeSelector`/`nodeAffinity` such as `kubernetes.io/os: windows`); if every workload reference for the image is constrained to another OS, it is recorded in `skippedContainers` and its hint is marked `skipped` without requiring a flag. Otherwise packaging fails unless `--wrong-arch-warn-only` is supplied, which records the image as skipped
+- Skipped images are excluded from required archives, populate copies and local-registry value overrides, and normal packaged containers never have an empty digest
+- Other container inspection or copy failures fail package creation so a normal packaged container never has an empty digest
 
 Note that we use `skopeo inspect` to verify each tag first rather than blindly following it to download the image.
+
+## Container image digest verification
+
+For new packages, the top-level container `digest` is the image reference digest
+used after `@` in image references: an OCI/Docker manifest digest that a tag
+resolves to. For a multi-architecture source, this is the **selected target
+platform manifest digest**, not the top-level source index/list digest. The
+source index digest is recorded separately as `digests.sourceIndexDigest` for
+provenance only and is never rendered into workload image references.
+
+An optional `digests` block on a packaged container records:
+
+- `sourceIndexDigest` (provenance only, when the source was an index/list)
+- `sourceManifestDigest`, `sourceConfigDigest`, `sourceLayerDigests` and
+  `sourceDiffIDs`
+- `packagedManifestDigest` (the docker-archive manifest digest)
+- after populate, `targetManifestDigest`, `targetConfigDigest` and
+  `targetDiffIDs`
+
+At package time Kod resolves the selected platform manifest and raw config,
+copies it to a docker archive, and verifies the archive manifest, config and
+layer bytes against the source manifest/config and uncompressed rootfs diff IDs
+before writing the package. At populate time Kod verifies the archive before
+upload, then inspects the actual destination manifest/config and verifies the
+target rootfs diff IDs and platform and semantic config (ignoring JSON key order
+and null-valued optional fields) before recording the target digest. Before
+Helm or Helmfile installation, Kod verifies the target digest still matches the
+recorded target identity. `.kodapp` records also require `skopeo` and read-only
+registry inspection before Helm or Helmfile installation. Records without a
+`digests` block (including v0.3.0 and v0.4.0 records) are rejected under the
+v0.5.0 fail-closed policy; re-create them with Kod 0.5.0.
+`--no-digests` only suppresses digest rendering in generated values;
+verification remains active. The format version remains `1`.
+
+Unsupported-platform detection is generic and does not match image names or
+keywords. It matches rendered workload container image references and evaluates
+their scheduling constraints; an unconstrained workload reference or one that
+allows the target OS keeps the normal failure/`--wrong-arch-warn-only` path.
+
+## Container detection regression baseline
+
+Every chart listed as validated for packaging (see the main table in [validated.md](../reference/validated.md) and [examples](../reference/examples.md))
+has a compact synthetic fixture under `internal/testdata/baseline/<chart>/` and is covered
+by the hermetic `internal/imagesearch_baseline_test.go`. The fixtures are original Kod-authored
+test data (no vendored upstream chart files or licence text); see
+[`internal/testdata/baseline/README.md`](https://github.com/bilberrysoftware/kod/blob/main/internal/testdata/baseline/README.md)
+for provenance. Real upstream chart data is checked by the opt-in integration test
+`internal/imagesearch_realcharts_integration_test.go`, which downloads pinned chart archives
+into temporary directories, verifies pinned SHA-256 checksums and skips cleanly when Helm or
+network access is unavailable (`go test -tags=integration -count=1 ./internal -run TestRealChartContainerDetectionBaselineIntegration`).
+
+The existing detection routines in `internal/imagesearch.go` are called by
+`internal/importhelm.go` in this order:
+
+- **Option 1** — `FindContainerImagesByImageChildValues` for the top-level `image:` block's
+  `registry`, `repository`, `tag` and `digest` children.
+- **Option 2** — `FindContainerImagesByImageTagSearch` recursively searches for values keys
+  matching `.*[iI]mage$` (for example `image`, `grafana.image`, `server.image`, component
+  `image` blocks and nested `imagePullSecrets`).
+- **Option 3** — `FindContainerImagesByGlobalRegistryAndComponentName` and
+  `FindContainerImageByComponentNameSearchGivenPath` for a top-level `imageRegistry` plus
+  `imageRepository` or `imageNamespace`, and component `image.name`, `image.tag` and
+  `image.digest` values.
+
+Bundled subcharts are processed with the same Option 1/Option 2 pipeline and their hints are
+flattened into the root hints file.
+
+| Chart | Fixture version | Detection path(s) exercised | Baseline test (`internal/imagesearch_baseline_test.go`) | Expected aggregate images / hints | Required `package -f` values file | Example |
+|-------|-----------------|----------------------------|---------------------------------------------------------|-----------------------------------|-----------------------------------|---------|
+| kube-prometheus-stack | 84.4.0 | Option 2 at root (`*.image` blocks); bundled grafana, kube-state-metrics, prometheus-node-exporter and prometheus-windows-exporter subcharts use Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/kube-prometheus-stack` and `TestContainerDetectionBaselineMethodMapping/kube-prometheus-stack` | 6 images / 6 hints | `chartfiles/kube-prometheus-stack/values.yaml` | `kod package -r oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack -f chartfiles/kube-prometheus-stack/values.yaml` ([details](../reference/examples.md#kube-prometheus-stack)) |
+| argo-cd | 9.5.2 | Option 2 at root (global, dex, redis, server and extensions `image` blocks); bundled redis-ha subchart uses Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/argo-cd` and `TestContainerDetectionBaselineMethodMapping/argo-cd` | 4 images / 4 hints | None | `kod package -r oci://ghcr.io/argoproj/argo-helm/argo-cd` ([details](../reference/examples.md#argo-cd)) |
+| cert-manager | v1.22.0 | Option 3 at root (`imageRegistry: quay.io`, `imageNamespace: jetstack`, component `image.name`/`tag`); bundled vault-issuer subchart uses the component-name convention | `TestContainerDetectionBaselineFullPipeline/cert-manager` and `TestContainerDetectionBaselineMethodMapping/cert-manager` | 3 images / 3 hints | `chartfiles/cert-manager/values.yaml` | `kod package -r https://charts.jetstack.io -c cert-manager -f chartfiles/cert-manager/values.yaml` ([details](../reference/examples.md#cert-manager)) |
+| postgres (Postgresql standalone) | 0.1.1 | Option 1 and Option 2 at root (`image.repository` without a tag; tag defaults to `Chart.appVersion`) | `TestContainerDetectionBaselineFullPipeline/postgres` and `TestContainerDetectionBaselineMethodMapping/postgres` | 1 image / 1 hint | None | `kod package -r https://raw.githubusercontent.com/hansehe/postgres-helm/master/helm/charts/postgres -c postgres` ([details](../reference/examples.md#postgres-standalone)) |
+| prometheus | 29.4.0 | Option 2 at root (`server.image` and `configmapReload.prometheus.image`); bundled alertmanager, kube-state-metrics, prometheus-node-exporter and prometheus-pushgateway subcharts use Option 1 and Option 2 (including blank `registry: ""` with registry in `repository`) | `TestContainerDetectionBaselineFullPipeline/prometheus` and `TestContainerDetectionBaselineMethodMapping/prometheus` | 6 images / 6 hints | `chartfiles/prometheus/values.yaml` | `kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfiles/prometheus/values.yaml` ([details](../reference/examples.md#prometheus)) |
+| cloudnative-pg (Postgres Operator) | 0.28.0 | Option 1 and Option 2 at root (`image.repository`; tag defaults to `Chart.appVersion`); bundled cluster subchart has no detected images | `TestContainerDetectionBaselineFullPipeline/cloudnative-pg` and `TestContainerDetectionBaselineMethodMapping/cloudnative-pg` | 1 image / 1 hint | None | `kod package -c https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz` ([details](../reference/examples.md#postgres-operator)) |
+| eck-operator (Elastic Cloud Operator) | 3.6.0 | Option 1 and Option 2 at root (`image.repository`; `tag: null` defaults to `Chart.appVersion`); bundled eck-operator-crds subchart has no detected images | `TestContainerDetectionBaselineFullPipeline/eck-operator` and `TestContainerDetectionBaselineMethodMapping/eck-operator` | 1 image / 1 hint (fixture without extra values) | `chartfiles/eck-operator/values.yaml` (optional; declares installed Elasticsearch image) | `kod package -r https://helm.elastic.co -c eck-operator --chart-version 3.6.0 -f chartfiles/eck-operator/values.yaml` |
+| loki | 7.8.0 | Option 2 at root (component `image` blocks; `global.imageRegistry: null` leaves Option 3 negative); bundled grafana-agent-operator, minio and rollout-operator subcharts use Option 1 and Option 2 | `TestContainerDetectionBaselineFullPipeline/loki` and `TestContainerDetectionBaselineMethodMapping/loki` | 5 images / 5 hints | `chartfiles/loki/values.yaml` (chart default values are not a working configuration) | `kod package -r https://grafana.github.io/helm-charts -c loki --chart-version 7.8.0 -f chartfiles/loki/values.yaml` ([details](../reference/examples.md#loki)) |
+| NiFiKop operator | 1.18.0 | Option 1 and Option 2 at root (`image.repository` and `image.tag`); Option 2 also discovers the nested `image.imagePullSecrets` map (`name` and `enabled` flag) | `TestContainerDetectionBaselineFullPipeline/nifikop` and `TestContainerDetectionBaselineMethodMapping/nifikop` | 1 image / 1 hint | None | `kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop` ([details](../reference/examples.md#nifikop-operator)) |
+| kyverno (detection fixture) | 3.10.0 | Option 1 per-component `image` blocks with unset `registry` and a `defaultRegistry` fallback; nested `global.image.registry` override; explicit-registry `test.image` | `TestKyvernoDefaultRegistryDetection` and `TestKyvernoNestedGlobalImageRegistryOverrideDetection` | 2 images / 2 hints (synthetic fixture) | `chartfiles/kyverno/values.yaml` | `kod package -c ./charts/kyverno --chart-version 3.10.0 -f chartfiles/kyverno/values.yaml` (local extracted chart with a chart-local `kod-hints.yaml`; the remote OCI package fails on disabled-subchart Bitnami images) |
+| strimzi-kafka-operator (detection fixture) | 1.4.0 | Option 3 `defaultImage*` with component `image.name`/`tag`; object-list `image.imagePullSecrets` | `TestStrimziDefaultImageConventionDetection` | 4 images / 4 hints (synthetic fixture) | `chartfiles/strimzi/values.yaml` | `kod package -r oci://quay.io/strimzi-helm/strimzi-kafka-operator --chart-version 1.4.0 -f chartfiles/strimzi/values.yaml` |
+
+The replacement charts added in the 0.5.0 validation run (RabbitMQ 2.3.12, Loki 22.8.3, Gatekeeper 3.24.0, Kyverno 3.10.0, Strimzi 1.4.0 and Percona psmdb 1.24.0) have detection fixtures where the detection shape is new (Kyverno `defaultRegistry` and `global.image.registry`, Strimzi object-list `image.imagePullSecrets`, Gatekeeper `image.crdRepository`). Full baseline fixtures for the replacement charts themselves are follow-up work.
+
+The expected aggregate image sets include images discovered in bundled subcharts. Any change
+to container detection must keep these baseline tests green; new charts or new detection
+paths should add a row here and a matching fixture/test before changing shared logic.
+
+The current definition of 'deployed with kod' is that all containers were from the local registry and all jobs
+completed successfully and all other pods/containers remain in the running state. There is no functionality
+validation of the installed container instances because that is application specific.
+
+Once a chart works with kod, we shall use it and its latest version to revalidate kod on a regular basis. We'd only drop
+support for a chart if the author did something drastic that prevented us from continuing support, such as close sourcing
+version tags or other information necessary for validation.

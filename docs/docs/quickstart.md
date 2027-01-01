@@ -19,6 +19,22 @@ This tutorial shows you how to package the CloudNativePG (CloudNative Postgres o
     - Private container repository setup for HTTPS use, with you logged into skopeo
     - Private Kubernetes cluster setup and logged in with a working kubeconfig file (~/.kube/config or KUBECONFIG set)
 
+If you need to prepare these tools for an offline site, `kod package-tools` builds
+a single archive containing the required CLIs and licences; see the
+[Offline tools bundle](tools.md) guide.
+
+For an offline Zot registry package on Ubuntu amd64, see the
+[Offline Zot registry package](zot-package.md) guide.
+
+For interactive command and flag completion, see the
+[Shell completion](reference/completion.md) guide.
+
+For automation with preconfigured credentials and no prompts, see the
+[Non-interactive CI mode](reference/ci-mode.md) guide.
+
+For a reviewable list of the mutating commands Kod would run, see the
+[Output mutating commands only](reference/output-commands.md) guide.
+
 ## Creating a package from a single helm chart
 
 Now let's quickly package the CloudNativePG (CloudNative Postgres operator) chart and move this to a private registry.

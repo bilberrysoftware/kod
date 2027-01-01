@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"kod/internal"
+	"kod/internal/supplychain"
 	"kod/types"
 
 	"github.com/spf13/cobra"
@@ -26,6 +27,8 @@ var populateProjectFolder string
 var populateOutputPath string
 var populateNoDigests bool
 var populateAllowLatestTag bool
+var populateOutputCommandsOnly bool
+var populateSignatureAlgorithm string
 
 var populateCmd = &cobra.Command{
 	Use:   "populate",
@@ -48,12 +51,29 @@ credentials only; it does not require Helm, kubectl or cluster access. The resul
 a deploy-only role using 'kod deploy -p <file.kodapp>' without registry write
 credentials.
 
+With --output-commands-only, stdout contains only the mutating skopeo copy
+command lines in package order; no .kodapp is written and no registry calls are
+made. A local ./.kod-commands/<package>-<version>-<os>-<arch>/ staging tree is
+created for the archive paths.
+
 Examples:
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080
   kod populate -p /tmp/kod-cert-manager-v1.22.0.kodoci -r https://myregistry:8080 -j public_copy -o ./cert-manager.kodapp
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-digests
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if populateOutputCommandsOnly {
+			if err := runPopulateEmit(populateInputs{
+				PackagePath:   populatePackagePath,
+				RegistryURL:   populateRegistryUrl,
+				ProjectFolder: populateProjectFolder,
+				OutputPath:    populateOutputPath,
+			}, populateNoDigests, populateAllowLatestTag); err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				os.Exit(1)
+			}
+			return
+		}
 		if err := validatePopulateInputs(populateInputs{
 			PackagePath:   populatePackagePath,
 			RegistryURL:   populateRegistryUrl,
@@ -61,6 +81,11 @@ Examples:
 			OutputPath:    populateOutputPath,
 		}); err != nil {
 			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		signingKeys, signingErr := supplychain.PrepareSigning(populateSignatureAlgorithm)
+		if signingErr != nil {
+			fmt.Println("Error:", signingErr)
 			os.Exit(1)
 		}
 		if !internal.CommandExists("skopeo") {
@@ -78,6 +103,10 @@ Examples:
 		absInput, err := filepath.Abs(populatePackagePath)
 		if err != nil {
 			fmt.Println("Error resolving package path:", err)
+			os.Exit(1)
+		}
+		if _, verifyErr := supplychain.VerifyArchive(absInput, supplychain.VerifyOptions{TrustAnchorPath: trustAnchorPath}); verifyErr != nil {
+			fmt.Println("Error verifying package:", verifyErr)
 			os.Exit(1)
 		}
 		var wrapperMetadata *types.KodAppMetadataWrapper
@@ -148,11 +177,13 @@ Examples:
 			}
 			targetOS = suffixOS
 		}
-		containerFileMap, fallbackTagPaths, err := populateContainersIntoRegistry(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
+		populateResult, err := populateContainersIntoRegistryDetailed(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
 		if err != nil {
 			fmt.Println("Error populating containers:", err)
 			os.Exit(1)
 		}
+		containerFileMap := populateResult.ContainerFileMap
+		fallbackTagPaths := populateResult.FallbackTagPaths
 		var valuesFile map[string]interface{}
 		if kodPackage.Type != "helmfile" {
 			valuesFile = generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, nil, populateNoDigests)
@@ -177,6 +208,17 @@ Examples:
 		packageCopy, err := os.ReadFile(filepath.Join(tmpFolder, "kod-package.yaml"))
 		if err != nil {
 			fmt.Println("Error reading kod-package.yaml for .kodapp:", err)
+			os.Exit(1)
+		}
+		var packageMeta map[string]interface{}
+		if err := yaml.Unmarshal(packageCopy, &packageMeta); err != nil {
+			fmt.Println("Error parsing kod-package.yaml for .kodapp:", err)
+			os.Exit(1)
+		}
+		packageMeta["signatureAlgorithm"] = signingKeys.Scheme
+		packageCopy, err = yaml.Marshal(packageMeta)
+		if err != nil {
+			fmt.Println("Error rewriting kod-package.yaml for .kodapp:", err)
 			os.Exit(1)
 		}
 		if err := os.WriteFile(filepath.Join(appRoot, "kod-package.yaml"), packageCopy, 0o644); err != nil {
@@ -240,18 +282,40 @@ Examples:
 			Containers:    make([]types.KodPackageLocalContainer, len(kodPackage.Containers)),
 		}
 		for idx, ctr := range kodPackage.Containers {
+			targetDigest := ctr.Digest
+			var localDigests *types.ContainerImageDigests
+			key := populatedContainerKey(ctr)
+			if target, ok := populateResult.TargetDigests[key]; ok {
+				if strings.TrimSpace(target.TargetManifestDigest) != "" {
+					targetDigest = strings.TrimSpace(target.TargetManifestDigest)
+				}
+				if ctr.Digests != nil {
+					localDigests = cloneContainerDigestsLocal(&target)
+				}
+			} else if ctr.Digests != nil {
+				localDigests = cloneContainerDigestsLocal(ctr.Digests)
+			}
 			populated := types.ContainerImage{
-				Registry:   registryHost,
-				Repository: populatedRepositoryPath(ctr, populateProjectFolder),
-				Tag:        ctr.Tag,
-				Digest:     ctr.Digest,
+				Registry:         registryHost,
+				Repository:       populatedRepositoryPath(ctr, populateProjectFolder),
+				Tag:              ctr.Tag,
+				Digest:           targetDigest,
+				Digests:          localDigests,
+				RequestedTag:     ctr.RequestedTag,
+				AliasTag:         ctr.AliasTag,
+				AliasCandidates:  append([]string(nil), ctr.AliasCandidates...),
+				LatestResolution: ctr.LatestResolution,
 			}
 			localOverlay.Containers[idx] = types.KodPackageLocalContainer{
-				Registry:   ctr.Registry,
-				Repository: ctr.Repository,
-				Tag:        ctr.Tag,
-				Digest:     ctr.Digest,
-				Local:      populated,
+				Registry:         ctr.Registry,
+				Repository:       ctr.Repository,
+				Tag:              ctr.Tag,
+				Digest:           ctr.Digest,
+				RequestedTag:     ctr.RequestedTag,
+				AliasTag:         ctr.AliasTag,
+				AliasCandidates:  append([]string(nil), ctr.AliasCandidates...),
+				LatestResolution: ctr.LatestResolution,
+				Local:            populated,
 			}
 		}
 		if err := internal.ValidateKodPackageLocalAgainstPackage(&localOverlay, &kodPackage); err != nil {
@@ -268,11 +332,12 @@ Examples:
 			os.Exit(1)
 		}
 		manifest := types.KodAppMetadata{
-			Format:        types.KodAppFormat,
-			FormatVersion: types.KodAppFormatVersion,
-			Arch:          packageArch,
-			Created:       time.Now().UTC().Format(time.RFC3339),
-			Creator:       types.KodAppCreator{Name: "kod", Version: version},
+			Format:             types.KodAppFormat,
+			FormatVersion:      types.KodAppFormatVersion,
+			SignatureAlgorithm: signingKeys.Scheme,
+			Arch:               packageArch,
+			Created:            time.Now().UTC().Format(time.RFC3339),
+			Creator:            types.KodAppCreator{Name: "kod", Version: version},
 			Package: types.KodAppMetadataPackage{
 				Filename:      filepath.Base(resolvedPackagePath),
 				FormatVersion: sourceFormatVersion,
@@ -296,6 +361,25 @@ Examples:
 			os.Exit(1)
 		}
 
+		if err := internal.DereferenceSymlinks(appRoot); err != nil {
+			fmt.Println("Error materialising .kodapp symlinks:", err)
+			os.Exit(1)
+		}
+		sbomComponents := sbomComponentsForContainers(kodPackage.Containers)
+		if kodPackage.Helmfile != nil {
+			sbomComponents = append(sbomComponents, sbomComponentsForHelmfileCharts(kodPackage.Helmfile.Charts)...)
+		} else {
+			sbomComponents = append(sbomComponents, supplychain.SBOMComponent{Kind: "chart", Name: kodPackage.Name, Version: kodPackage.Version, PURL: "pkg:helm/" + kodPackage.Name + "@" + kodPackage.Version, Comment: "knownUnknown=supplier,licence"})
+		}
+		sbomPath, sbomBytes, sbomErr := writePackageSBOM(appRoot, kodPackage.Name, kodPackage.Version, kodPackage.Type, targetOS+"-"+packageArch, "populate", signingKeys.Scheme, sbomComponents, []string{"supplier", "licence"})
+		if sbomErr != nil {
+			fmt.Println("Error writing .kodapp SBOM:", sbomErr)
+			os.Exit(1)
+		}
+		if _, sumErr := supplychain.WriteSumfile(appRoot); sumErr != nil {
+			fmt.Println("Error writing .kodapp sumfile:", sumErr)
+			os.Exit(1)
+		}
 		outputPath := strings.TrimSpace(populateOutputPath)
 		if outputPath == "" {
 			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+".kodapp")
@@ -303,6 +387,10 @@ Examples:
 		outputPath = internal.ArchiveFilenameForPlatform(outputPath, targetOS, packageArch)
 		if err := internal.ArchiveKodApp(appRoot, outputPath); err != nil {
 			fmt.Println("Error creating .kodapp archive:", err)
+			os.Exit(1)
+		}
+		if err := signPackageArtifacts(outputPath, sbomPath, sbomBytes, signingKeys); err != nil {
+			fmt.Println("Error signing .kodapp:", err)
 			os.Exit(1)
 		}
 		absOutputPath, _ := filepath.Abs(outputPath)
@@ -319,6 +407,8 @@ func init() {
 	populateCmd.Flags().StringVarP(&populateRegistryUrl, "registry", "r", "", "Target container registry URL/host for populated images")
 	populateCmd.Flags().StringVarP(&populateProjectFolder, "project", "j", "kod/containers", "Project path within the target registry")
 	populateCmd.Flags().StringVarP(&populateOutputPath, "output", "o", "", "Output .kodapp path; -<os>-<arch> is appended before .kodapp (default: beside input as kod-<name>-<version>-<os>-<arch>.kodapp)")
+	populateCmd.Flags().BoolVar(&populateOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them or write .kodapp")
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
 	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	populateCmd.Flags().StringVar(&populateSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }

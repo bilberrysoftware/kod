@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 package cmd
@@ -29,6 +29,7 @@ func inspectSkopeoDigest(inspectPath string) (string, error) {
 	output.NoEchoToStdOut = true
 	execCmd.Stdout = &output
 	execCmd.Stderr = &stderr
+	internal.ConfigureCommand(execCmd)
 	if err := execCmd.Run(); err != nil {
 		return "", err
 	}
@@ -51,6 +52,7 @@ func inspectSkopeoConfig(inspectPath string) (string, error) {
 	output.NoEchoToStdOut = true
 	execCmd.Stdout = &output
 	execCmd.Stderr = &stderr
+	internal.ConfigureCommand(execCmd)
 	if err := execCmd.Run(); err != nil {
 		return "", err
 	}
@@ -59,6 +61,24 @@ func inspectSkopeoConfig(inspectPath string) (string, error) {
 	}
 	sum := sha256.Sum256(output.SavedOutput)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+func inspectSkopeoRawConfig(inspectPath string) ([]byte, error) {
+	execCmd := exec.Command("skopeo", "inspect", "--raw", "--config", inspectPath)
+	fmt.Println("Executing", execCmd.String())
+	var output internal.SaveOutput
+	var stderr bytes.Buffer
+	output.NoEchoToStdOut = true
+	execCmd.Stdout = &output
+	execCmd.Stderr = &stderr
+	internal.ConfigureCommand(execCmd)
+	if err := execCmd.Run(); err != nil {
+		return nil, err
+	}
+	if len(strings.TrimSpace(string(output.SavedOutput))) == 0 {
+		return nil, fmt.Errorf("empty raw image config for %s", inspectPath)
+	}
+	return output.SavedOutput, nil
 }
 
 // checkExistingImageDigestConflict inspects an existing destination and applies
@@ -83,6 +103,13 @@ func checkExistingImageDigestConflict(inspectPath, sourceInspectPath, destinatio
 		destConfig, destErr := inspectSkopeoConfig(inspectPath)
 		if sourceErr == nil && destErr == nil && sourceConfig == destConfig {
 			return nil
+		}
+		sourceRaw, sourceRawErr := inspectSkopeoRawConfig(sourceInspectPath)
+		destRaw, destRawErr := inspectSkopeoRawConfig(inspectPath)
+		if sourceRawErr == nil && destRawErr == nil {
+			if equal, compareErr := internal.ConfigsSemanticallyEqualRaw(sourceRaw, destRaw); compareErr == nil && equal {
+				return nil
+			}
 		}
 	}
 	return internal.ValidateContainerDigestConflict(sourceRef, destinationRef, src, existingDigest)

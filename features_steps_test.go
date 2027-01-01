@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -8,6 +8,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,10 +19,10 @@ import (
 	"strings"
 
 	"kod/internal"
+	"kod/internal/archiveutil"
 	"kod/types"
 
 	"github.com/cucumber/godog"
-	"github.com/ulikunitz/xz"
 	"gopkg.in/yaml.v3"
 )
 
@@ -248,29 +249,26 @@ func writeFile(path string, data []byte) error {
 }
 
 func buildMinimalKodpkgBytes() ([]byte, error) {
-	var buf bytes.Buffer
-	xw, err := xz.NewWriter(&buf)
+	dir, err := os.MkdirTemp("", "kod-minimal-kodpkg-*")
 	if err != nil {
 		return nil, err
 	}
-	tw := tar.NewWriter(xw)
-	if err := tw.WriteHeader(&tar.Header{Name: "kod-demo-1.0.0/", Mode: 0o755, Typeflag: tar.TypeDir}); err != nil {
+	defer os.RemoveAll(dir)
+	top := "kod-demo-1.0.0"
+	stageParent := filepath.Join(dir, "stage")
+	root := filepath.Join(stageParent, top)
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
 	content := []byte("format: kod-package\nformatVersion: \"1\"\narch: amd64\ntype: helm\nname: demo\nversion: 1.0.0\n")
-	if err := tw.WriteHeader(&tar.Header{Name: "kod-demo-1.0.0/kod-package.yaml", Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "kod-package.yaml"), content, 0o644); err != nil {
 		return nil, err
 	}
-	if _, err := tw.Write(content); err != nil {
+	archivePath := filepath.Join(dir, "minimal.kodpkg")
+	if err := archiveutil.Create(context.Background(), archivePath, stageParent, top, "tar.xz"); err != nil {
 		return nil, err
 	}
-	if err := tw.Close(); err != nil {
-		return nil, err
-	}
-	if err := xw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return os.ReadFile(archivePath)
 }
 
 func tarDirectoryToFile(sourceDir, outputPath string) error {

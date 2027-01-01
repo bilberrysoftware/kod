@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -7,6 +7,7 @@ package internal
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"kod/types"
@@ -89,7 +90,7 @@ func TestDeduplicateContainerImageHintsPreservesDistinctImages(t *testing.T) {
 		t.Fatalf("expected %d hints, got %d: %#v", len(want), len(got), got)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Fatalf("hint %d did not preserve expected order/value: got %#v, want %#v", i, got[i], want[i])
 		}
 	}

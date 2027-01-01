@@ -1,5 +1,5 @@
 /*
-Copyright © 2026 Kod project Contributors
+Copyright © 2026-2027 Kod project Contributors
 SPDX-License-Identifier: Apache-2.0
 */
 
@@ -27,13 +27,20 @@ func CreateSecretFromDockerJsonInHomeLocation(namespace string, secretName strin
 		fmt.Println("Error getting user's home directory")
 		return err
 	}
-	kubectlExec := exec.Command("bash", "-c", "kubectl create secret docker-registry "+secretName+" --from-file="+filepath.Join(homedir, ".docker", "config.json")+" -n "+namespace)
+	dockerConfigPath := filepath.Join(homedir, ".docker", "config.json")
+	if CIMode() {
+		if info, statErr := os.Stat(dockerConfigPath); statErr != nil || !info.Mode().IsRegular() {
+			return WrapCIError(fmt.Errorf("docker config file is missing or not readable: %s", dockerConfigPath), "provide the Docker config file used for registry credentials before running with --ci")
+		}
+	}
+	kubectlExec := exec.Command("kubectl", "create", "secret", "docker-registry", secretName, "--from-file=.dockerconfigjson="+dockerConfigPath, "-n", namespace)
 	fmt.Println("Executing", kubectlExec.String())
 	var kubectlOutput SaveOutput
 	kubectlOutput.NoEchoToStdOut = true
 	kubectlExec.Stdin = os.Stdin
 	kubectlExec.Stdout = &kubectlOutput
 	kubectlExec.Stderr = os.Stderr
+	ConfigureCommand(kubectlExec)
 	// Execute
 	err = kubectlExec.Run()
 	// Report any errors
@@ -71,18 +78,24 @@ func WaitForNamespaceToExist(namespace string, period int, maxAttempts int) (boo
 }
 
 func NamespaceExists(namespace string) (bool, error) {
-	kubectlExec := exec.Command("bash", "-c", "kubectl get ns -oyaml "+namespace)
+	kubectlExec := exec.Command("kubectl", "get", "ns", "-oyaml", namespace)
 	//fmt.Println("Executing", kubectlExec.String())
 	var kubectlOutput SaveOutput
 	kubectlOutput.NoEchoToStdOut = true
+	var kubectlErr bytes.Buffer
 	kubectlExec.Stdin = os.Stdin
 	kubectlExec.Stdout = &kubectlOutput
-	kubectlExec.Stderr = os.Stderr
+	kubectlExec.Stderr = &kubectlErr
+	ConfigureCommand(kubectlExec)
 	// Execute
 	err := kubectlExec.Run()
 	// Report any errors
 	if err != nil {
-		fmt.Println("Error executing kubectl get ns. Details:", kubectlOutput.String())
+		detail := strings.TrimSpace(kubectlErr.String())
+		if strings.Contains(detail, "NotFound") || strings.Contains(strings.ToLower(detail), "not found") {
+			return false, nil
+		}
+		fmt.Println("Error executing kubectl get ns. Details:", kubectlOutput.String(), detail)
 		return false, err
 	}
 
@@ -116,12 +129,14 @@ func EnsureNamespaceExistsOrCreatable(namespace string) error {
 	var getErr, authErr bytes.Buffer
 	getCmd.Stdout = &getOut
 	getCmd.Stderr = &getErr
+	ConfigureCommand(getCmd)
 	if err := getCmd.Run(); err == nil {
 		return nil
 	} else {
 		authCmd := exec.Command("kubectl", "auth", "can-i", "create", "namespaces")
 		authCmd.Stdout = &authOut
 		authCmd.Stderr = &authErr
+		ConfigureCommand(authCmd)
 		authRunErr := authCmd.Run()
 		answer := strings.ToLower(strings.TrimSpace(authOut.String()))
 		if authRunErr == nil && answer == "yes" {
@@ -132,7 +147,7 @@ func EnsureNamespaceExistsOrCreatable(namespace string) error {
 		if authDetail == "" {
 			authDetail = "no answer"
 		}
-		return fmt.Errorf("namespace %q does not exist or is not accessible and the current account cannot create namespaces (kubectl get namespace: %v %s; kubectl auth can-i create namespaces: %v %s); create the namespace first or grant permission",
-			namespace, err, getDetail, authRunErr, authDetail)
+		return WrapCIError(fmt.Errorf("namespace %q does not exist or is not accessible and the current account cannot create namespaces (kubectl get namespace: %v %s; kubectl auth can-i create namespaces: %v %s); create the namespace first or grant permission",
+			namespace, err, getDetail, authRunErr, authDetail), "provide KUBECONFIG and non-interactive cluster credentials before running with --ci")
 	}
 }

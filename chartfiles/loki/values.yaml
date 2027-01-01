@@ -1,8 +1,9 @@
-# Minimal single-binary Loki configuration for secure clusters.
-# The chart's default SimpleScalable mode expects object storage that is not
-# available in a vanilla offline cluster, so use a single replica with the
-# chart's local test schema.
-deploymentMode: SingleBinary
+# Loki 22.8.3 recipe from the grafana-community Helm repository.
+# Use Monolithic (single-binary) mode with local filesystem storage for an
+# offline cluster, and disable optional test, canary, cache and gateway parts.
+# Kod scans chart defaults even for disabled components, so pin the test image
+# (default latest) and the kubectl hook image (empty tag defaults to appVersion).
+deploymentMode: Monolithic
 loki:
   auth_enabled: false
   useTestSchema: true
@@ -18,7 +19,21 @@ read:
   replicas: 0
 backend:
   replicas: 0
+test:
+  enabled: false
+  image:
+    tag: "3.7.11"
+lokiCanary:
+  enabled: false
 chunksCache:
   enabled: false
-minio:
+resultsCache:
   enabled: false
+gateway:
+  enabled: false
+rollout_operator:
+  enabled: false
+defaults:
+  statefulSetRecreateJob:
+    image:
+      tag: "v1.35.6"
