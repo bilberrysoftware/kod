@@ -38,7 +38,7 @@ func MergeMaps(a, b map[string]interface{}) map[string]interface{} {
  * Processes a single source chart folder into a temporary location as the main chart folder
  */
 func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
-	return processChartFolder(valuesFiles, nil, nil, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
+	return processChartFolder(valuesFiles, nil, nil, nil, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
 }
 
 // ProcessChartFolderWithDetectionValues behaves like ProcessChartFolder, but
@@ -47,10 +47,17 @@ func ProcessChartFolder(valuesFiles []string, rootPackageFolder string, isRootPa
 // packaging uses this so release values files can supply pinning values without
 // changing how Helmfile preserves and applies those files at deploy time.
 func ProcessChartFolderWithDetectionValues(valuesFiles []string, detectionValueFiles []string, detectionValueMaps []map[string]interface{}, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
-	return processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
+	return processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, nil, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
 }
 
-func processChartFolder(valuesFiles []string, detectionValueFiles []string, detectionValueMaps []map[string]interface{}, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
+// ProcessChartFolderWithOptions behaves like ProcessChartFolderWithDetectionValues
+// and also merges extraHintFiles custom hints before any chart-local
+// kod-hints*.yaml files. .kodinfo and Helmfile chartKodinfos hints use this.
+func ProcessChartFolderWithOptions(valuesFiles []string, detectionValueFiles []string, detectionValueMaps []map[string]interface{}, extraHintFiles []string, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
+	return processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, extraHintFiles, rootPackageFolder, isRootPackage, chartFolder, copyRequired, resultToPopulate)
+}
+
+func processChartFolder(valuesFiles []string, detectionValueFiles []string, detectionValueMaps []map[string]interface{}, extraHintFiles []string, rootPackageFolder string, isRootPackage bool, chartFolder string, copyRequired bool, resultToPopulate *types.HelmChartProcessingResult) (string, types.HelmChart, error) {
 	// See if the Chart.yaml file exists, error if not
 	folder, err := os.Stat(chartFolder)
 	if err != nil {
@@ -151,21 +158,28 @@ func processChartFolder(valuesFiles []string, detectionValueFiles []string, dete
 	commentedContainers := []types.ContainerImage{}
 	for valuesIdx, extraValuesPath := range valuesFiles {
 		newValuesMap := make(map[string]interface{})
-		valuesPath := filepath.Join(wd, extraValuesPath)
+		valuesPath := extraValuesPath
+		if !filepath.IsAbs(valuesPath) {
+			valuesPath = filepath.Join(wd, valuesPath)
+		}
 		valuesFile, err := os.Stat(valuesPath)
 		if err != nil {
 			fmt.Println("Extra values files path does not exist. Skipping.", valuesPath, "details:", err)
+			continue
 		}
 		if valuesFile.IsDir() {
 			fmt.Println(valuesPath, "is a directory and not a YAML file. Skipping")
+			continue
 		}
 		valuesYaml, err := os.ReadFile(valuesPath)
 		if err != nil {
 			fmt.Println(valuesPath, "could not be read. Skipping", err)
+			continue
 		}
 		err = yaml.Unmarshal(valuesYaml, &newValuesMap)
 		if err != nil {
 			fmt.Println(valuesPath, "could not be parsed. Skipping", err)
+			continue
 		}
 		if isRootPackage {
 			parsedHints, parsedContainers, parseErr := ParseCommentedValuesImageHints(chartDef, valuesYaml)
@@ -473,7 +487,7 @@ func processChartFolder(valuesFiles []string, detectionValueFiles []string, dete
 			os.Exit(1)
 		}
 		childResult := types.HelmChartProcessingResult{}
-		_, _, err = processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, absPath, false, absSubPath, false, &childResult)
+		_, _, err = processChartFolder(valuesFiles, detectionValueFiles, detectionValueMaps, nil, absPath, false, absSubPath, false, &childResult)
 		if err != nil {
 			fmt.Println("Error processing helm subchart:", newDepNameAndVersion, "error:", err)
 			os.Exit(1)
@@ -493,11 +507,17 @@ func processChartFolder(valuesFiles []string, detectionValueFiles []string, dete
 		FlattenHintsToParent(&hints, resultToPopulate, "")
 		NormaliseDependencyGlobalHints(&hints, HasRootGlobalImagePullSecretsHint(&hints), globalRegistry != "")
 	}
-	customHints, customHintFiles, customHintErr := LoadCustomHintsFiles(chartFolder, chartDef)
+	extraCustomHints, extraCustomHintFiles, extraHintErr := LoadCustomHintsFromPaths(extraHintFiles, chartDef)
+	if extraHintErr != nil {
+		return "", chartDef, fmt.Errorf("error loading extra custom hints files: %w", extraHintErr)
+	}
+	localCustomHints, localCustomHintFiles, customHintErr := LoadCustomHintsFiles(chartFolder, chartDef)
 	if customHintErr != nil {
 		fmt.Println("Error loading custom hints files:", customHintErr)
 		os.Exit(1)
 	}
+	customHints := CombineCustomHints(extraCustomHints, localCustomHints)
+	customHintFiles := append(extraCustomHintFiles, localCustomHintFiles...)
 	if len(customHintFiles) > 0 {
 		fmt.Println(" - Found custom hints files for chart:", chartAndVersion, "count:", len(customHintFiles))
 		if err := CopyCustomHintsFilesToPackage(rootPackageFolder, chartAndVersion, customHintFiles); err != nil {

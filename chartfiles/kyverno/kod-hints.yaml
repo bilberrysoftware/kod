@@ -1,0 +1,10 @@
+# Kyverno 3.10.0 bundles optional subcharts (reports-server, postgresql, grafana,
+# openreports) that are disabled by default. Ignore the disabled-subchart images
+# that are unavailable upstream or not needed for the controller deployment.
+ignoreImages:
+  - repository: bitnami/postgresql
+  - repository: bitnami/os-shell
+  - repository: bitnami/postgres-exporter
+  - repository: bitnamilegacy/postgresql
+  - repository: kyverno/reports-server
+  - repository: kubectl

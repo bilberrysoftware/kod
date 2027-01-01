@@ -432,10 +432,10 @@ func packageHelmfile(helmfilePath string, stateValuesFiles []string, targetOS, t
 }
 
 func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool) (helmfilePackageResult, error) {
-	return packageHelmfileWithSigning(helmfilePath, stateValuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, oci, "", nil)
+	return packageHelmfileWithSigning(helmfilePath, stateValuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, oci, "", nil, nil)
 }
 
-func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool, signatureAlgorithm string, keys *supplychain.SigningKeys) (helmfilePackageResult, error) {
+func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool, signatureAlgorithm string, keys *supplychain.SigningKeys, chartKodinfos []resolvedChartKodinfo) (helmfilePackageResult, error) {
 	result := helmfilePackageResult{}
 	var err error
 	if keys == nil {
@@ -508,6 +508,16 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	charts := []types.HelmfileChart{}
 	allContainers := types.ContainerImageList{}
 	releaseResults := make([]types.HelmfileRelease, 0, len(input.Releases))
+	chartKodinfoIndex := make(map[string]int, len(chartKodinfos))
+	for idx, ref := range chartKodinfos {
+		key := ref.Name + "\x00" + ref.Version
+		if _, dup := chartKodinfoIndex[key]; dup {
+			return result, fmt.Errorf("duplicate helmfile.chartKodinfos reference for chart %s %s", ref.Name, ref.Version)
+		}
+		chartKodinfoIndex[key] = idx
+	}
+	matchedChartKodinfos := make([]bool, len(chartKodinfos))
+	chartKodinfoValuesByKey := map[string][]string{}
 	effectiveReleases := append([]internal.HelmfileReleaseInput(nil), input.Releases...)
 	for releaseIndex := range effectiveReleases {
 		if listedReleases == nil {
@@ -556,6 +566,25 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 				}
 				chartKey = chartDef.Name + "-" + chartDef.Version
 				chartVersion = chartDef.Version
+				var matchedKodinfo *resolvedChartKodinfo
+				if idx, ok := chartKodinfoIndex[chartDef.Name+"\x00"+chartDef.Version]; ok {
+					matchedKodinfo = &chartKodinfos[idx]
+					matchedChartKodinfos[idx] = true
+					if digestErr := verifyHelmfileChartKodinfoDigest(helmfileDir, releaseInput.Chart, matchedKodinfo.Digest); digestErr != nil {
+						return result, fmt.Errorf("release %q: %w", releaseInput.Name, digestErr)
+					}
+				}
+				var chartKodinfoHints []string
+				var chartKodinfoValuesAbs []string
+				if matchedKodinfo != nil {
+					chartKodinfoHints = matchedKodinfo.HintPaths
+					relValues, absValues, valuesErr := materialiseChartKodinfoValues(tempPath, chartKey, matchedKodinfo.ValuePaths)
+					if valuesErr != nil {
+						return result, valuesErr
+					}
+					chartKodinfoValuesByKey[chartKey] = relValues
+					chartKodinfoValuesAbs = absValues
+				}
 				chartResult := types.HelmChartProcessingResult{}
 				chartTempRoot := filepath.Join(os.TempDir(), "kod-package-"+chartDef.Name+"-"+chartDef.Version)
 				_ = os.RemoveAll(chartTempRoot)
@@ -563,7 +592,8 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 				if err != nil {
 					return result, err
 				}
-				rootFolder, processedChartDef, err := internal.ProcessChartFolderWithDetectionValues(nil, detectionFiles, detectionMaps, "", true, chartFolder, true, &chartResult)
+				detectionFiles = append(append([]string{}, chartKodinfoValuesAbs...), detectionFiles...)
+				rootFolder, processedChartDef, err := internal.ProcessChartFolderWithOptions(nil, detectionFiles, detectionMaps, chartKodinfoHints, "", true, chartFolder, true, &chartResult)
 				if err != nil {
 					return result, fmt.Errorf("failed processing chart for release %q: %w", releaseInput.Name, err)
 				}
@@ -614,8 +644,17 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 		if err != nil {
 			return result, err
 		}
+		if defaults := chartKodinfoValuesByKey[chartKey]; len(defaults) > 0 {
+			values = append(append([]string{}, defaults...), values...)
+		}
 		release.Values = values
 		releaseResults = append(releaseResults, release)
+	}
+
+	for idx, matched := range matchedChartKodinfos {
+		if !matched {
+			return result, fmt.Errorf("helmfile.chartKodinfos[%d] (%s %s) does not match any packaged chart in the Helmfile", idx, chartKodinfos[idx].Name, chartKodinfos[idx].Version)
+		}
 	}
 
 	hideMatchedRegistriesInContainers(allContainers.Containers, registryRegexp)

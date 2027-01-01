@@ -97,7 +97,7 @@ func TestPackageHelmfileP384RecordsAlgorithmAndVerifies(t *testing.T) {
 	t.Setenv(supplychain.EnvSigningKeyMLDSAFile, fixture.MLDSA87Path)
 	t.Setenv(supplychain.EnvTrustAnchorFile, fixture.TrustAnchorPath)
 	_, helmfilePath := writeHelmfileTestInput(t)
-	result, err := packageHelmfileWithSigning(helmfilePath, nil, nil, "linux", "amd64", nil, false, supplychain.TierP384, nil)
+	result, err := packageHelmfileWithSigning(helmfilePath, nil, nil, "linux", "amd64", nil, false, supplychain.TierP384, nil, nil)
 	if err != nil {
 		t.Fatalf("packageHelmfileWithSigning p384 failed: %v", err)
 	}

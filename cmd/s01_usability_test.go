@@ -362,7 +362,7 @@ func TestPackageHelmfileSanitiseAndCleanup(t *testing.T) {
 	packageNoResolveLatestTag = false
 	packageCleanup = true
 	packageSanitise = true
-	result, err := packageHelmfileWithSigning(helmfilePath, nil, nil, "linux", "amd64", nil, false, "", nil)
+	result, err := packageHelmfileWithSigning(helmfilePath, nil, nil, "linux", "amd64", nil, false, "", nil, nil)
 	if err != nil {
 		t.Fatalf("packageHelmfileWithSigning failed: %v", err)
 	}

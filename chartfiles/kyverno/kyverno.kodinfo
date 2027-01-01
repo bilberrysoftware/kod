@@ -1,0 +1,13 @@
+format: kodinfo
+formatVersion: "1"
+metadata:
+  name: kyverno
+  description: Kyverno 3.10.0 offline packaging recipe
+chart:
+  name: kyverno
+  version: 3.10.0
+  repository: oci://ghcr.io/kyverno/charts/kyverno
+hints:
+  - path: kod-hints.yaml
+values:
+  - path: values.yaml

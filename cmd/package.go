@@ -111,6 +111,38 @@ Examples:
 			internal.Errorln("Error:", sanitiseErr)
 			os.Exit(1)
 		}
+		var helmfileChartKodinfos []resolvedChartKodinfo
+		var extraChartHintFiles []string
+		var kodinfoChartDigest string
+		var kodinfoCleanupPaths []string
+		if isKodinfoPackageInput(chartPath) {
+			if strings.TrimSpace(chartRegistry) != "" {
+				internal.Errorln("Error: -r/--registry is not used with a .kodinfo input; the chart source comes from the .kodinfo")
+				os.Exit(1)
+			}
+			if cmd.Flags().Changed("chart-version") || strings.TrimSpace(chartVersion) != "" {
+				internal.Errorln("Error: --chart-version is not used with a .kodinfo input; the chart version comes from the .kodinfo")
+				os.Exit(1)
+			}
+			resolved, kodErr := resolveKodinfoPackageInput(chartPath, valuesFiles)
+			if kodErr != nil {
+				internal.Errorln("Error:", kodErr)
+				os.Exit(1)
+			}
+			kodinfoCleanupPaths = resolved.CleanupPaths
+			if resolved.IsHelmfile {
+				chartPath = resolved.HelmfilePath
+				valuesFiles = resolved.ValuesFiles
+				helmfileChartKodinfos = resolved.HelmfileChartKodinfos
+			} else {
+				chartPath = resolved.ChartPath
+				chartRegistry = resolved.ChartRegistry
+				chartVersion = resolved.ChartVersion
+				valuesFiles = resolved.ValuesFiles
+				extraChartHintFiles = resolved.ExtraHintFiles
+				kodinfoChartDigest = resolved.ChartDigest
+			}
+		}
 		if err := validatePackageInputs(packageInputs{
 			ChartPath:         chartPath,
 			ChartRegistry:     chartRegistry,
@@ -189,12 +221,15 @@ Examples:
 		}
 
 		if isHelmfileInput {
-			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI, signingKeys.Scheme, signingKeys)
+			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI, signingKeys.Scheme, signingKeys, helmfileChartKodinfos)
 			if err != nil {
 				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			fmt.Println("Helmfile package:", result.PackageName, result.Version, "charts:", len(result.Charts), "releases:", len(result.Releases))
+			if packageCleanup {
+				cleanupTempPaths(kodinfoCleanupPaths)
+			}
 			internal.Successln("Done.")
 			os.Exit(0)
 		}
@@ -203,7 +238,7 @@ Examples:
 		chartFolder := chartPath
 
 		warnings := []types.ComplianceWarning{}
-		cleanupPaths := []string{}
+		cleanupPaths := append([]string{}, kodinfoCleanupPaths...)
 
 		//fmt.Println("chart registry:", chartRegistry)
 		// If chart is remote, fetch using helm repo add/update and helm save, then unpack the tar (Don't repack it later - just copy and rename)
@@ -229,6 +264,7 @@ Examples:
 			//tempChartArchive := filepath.Join(os.TempDir(), "kod-"+predictableName+".tgz")
 			tmpSubFolderName := "kod-package-" + predictableName
 			chartFolder = filepath.Join(os.TempDir(), tmpSubFolderName)
+			chartFolderFromArchive := false
 
 			//chartName := ""
 			//chartVersion := ""
@@ -240,7 +276,7 @@ Examples:
 
 				//chartFolder = filepath.Join(chartFolder, chartPath)
 				_, err := os.Stat(chartFolder)
-				if err == nil {
+				if err == nil && kodinfoChartDigest == "" {
 					fmt.Println("Helm chart download folder already exists. Skipping.", chartFolder)
 				} else {
 
@@ -293,28 +329,41 @@ Examples:
 					//	chartVersion = searchResult.Version
 					//}
 
-					// Now save the chart to our temporary archive
-					helmPullExec := exec.Command("helm", helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
-					fmt.Println("Executing", helmPullExec.String())
-					var helmPullOutput internal.SaveOutput
-					helmPullOutput.Prefix = internal.DecoratedEmojiPrefix("", "🌐", " ")
-					helmPullExec.Stdin = os.Stdin
-					helmPullExec.Stdout = &helmPullOutput
-					helmPullExec.Stderr = os.Stderr
-					internal.ConfigureCommand(helmPullExec)
+					if kodinfoChartDigest != "" {
+						resolvedFolder, pullErr := helmPullArchiveAndVerifyChart(predictableName+"/"+chartPath, chartVersion, chartFolder, kodinfoChartDigest)
+						if pullErr != nil {
+							internal.Errorln("Error:", pullErr)
+							os.Exit(1)
+						}
+						chartFolder = resolvedFolder
+						chartFolderFromArchive = true
+						cleanupPaths = append(cleanupPaths, filepath.Join(os.TempDir(), tmpSubFolderName), filepath.Join(os.TempDir(), tmpSubFolderName)+".archive")
+					} else {
+						// Now save the chart to our temporary archive
+						helmPullExec := exec.Command("helm", helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
+						fmt.Println("Executing", helmPullExec.String())
+						var helmPullOutput internal.SaveOutput
+						helmPullOutput.Prefix = internal.DecoratedEmojiPrefix("", "🌐", " ")
+						helmPullExec.Stdin = os.Stdin
+						helmPullExec.Stdout = &helmPullOutput
+						helmPullExec.Stderr = os.Stderr
+						internal.ConfigureCommand(helmPullExec)
 
-					// Execute the command
-					err = helmPullExec.Run()
-					if err != nil {
-						fmt.Println("Error executing helm pull:", err, "details:", helmPullOutput.String())
-						os.Exit(1)
+						// Execute the command
+						err = helmPullExec.Run()
+						if err != nil {
+							fmt.Println("Error executing helm pull:", err, "details:", helmPullOutput.String())
+							os.Exit(1)
+						}
+						cleanupPaths = append(cleanupPaths, chartFolder)
 					}
-					cleanupPaths = append(cleanupPaths, chartFolder)
 
 				}
 
 				// Note that helm pull uses the chart name as a subfolder
-				chartFolder = filepath.Join(chartFolder, chartPath)
+				if !chartFolderFromArchive {
+					chartFolder = filepath.Join(chartFolder, chartPath)
+				}
 				fmt.Println("Saved helm chart to " + chartFolder)
 
 				fmt.Println(fmt.Sprintf("Chart '%s' from registry '%s' unpacked to temporary folder '%s'", chartPath, chartRegistry, chartFolder))
@@ -336,18 +385,29 @@ Examples:
 					// Try direct download using helm pull with OCI format URL
 
 					_, err := os.Stat(chartFolder)
-					if nil == err {
+					if nil == err && kodinfoChartDigest == "" {
 						fmt.Println("Chart folder already exists. Skipping download. Folder:", chartFolder)
 					} else {
-						helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
-						fmt.Println("Executing", helmPullExec.String())
-						internal.ConfigureCommand(helmPullExec)
-						helmPullOutput, err := helmPullExec.Output()
-						if err != nil {
-							fmt.Println("Error executing OCI helm pull:", err, "details:", helmPullOutput)
-							os.Exit(1)
+						if kodinfoChartDigest != "" {
+							resolvedFolder, pullErr := helmPullArchiveAndVerifyChart(chartRegistry, chartVersion, chartFolder, kodinfoChartDigest)
+							if pullErr != nil {
+								internal.Errorln("Error:", pullErr)
+								os.Exit(1)
+							}
+							chartFolder = resolvedFolder
+							chartFolderFromArchive = true
+							cleanupPaths = append(cleanupPaths, filepath.Join(os.TempDir(), tmpSubFolderName), filepath.Join(os.TempDir(), tmpSubFolderName)+".archive")
+						} else {
+							helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
+							fmt.Println("Executing", helmPullExec.String())
+							internal.ConfigureCommand(helmPullExec)
+							helmPullOutput, err := helmPullExec.Output()
+							if err != nil {
+								fmt.Println("Error executing OCI helm pull:", err, "details:", helmPullOutput)
+								os.Exit(1)
+							}
+							cleanupPaths = append(cleanupPaths, chartFolder)
 						}
-						cleanupPaths = append(cleanupPaths, chartFolder)
 					}
 
 					// Note that helm pull uses the chart name as a subfolder
@@ -358,7 +418,9 @@ Examples:
 						os.Exit(1)
 					}
 					chartPath = chartRegistry[idx+1:]
-					chartFolder = filepath.Join(chartFolder, chartPath)
+					if !chartFolderFromArchive {
+						chartFolder = filepath.Join(chartFolder, chartPath)
+					}
 					fmt.Println("Saved helm chart to " + chartFolder)
 
 				} else {
@@ -419,7 +481,7 @@ Examples:
 			os.Exit(1)
 		}
 		topLevelResult := types.HelmChartProcessingResult{}
-		folderName, chartDef, err := internal.ProcessChartFolder(valuesFiles, "", true, absChartFolder, true, &topLevelResult)
+		folderName, chartDef, err := internal.ProcessChartFolderWithOptions(valuesFiles, nil, nil, extraChartHintFiles, "", true, absChartFolder, true, &topLevelResult)
 		if versionErr := validatePackageChartVersion(chartVersion, chartDef); versionErr != nil {
 			internal.Errorln("Error:", versionErr)
 			os.Exit(1)

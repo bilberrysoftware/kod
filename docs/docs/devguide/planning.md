@@ -20,9 +20,9 @@ first.
     - [X] Done 1 Jan 2027 — Add support for local .tgz helm chart archives for `package -c` (already delivered in 0.5.0)
     - [X] Done 1 Jan 2027 — Make `--resolve-latest-tag` enabled by default, but warn when we apply this rule to a container image; add `--no-resolve-latest-tag` opt-out
 - [ ] kodinfo file support
-    - [ ] Support `package -c` pointing to an external (https, github repo) or local (file) .kodinfo file - provided by chart vendors or helmfile creators to provide hints and pointers to helm charts and additional values files so we don't have to do this in our project ourselves
+    - [X] Done 1 Jan 2027 — Support `package -c` pointing to an external (https, github repo) or local (file) .kodinfo file - provided by chart vendors or helmfile creators to provide hints and pointers to helm charts and additional values files so we don't have to do this in our project ourselves; includes `helmfile.chartKodinfos` composition
         - Note: Maintain the old file-system based functionality so that we continue to support non-OCI registries or target environments
-    - [ ] Add MYPACKAGE.kodinfo file creation advice webpage to docs site under Reference
+    - [X] Done 1 Jan 2027 — Add MYPACKAGE.kodinfo file creation advice webpage to docs site under Reference (and `kod generate kodinfo`)
 - [ ] OCI artefact support
     - [X] Done on Mon 06 Apr 2026 - Add support for `oci://` URLs for helm chart archives via `package -c`
     - Note: Skopeo doesn't support remote OCI registries, so use ORAS instead. See https://oras.land/

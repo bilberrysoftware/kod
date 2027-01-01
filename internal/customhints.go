@@ -123,6 +123,64 @@ func LoadCustomHintsFiles(chartFolder string, chartDef types.HelmChart) (types.H
 	return merged, loaded, nil
 }
 
+// LoadCustomHintsFromPaths loads explicit custom hints files (for example from
+// a .kodinfo or Helmfile chartKodinfo) and merges their declarations. A
+// non-empty chartRef in a file must match the chart name/version.
+func LoadCustomHintsFromPaths(paths []string, chartDef types.HelmChart) (types.HintsFile, []CustomHintsFile, error) {
+	merged := types.HintsFile{Format: types.KodHintsFormat, FormatVersion: types.KodHintsFormatVersion, ChartRef: types.HelmChartReference{Name: chartDef.Name, Version: chartDef.Version}}
+	loaded := make([]CustomHintsFile, 0, len(paths))
+	for _, path := range paths {
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			return merged, loaded, fmt.Errorf("error reading custom hints file %s: %w", path, err)
+		}
+		raw := types.HintsFile{}
+		if err := yaml.Unmarshal(contents, &raw); err != nil {
+			return merged, loaded, fmt.Errorf("error parsing custom hints file %s: %w", path, err)
+		}
+		if raw.ChartRef.Name != "" && raw.ChartRef.Name != chartDef.Name {
+			return merged, loaded, fmt.Errorf("custom hints file %s chartRef.name %q does not match chart name %q", path, raw.ChartRef.Name, chartDef.Name)
+		}
+		if raw.ChartRef.Version != "" && raw.ChartRef.Version != chartDef.Version {
+			return merged, loaded, fmt.Errorf("custom hints file %s chartRef.version %q does not match chart version %q", path, raw.ChartRef.Version, chartDef.Version)
+		}
+		hints, err := ParseCustomHints(contents, chartDef)
+		if err != nil {
+			return merged, loaded, fmt.Errorf("%s: %w", path, err)
+		}
+		loaded = append(loaded, CustomHintsFile{FileName: filepath.Base(path), Contents: contents, Hints: hints})
+		merged.Images = append(merged.Images, hints.Images...)
+		merged.ImagePullSecrets = append(merged.ImagePullSecrets, hints.ImagePullSecrets...)
+		for _, ignore := range hints.IgnoreImages {
+			if !containsContainerImage(merged.IgnoreImages, ignore) {
+				merged.IgnoreImages = append(merged.IgnoreImages, ignore)
+			}
+		}
+	}
+	return merged, loaded, nil
+}
+
+// CombineCustomHints merges two custom hints sets in order: first entries are
+// applied before second entries (for example kodinfo hints before chart-local hints).
+func CombineCustomHints(first, second types.HintsFile) types.HintsFile {
+	combined := types.HintsFile{Format: types.KodHintsFormat, FormatVersion: types.KodHintsFormatVersion}
+	combined.Images = append(combined.Images, first.Images...)
+	combined.Images = append(combined.Images, second.Images...)
+	combined.ImagePullSecrets = append(combined.ImagePullSecrets, first.ImagePullSecrets...)
+	combined.ImagePullSecrets = append(combined.ImagePullSecrets, second.ImagePullSecrets...)
+	for _, ignore := range first.IgnoreImages {
+		if !containsContainerImage(combined.IgnoreImages, ignore) {
+			combined.IgnoreImages = append(combined.IgnoreImages, ignore)
+		}
+	}
+	for _, ignore := range second.IgnoreImages {
+		if !containsContainerImage(combined.IgnoreImages, ignore) {
+			combined.IgnoreImages = append(combined.IgnoreImages, ignore)
+		}
+	}
+	return combined
+}
+
 func containsContainerImage(images []types.ContainerImage, candidate types.ContainerImage) bool {
 	for _, image := range images {
 		if containerImageKey(image) == containerImageKey(candidate) {

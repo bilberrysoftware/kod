@@ -31,6 +31,10 @@ Example:
 kod package -r oci://ghcr.io/prometheus-community/charts/prometheus -f chartfiles/prometheus/values.yaml
 ```
 
+The `kyverno` folder also includes a `.kodinfo` example: `chartfiles/kyverno/kyverno.kodinfo`
+references `values.yaml` and the chart-local `kod-hints.yaml` (ignoring images from disabled
+subcharts) so the chart can be packaged with `kod package -c chartfiles/kyverno/kyverno.kodinfo`.
+
 ## Hints files
 
 A hints file summarises the Helm values properties and how they relate to the container images
