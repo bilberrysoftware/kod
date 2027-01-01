@@ -57,16 +57,13 @@ func helmOutputLooksUnsupported(output string) bool {
 	for _, marker := range []string{
 		"unsupported media type",
 		"unsupported mediatype",
-		"unsupported artifact",
-		"unsupported",
-		"not supported",
-		"manifest invalid",
-		"manifest_invalid",
-		"artifact type",
-		"artifacttype",
+		"unrecognized media type",
+		"unsupported artifact type",
+		"artifact type not supported",
+		"unsupported manifest",
+		"unsupported schema",
 		"405 method not allowed",
 		"501 not implemented",
-		"404 not found",
 	} {
 		if strings.Contains(lower, marker) {
 			return true

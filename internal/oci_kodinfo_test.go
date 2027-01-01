@@ -208,6 +208,90 @@ func TestKodinfoBundleExcludesUnreferencedFilesAndRejectsSymlinks(t *testing.T) 
 	}
 }
 
+func TestKodinfoBundleNestedChartKodinfoRefsAndRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "helmfile.kodinfo"), "format: kodinfo\nformatVersion: \"1\"\nhelmfile:\n  path: helmfile.yaml\n  chartKodinfos:\n    - ./charts/app.kodinfo\n")
+	writeTestFile(t, filepath.Join(root, "helmfile.yaml"), "releases: []\n")
+	writeTestFile(t, filepath.Join(root, "charts", "app.kodinfo"), "format: kodinfo\nformatVersion: \"1\"\nchart:\n  name: app\n  version: 1.0.0\n  path: ./app-1.0.0.tgz\nhints:\n  - path: hints.yaml\nvalues:\n  - path: values.yaml\n")
+	writeTestFile(t, filepath.Join(root, "charts", "values.yaml"), "replicaCount: 7\n")
+	writeTestFile(t, filepath.Join(root, "charts", "hints.yaml"), "ignoreImages: []\n")
+	writeTestFile(t, filepath.Join(root, "charts", "app-1.0.0.tgz"), "chart-archive")
+	// A root-level same-named values file must not be picked instead of the child's.
+	writeTestFile(t, filepath.Join(root, "values.yaml"), "wrong: true\n")
+
+	rootDir, rootName, includes, err := collectKodinfoBundleIncludes(filepath.Join(root, "helmfile.kodinfo"))
+	if err != nil {
+		t.Fatalf("collectKodinfoBundleIncludes failed: %v", err)
+	}
+	joined := strings.Join(includes, ",")
+	for _, want := range []string{"charts/app.kodinfo", "charts/values.yaml", "charts/hints.yaml", "charts/app-1.0.0.tgz"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing child bundle entry %q in includes %v", want, includes)
+		}
+	}
+	if strings.Contains(joined, ",values.yaml") || strings.HasPrefix(joined, "values.yaml,") {
+		t.Fatalf("root-level same-named values file wrongly included: %v", includes)
+	}
+	layerPath := filepath.Join(t.TempDir(), "bundle.tar.gz")
+	if _, _, err := writeKodinfoBundleLayer(rootDir, includes, layerPath); err != nil {
+		t.Fatalf("writeKodinfoBundleLayer failed: %v", err)
+	}
+	if _, err := validateKodinfoBundleLayerFile(layerPath); err != nil {
+		t.Fatalf("validateKodinfoBundleLayerFile failed: %v", err)
+	}
+	extractDir := t.TempDir()
+	if _, err := extractKodinfoBundleToDir(layerPath, extractDir); err != nil {
+		t.Fatalf("extractKodinfoBundleToDir failed: %v", err)
+	}
+	loaded, err := LoadKodinfoInput(filepath.Join(extractDir, rootName))
+	if err != nil {
+		t.Fatalf("round-trip LoadKodinfoInput failed: %v", err)
+	}
+	defer func() {
+		for _, dir := range loaded.TempDirs {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+	if len(loaded.ChartKodinfos) != 1 || len(loaded.ChartKodinfos[0].ValuePaths) != 1 || len(loaded.ChartKodinfos[0].HintPaths) != 1 {
+		t.Fatalf("nested chartKodinfo resources not resolved after extraction: %#v", loaded.ChartKodinfos)
+	}
+	valueData, err := os.ReadFile(loaded.ChartKodinfos[0].ValuePaths[0])
+	if err != nil || string(valueData) != "replicaCount: 7\n" {
+		t.Fatalf("unexpected nested values after round-trip: %q, %v", valueData, err)
+	}
+}
+
+func TestKodinfoBundleLayerValidationRejectsNestedTraversal(t *testing.T) {
+	layerPath := filepath.Join(t.TempDir(), "bad.tar.gz")
+	file, err := os.Create(layerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(file)
+	tw := tar.NewWriter(gz)
+	for _, name := range []string{"app.kodinfo", "a/../b"} {
+		data := []byte("x")
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateKodinfoBundleLayerFile(layerPath); err == nil || !strings.Contains(err.Error(), "unsafe") {
+		t.Fatalf("expected nested traversal rejection, got %v", err)
+	}
+}
+
 func TestLoadAndPullKodinfoOCIWithMockOras(t *testing.T) {
 	if _, err := exec.LookPath("oras"); err != nil {
 		t.Skip("oras CLI not available in PATH; skipping mock OCI test")

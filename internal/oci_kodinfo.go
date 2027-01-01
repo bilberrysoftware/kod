@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -418,6 +419,14 @@ func collectKodinfoBundleIncludes(kodinfoPath string) (string, string, []string,
 			if err := addPath(clean, true); err != nil {
 				return "", "", nil, err
 			}
+			childDir := pathpkg.Dir(clean)
+			childResource := func(resource string) string {
+				normalised := normaliseKodinfoRelPath(resource)
+				if childDir == "." || childDir == "" {
+					return normalised
+				}
+				return childDir + "/" + normalised
+			}
 			childPath, err := localKodinfoPath(rootDir, clean)
 			if err != nil {
 				return "", "", nil, err
@@ -434,17 +443,17 @@ func collectKodinfoBundleIncludes(kodinfoPath string) (string, string, []string,
 				return "", "", nil, fmt.Errorf("helmfile.chartKodinfos[%d] must be a chart-type kodinfo", idx)
 			}
 			for _, h := range childDoc.Hints {
-				if err := addPath(h.Path, true); err != nil {
+				if err := addPath(childResource(h.Path), true); err != nil {
 					return "", "", nil, err
 				}
 			}
 			for _, v := range childDoc.Values {
-				if err := addPath(v.Path, true); err != nil {
+				if err := addPath(childResource(v.Path), true); err != nil {
 					return "", "", nil, err
 				}
 			}
 			if strings.TrimSpace(childDoc.Chart.Repository) == "" && strings.TrimSpace(childDoc.Chart.Path) != "" {
-				if err := addPath(childDoc.Chart.Path, false); err != nil {
+				if err := addPath(childResource(childDoc.Chart.Path), false); err != nil {
 					return "", "", nil, err
 				}
 			}
@@ -817,7 +826,7 @@ func validateKodinfoBundleLayerFile(layerPath string) ([]string, error) {
 			return nil, fmt.Errorf("invalid kodinfo bundle layer: %w", nextErr)
 		}
 		clean := filepath.ToSlash(header.Name)
-		if clean == "" || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "../") || clean == ".." || strings.Contains(clean, "\\") {
+		if clean == "" || strings.HasPrefix(clean, "/") || strings.Contains(clean, "..") || strings.Contains(clean, `\`) {
 			return nil, fmt.Errorf("unsafe kodinfo bundle entry %q", header.Name)
 		}
 		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA && header.Typeflag != tar.TypeDir {

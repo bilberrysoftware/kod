@@ -169,6 +169,7 @@ func TestUploadPackageChartsOCIUnsupportedClassification(t *testing.T) {
 		{"no archive", "#!/bin/sh\nexit 0\n", false},
 		{"push unsupported", "#!/bin/sh\nif [ \"$1\" = package ]; then dir=\"$2\"; dest=\"\"; shift 2; while [ $# -gt 0 ]; do if [ \"$1\" = --destination ]; then dest=\"$2\"; shift 2; else shift; fi; done; mkdir -p \"$dest\"; tar -czf \"$dest/$(awk '/^name:/{print $2}' \"$dir/Chart.yaml\")-$(awk '/^version:/{print $2}' \"$dir/Chart.yaml\").tgz\" -C \"$(dirname \"$dir\")\" \"$(basename \"$dir\")\"; exit 0; fi; if [ \"$1\" = pull ]; then exit 1; fi; echo 'unsupported media type' >&2; exit 1\n", false},
 		{"push auth failure", "#!/bin/sh\nif [ \"$1\" = package ]; then dir=\"$2\"; dest=\"\"; shift 2; while [ $# -gt 0 ]; do if [ \"$1\" = --destination ]; then dest=\"$2\"; shift 2; else shift; fi; done; mkdir -p \"$dest\"; tar -czf \"$dest/$(awk '/^name:/{print $2}' \"$dir/Chart.yaml\")-$(awk '/^version:/{print $2}' \"$dir/Chart.yaml\").tgz\" -C \"$(dirname \"$dir\")\" \"$(basename \"$dir\")\"; exit 0; fi; if [ \"$1\" = pull ]; then exit 1; fi; echo '401 unauthorized' >&2; exit 1\n", true},
+		{"push not found", "#!/bin/sh\nif [ \"$1\" = package ]; then dir=\"$2\"; dest=\"\"; shift 2; while [ $# -gt 0 ]; do if [ \"$1\" = --destination ]; then dest=\"$2\"; shift 2; else shift; fi; done; mkdir -p \"$dest\"; tar -czf \"$dest/$(awk '/^name:/{print $2}' \"$dir/Chart.yaml\")-$(awk '/^version:/{print $2}' \"$dir/Chart.yaml\").tgz\" -C \"$(dirname \"$dir\")\" \"$(basename \"$dir\")\"; exit 0; fi; if [ \"$1\" = pull ]; then exit 1; fi; echo '404 not found' >&2; exit 1\n", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -179,8 +180,8 @@ func TestUploadPackageChartsOCIUnsupportedClassification(t *testing.T) {
 			writeCmdTestFile(t, filepath.Join(tmpFolder, "charts", "chart-1.0.0", "Chart.yaml"), "apiVersion: v2\nname: chart\nversion: 1.0.0\n")
 			_, err := uploadPackageChartsToOCI(tmpFolder, testChartOCIPackage(), "registry.example.test", internal.DefaultHelmChartProject)
 			if tc.supported {
-				if err == nil || !strings.Contains(err.Error(), "unauthorized") {
-					t.Fatalf("expected auth failure, got %v", err)
+				if err == nil || (!strings.Contains(err.Error(), "unauthorized") && !strings.Contains(err.Error(), "404 not found")) {
+					t.Fatalf("expected auth/not-found failure, got %v", err)
 				}
 				if IsChartOCIUnsupported(err) {
 					t.Fatalf("auth failure must not be classified as unsupported: %v", err)
