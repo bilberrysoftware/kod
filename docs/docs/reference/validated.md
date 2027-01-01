@@ -4,7 +4,7 @@ Below is the validation progress and the tested working versions of kod that sup
 
 As of kod v0.5.0:
 
-- 9 of the top 10 charts package successfully on 0.5.0 (ingress-nginx is retired by its owner; Loki now uses the grafana-community 22.8.3 chart)
+- 9 of the top 10 charts package successfully on 0.5.0 (ingress-nginx is retired by its owner)
 - 9 of those are deploy-verified on 0.5.0
 - 10 additional `personal needs` charts package successfully; 9 are deploy-verified on 0.5.0 and the Percona MongoDB database is partially verified (operator and database pods started; the CR did not reach full readiness on the single-node VM)
 
