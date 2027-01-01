@@ -506,6 +506,11 @@ func normaliseDockerV1Config(doc map[string]interface{}) {
 	for _, key := range []string{"container", "container_config", "docker_version"} {
 		delete(doc, key)
 	}
+	for key := range doc {
+		if strings.HasPrefix(key, "moby.buildkit.") {
+			delete(doc, key)
+		}
+	}
 	config, ok := doc["config"].(map[string]interface{})
 	if !ok {
 		return

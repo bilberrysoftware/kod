@@ -101,6 +101,11 @@ func TestConfigsSemanticallyEqualRaw(t *testing.T) {
 	if err != nil || equal {
 		t.Fatalf("expected changed runtime user to differ, equal=%v err=%v", equal, err)
 	}
+	withBuildKit := []byte(`{"architecture":"amd64","os":"linux","created":"2022-12-22T19:33:52Z","config":{"Cmd":["sh"],"Env":["PATH=/bin"]},"history":[{"created":"2022-12-22T19:33:52Z","created_by":"CMD [\"sh\"]","empty_layer":true}],"moby.buildkit.buildinfo.v1":"eyJmcm9udGVuZCI6ImRvY2tlcmZpbGUudjAifQ==","rootfs":{"type":"layers","diff_ids":["sha256:aaaa"]}}`)
+	equal, err = ConfigsSemanticallyEqualRaw(withBuildKit, ociNormalised)
+	if err != nil || !equal {
+		t.Fatalf("expected BuildKit metadata to be ignored, equal=%v err=%v", equal, err)
+	}
 	if _, err := ConfigsSemanticallyEqualRaw([]byte(`{"Digest":"sha256:bbbb"}`), source); err == nil {
 		t.Fatal("expected non-config JSON to be rejected")
 	}

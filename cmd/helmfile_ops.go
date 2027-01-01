@@ -233,7 +233,7 @@ func createHelmfileNamespacesAndSecrets(kodPackage types.Package, secretNames []
 			continue
 		}
 		seen[namespace] = struct{}{}
-		if _, err := internal.NamespaceExists(namespace); err != nil {
+		if exists, err := internal.NamespaceExists(namespace); err != nil || !exists {
 			createCmd := exec.Command("kubectl", "create", "namespace", namespace)
 			internal.ConfigureCommand(createCmd)
 			if output, createErr := createCmd.CombinedOutput(); createErr != nil && !strings.Contains(string(output), "AlreadyExists") {
