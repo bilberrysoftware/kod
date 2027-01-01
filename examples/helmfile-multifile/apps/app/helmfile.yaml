@@ -1,0 +1,9 @@
+releases:
+  - name: app
+    namespace: kod-example
+    createNamespace: true
+    chart: ./chart
+    labels:
+      tier: demo
+    values:
+      - message: shipped-by-kod

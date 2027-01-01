@@ -55,6 +55,21 @@ directories and the final `.kodpkg` file, in MiB/GiB.
 
 ## Future validated charts planned
 
+## Helmfile examples
+
+S05 added support for Helmfile 1.10 local bases/environments/release templates,
+restricted `.gotmpl`, local sub-Helmfiles and `--selector`. The table records the
+fixtures exercised during S05; external maintained-example research was not
+completed in the S05 VM window and remains an explicit blocker until trial
+evidence is captured.
+
+| Example | Features | Package | Deploy | Notes |
+|---------|----------|---------|--------|-------|
+| `examples/helmfile-multifile/` | local sub-Helmfile (`helmfiles:`), local chart, release labels | 0.6.0-dev (fixture) | Not VM-deployed in S05 | Minimal root + `apps/app/helmfile.yaml` + ConfigMap chart; hermetic/real-Helmfile resolution tests cover path packaging; no container images. |
+| S05 selector fixture | `--selector tier=front`, filename `-sel-<8hex>` suffix | 0.6.0-dev (fixture) | Uses selected package only | Real Helmfile 1.10.0 test packages only the selected release and verifies resolved offline state. |
+| S05 gotmpl/bases/environments/templates fixture | `.yaml.gotmpl`, `--environment prod`, release `templates`/`inherit` | 0.6.0-dev (fixture) | Not VM-deployed in S05 | Real Helmfile 1.10.0 resolution test verifies resolved release/values/chart paths; unsafe gotmpl functions rejected. |
+| External maintained Helmfile collections (e.g. public cloud/community distributions) | research/trial pending | Not run (blocker) | Not run (blocker) | No maintained external Helmfile example was licensed-reviewed, packaged and deploy-verified within the S05 window; no unverified entries are listed as supported. |
+
 Next validation steps:
 
 - packaging and deployment trials for the untested popular Artifact Hub rows listed at the bottom of the main table
@@ -137,7 +152,7 @@ for HTTPS and OCI chart repositories, including `--chart-version`/`-v`), and for
 
 Kod supports packaging and offline deployment of **one Helmfile per package**
 (see [Helmfile support](../helmfile.md)). The external Helmfile CLI is required on
-`PATH`; the tested minimum is 1.0.0 (validated with 1.0.0 and 1.10.0). Deploy uses
+`PATH`; the tested minimum is 1.10.0 (older 1.0.x–1.9.x rejected; validated with 1.10.0). Deploy uses
 `helmfile sync` against package-local chart paths/values with no remote repository
 access. Release names/namespaces come from the Helmfile, so explicit `-d` and `-n`
 are rejected for Helmfile packages; `-f` is the Helmfile state-values override file.

@@ -8,9 +8,11 @@ package types
 // Helmfile. The original Helmfile is preserved under File; Charts describes the
 // unique packaged charts and Releases records the ordered installable entries.
 type HelmfilePackage struct {
-	File     string            `yaml:"file"`
-	Charts   []HelmfileChart   `yaml:"charts"`
-	Releases []HelmfileRelease `yaml:"releases"`
+	File        string            `yaml:"file"`
+	Environment string            `yaml:"environment,omitempty"`
+	Selectors   []string          `yaml:"selectors,omitempty"`
+	Charts      []HelmfileChart   `yaml:"charts"`
+	Releases    []HelmfileRelease `yaml:"releases"`
 }
 
 type HelmfileChart struct {

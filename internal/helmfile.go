@@ -16,7 +16,7 @@ import (
 // HelmfileMinimumVersion is the minimum external Helmfile CLI version tested
 // for Kod's single-Helmfile support. The preflight is reusable so package and
 // deploy paths can fail before side effects once Helmfile inputs are wired in.
-const HelmfileMinimumVersion = "1.0.0"
+const HelmfileMinimumVersion = "1.10.0"
 
 var helmfileVersionPattern = regexp.MustCompile(`(?m)^\s*helmfile version\s+v?(\d+)\.(\d+)\.(\d+)([^\s]*)`)
 
@@ -41,7 +41,7 @@ func CheckHelmfileVersion() error {
 	if strings.HasPrefix(suffix, "-") {
 		return fmt.Errorf("helmfile version %s is a pre-release and is not supported; install %s or later from https://github.com/helmfile/helmfile/releases", versionText+suffix, HelmfileMinimumVersion)
 	}
-	if compareVersion(major, minor, patch, 1, 0, 0) < 0 {
+	if compareVersion(major, minor, patch, 1, 10, 0) < 0 {
 		return fmt.Errorf("helmfile version %s is too old; minimum required is %s (download from https://github.com/helmfile/helmfile/releases)", versionText, HelmfileMinimumVersion)
 	}
 	return nil

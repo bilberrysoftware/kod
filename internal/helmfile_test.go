@@ -30,7 +30,7 @@ func TestCheckHelmfileVersionMissing(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected missing helmfile to fail")
 	}
-	for _, want := range []string{"helmfile CLI", "minimum 1.0.0", "not found on PATH", "helmfile/helmfile/releases"} {
+	for _, want := range []string{"helmfile CLI", "minimum 1.10.0", "not found on PATH", "helmfile/helmfile/releases"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q missing %q", err, want)
 		}
@@ -39,10 +39,10 @@ func TestCheckHelmfileVersionMissing(t *testing.T) {
 
 func TestCheckHelmfileVersionSupported(t *testing.T) {
 	for _, output := range []string{
-		"helmfile version 1.0.0",
 		"helmfile version v1.10.0",
+		"helmfile version 1.10.1",
 		"helmfile version 2.3.4",
-		"  helmfile version v1.2.3+meta",
+		"  helmfile version v1.12.3+meta",
 	} {
 		t.Run(output, func(t *testing.T) {
 			installFakeHelmfile(t, output, 0)
@@ -58,9 +58,12 @@ func TestCheckHelmfileVersionUnsupported(t *testing.T) {
 		output string
 		want   string
 	}{
+		{"helmfile version 1.0.0", "too old"},
+		{"helmfile version 1.9.9", "too old"},
 		{"helmfile version 0.171.0", "too old"},
 		{"helmfile version v0.9.9", "too old"},
 		{"helmfile version 1.0.0-rc.9", "pre-release"},
+		{"helmfile version 1.10.0-rc.1", "pre-release"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.output, func(t *testing.T) {

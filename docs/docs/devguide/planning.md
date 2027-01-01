@@ -42,15 +42,15 @@ first.
     - [ ] Test all the additional untested "popular on artifact hub" helm charts mentioned on the validated.md page summary table
     - [X] Done 1 Jan 2027 — Check that --wait is supported and works as expected, with appropriate output log messages on progress (chart `helm upgrade --install --wait` and Helmfile `helmfile sync --wait`, with progress message and default non-wait preserved)
 - [ ] Helmfile enhancements
-    - [ ] Move to helmfile v1.1 directly, drop older version support - actually use the new v1.10.0: https://github.com/helmfile/helmfile/releases/tag/v1.10.0
-    - [ ] Support for v1 features - See statements on this functionality: https://github.com/helmfile/helmfile/raw/refs/heads/main/docs/proposals/towards-1.0.md
-    - [ ] Support both inline (actual values) and external values files (filename list) for use with helm charts in a helmfile
-    - [ ] Support sub helmfiles (the .helmfiles[] element in the root helmfile)
-    - [ ] Support --selector to restrict what a `kod package` processes when creating a kodpkg for a helmfile. Ensure the selector is reflected in the suffix of the resultant filename (so that running the same command with different selectors doesn't overwrite the original file)
-    - [ ] Support for dynamic helmfile templates - helmfile.yaml.gotmpl files
-    - [ ] Support release template metadata: https://helmfile.readthedocs.io/en/latest/writing-helmfile/#release-template-conventional-directory-structure
-    - [ ] Support the --helm4 flag too, as helmfile also supports helm4 so we need to test this
-    - [ ] Feature sweep for additional common helmfile features we should support in the package and populate and deploy commands
+    - [X] Done 1 Jan 2027 — Move to helmfile v1.1 directly, drop older version support - actually use the new v1.10.0: https://github.com/helmfile/helmfile/releases/tag/v1.10.0 (minimum 1.10.0; package-tools pin confirmed)
+    - [X] Done 1 Jan 2027 — Support for v1 features - See statements on this functionality: https://github.com/helmfile/helmfile/raw/refs/heads/main/docs/proposals/towards-1.0.md (bases, environments, templates/inherit/base defaults, gotmpl via Helmfile CLI; hooks/unsafe template functions and remote sources rejected and documented)
+    - [X] Done 1 Jan 2027 — Support both inline (actual values) and external values files (filename list) for use with helm charts in a helmfile (delivered in v0.4.0)
+    - [X] Done 1 Jan 2027 — Support sub helmfiles (the .helmfiles[] element in the root helmfile) (local relative helmfiles tree, offline state rewriting)
+    - [X] Done 1 Jan 2027 — Support --selector to restrict what a `kod package` processes when creating a kodpkg for a helmfile. Ensure the selector is reflected in the suffix of the resultant filename (so that running the same command with different selectors doesn't overwrite the original file) (`--selector`, `-sel-<8hex>` suffix)
+    - [X] Done 1 Jan 2027 — Support for dynamic helmfile templates - helmfile.yaml.gotmpl files (restricted template functions; offline resolved state)
+    - [X] Done 1 Jan 2027 — Support release template metadata: https://helmfile.readthedocs.io/en/latest/writing-helmfile/#release-template-conventional-directory-structure (resolved via Helmfile CLI, local files bundled; remote sources rejected)
+    - [X] Done 1 Jan 2027 — Support the --helm4 flag too, as helmfile also supports helm4 so we need to test this (Helm 4 opt-in `--helm4`, Helmfile `--helm-binary`; Helm 3 remains default)
+    - [X] Done 1 Jan 2027 — Feature sweep for additional common helmfile features we should support in the package and populate and deploy commands (supported/rejected matrix documented in helmfile.md, including explicit unsupported features/template functions)
     - [ ] Search online for publishers of maintained helmfile examples that we could use for testing, and document the ones we find and test on an additional table on the validated.md page. Link to this from the main helmfile page
 ### v0.7.0 release - Release automation and testing
 

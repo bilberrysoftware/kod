@@ -443,7 +443,11 @@ Examples:
 		}
 		outputPath := strings.TrimSpace(populateOutputPath)
 		if outputPath == "" {
-			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+".kodapp")
+			selectorSuffix := ""
+			if kodPackage.Helmfile != nil && len(kodPackage.Helmfile.Selectors) > 0 {
+				selectorSuffix = "-sel-" + helmfileSelectorHash(kodPackage.Helmfile.Selectors)
+			}
+			outputPath = filepath.Join(filepath.Dir(absInput), "kod-"+kodPackage.Name+"-"+kodPackage.Version+selectorSuffix+".kodapp")
 		}
 		outputPath = internal.ArchiveFilenameForPlatform(outputPath, targetOS, packageArch)
 		if err := internal.ArchiveKodApp(appRoot, outputPath); err != nil {

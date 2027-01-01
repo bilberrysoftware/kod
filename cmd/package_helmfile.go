@@ -436,6 +436,10 @@ func packageHelmfileWithNamespaces(helmfilePath string, stateValuesFiles []strin
 }
 
 func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool, signatureAlgorithm string, keys *supplychain.SigningKeys, chartKodinfos []resolvedChartKodinfo) (helmfilePackageResult, error) {
+	return packageHelmfileWithSigningOptions(helmfilePath, stateValuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, oci, signatureAlgorithm, keys, chartKodinfos, helmfilePackageOptions{})
+}
+
+func packageHelmfileWithSigningOptions(helmfilePath string, stateValuesFiles []string, namespacesBytes []byte, targetOS, targetArch string, registryRegexp []*regexp.Regexp, oci bool, signatureAlgorithm string, keys *supplychain.SigningKeys, chartKodinfos []resolvedChartKodinfo, options helmfilePackageOptions) (helmfilePackageResult, error) {
 	result := helmfilePackageResult{}
 	var err error
 	if keys == nil {
@@ -448,23 +452,44 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	if err != nil {
 		return result, fmt.Errorf("failed to resolve Helmfile path: %w", err)
 	}
-	input, err := internal.ParseHelmfileInput(absHelmfile)
+	useResolved, err := helmfileNeedsResolution(absHelmfile, options)
 	if err != nil {
 		return result, err
 	}
+	var input internal.HelmfileInput
+	var originalBytes []byte
+	var originalRelPath string
+	var resolvedState *resolvedHelmfilePackage
 	var listedReleases []helmfileListedRelease
-	rawHelmfileBytes, rawReadErr := os.ReadFile(absHelmfile)
-	if rawReadErr != nil {
-		return result, rawReadErr
-	}
-	if len(stateValuesFiles) > 0 || strings.Contains(string(rawHelmfileBytes), "{{") {
-		listedReleases, err = resolveHelmfileList(absHelmfile, stateValuesFiles)
+	if useResolved {
+		resolved, resolveErr := resolveHelmfileForPackaging(absHelmfile, options, stateValuesFiles)
+		if resolveErr != nil {
+			return result, resolveErr
+		}
+		resolvedState = &resolved
+		input = resolved.Input
+		originalBytes = resolved.FlattenedState
+		originalRelPath = filepath.ToSlash(filepath.Join("helmfile", "resolved-helmfile.yaml"))
+	} else {
+		input, err = internal.ParseHelmfileInput(absHelmfile)
 		if err != nil {
 			return result, err
 		}
-		if len(listedReleases) != len(input.Releases) {
-			return result, fmt.Errorf("helmfile list returned %d releases but Helmfile input has %d", len(listedReleases), len(input.Releases))
+		rawHelmfileBytes, rawReadErr := os.ReadFile(absHelmfile)
+		if rawReadErr != nil {
+			return result, rawReadErr
 		}
+		if len(stateValuesFiles) > 0 || strings.Contains(string(rawHelmfileBytes), "{{") {
+			listedReleases, err = resolveHelmfileList(absHelmfile, stateValuesFiles)
+			if err != nil {
+				return result, err
+			}
+			if len(listedReleases) != len(input.Releases) {
+				return result, fmt.Errorf("helmfile list returned %d releases but Helmfile input has %d", len(listedReleases), len(input.Releases))
+			}
+		}
+		originalBytes = rawHelmfileBytes
+		originalRelPath = filepath.ToSlash(filepath.Join("helmfile", "helmfile.yaml"))
 	}
 	packageName := sanitiseHelmfilePackageName(absHelmfile)
 	packageVersion, err := helmfileContentVersion(absHelmfile, stateValuesFiles)
@@ -484,13 +509,19 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	if err := os.MkdirAll(filepath.Join(tempPath, "charts"), 0o755); err != nil {
 		return result, err
 	}
-	originalBytes, err := os.ReadFile(absHelmfile)
-	if err != nil {
-		return result, err
-	}
-	originalRelPath := filepath.ToSlash(filepath.Join("helmfile", "helmfile.yaml"))
 	if err := os.WriteFile(filepath.Join(tempPath, originalRelPath), originalBytes, 0o644); err != nil {
 		return result, err
+	}
+	if resolvedState != nil && len(resolvedState.SourceFiles) > 0 {
+		for relPath, sourceBytes := range resolvedState.SourceFiles {
+			dest := filepath.Join(tempPath, "helmfile", "source", filepath.FromSlash(relPath))
+			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+				return result, err
+			}
+			if err := os.WriteFile(dest, sourceBytes, 0o644); err != nil {
+				return result, err
+			}
+		}
 	}
 
 	helmfileDir := filepath.Dir(absHelmfile)
@@ -683,9 +714,14 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	}
 
 	helmfileMeta := &types.HelmfilePackage{
-		File:     originalRelPath,
-		Charts:   charts,
-		Releases: releaseResults,
+		File:        originalRelPath,
+		Environment: options.Environment,
+		Selectors:   append([]string(nil), options.Selector...),
+		Charts:      charts,
+		Releases:    releaseResults,
+	}
+	if resolvedState != nil {
+		helmfileMeta.Environment = resolvedState.Environment
 	}
 	deployEntries := make([]types.DeployListEntry, 0, len(releaseResults))
 	for _, release := range releaseResults {
@@ -756,6 +792,9 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	}
 
 	firstFolder := "kod-" + packageName + "-" + packageVersion
+	if len(options.Selector) > 0 {
+		firstFolder += "-sel-" + helmfileSelectorHash(options.Selector)
+	}
 	packagePath := internal.ArchiveFilenameForPlatform(filepath.Join(os.TempDir(), firstFolder+".kodpkg"), targetOS, targetArch)
 	if err := createPackageArchive(context.Background(), tempPath, packagePath, firstFolder); err != nil {
 		return result, fmt.Errorf("error writing package archive: %w", err)

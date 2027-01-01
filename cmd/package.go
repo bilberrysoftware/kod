@@ -32,6 +32,8 @@ var packageNamespacesFile string
 var packageOCI bool
 var packageNoDockerFallback bool
 var packageRegistryConfig string
+var packageHelmfileSelector []string
+var packageHelmfileEnvironment string
 var packageAllowLatestTag bool
 var packageResolveLatestTag bool
 var packageNoResolveLatestTag bool
@@ -67,10 +69,15 @@ var packageCmd = &cobra.Command{
 Helmfile and all of their constituent container images.
 
 For a local Helmfile, pass the file path with -c (for example
-  kod package -c ./helmfile.yaml). The Helmfile must be local static YAML in this
-sprint; charts are resolved from its repositories or local chart paths, release
-order/namespaces and values are preserved, and every unique chart/image is packaged
-once. The external Helmfile CLI 1.0.0 or later must be on PATH (no automatic download).
+  kod package -c ./helmfile.yaml). Helmfile inputs may be static YAML or
+  .yaml.gotmpl, and may use local bases, environments, release templates,
+  restricted templating and local sub-Helmfiles; charts are resolved from its
+  repositories or local chart paths, release order/namespaces/values/composition
+  are preserved, and every unique chart/image is packaged once. The external
+  Helmfile CLI 1.10.0 or later must be on PATH (no automatic download).
+--selector (repeatable) and --environment select Helmfile releases/environment
+for Helmfile inputs only; the selector hash is included in the package filename.
+Top-level hooks, remote Helmfile sources and unsafe template functions are rejected.
 -r/--registry and --chart-version are not used for Helmfile input. -f/--values on
 package refers to Helmfile state-values files, not per-chart Helm values.
 Helmfile packages record an explicit deploy.list (name, namespace, chart, version)
@@ -245,6 +252,26 @@ Examples:
 				os.Exit(1)
 			}
 		}
+		if len(packageHelmfileSelector) > 0 {
+			if !isHelmfileInput {
+				internal.Errorln("Error: --selector is only used with Helmfile inputs")
+				os.Exit(1)
+			}
+			if err := validateHelmfileSelectors(packageHelmfileSelector); err != nil {
+				internal.Errorln("Error:", err)
+				os.Exit(1)
+			}
+		}
+		if cmd.Flags().Changed("environment") {
+			if !isHelmfileInput {
+				internal.Errorln("Error: --environment is only used with Helmfile inputs")
+				os.Exit(1)
+			}
+			if err := validateHelmfileEnvironment(packageHelmfileEnvironment); err != nil {
+				internal.Errorln("Error:", err)
+				os.Exit(1)
+			}
+		}
 
 		// sanity check that our dependent commands exist
 		if !internal.CommandExists("skopeo") {
@@ -264,7 +291,11 @@ Examples:
 		}
 
 		if isHelmfileInput {
-			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, effectivePackageOCI, signingKeys.Scheme, signingKeys, helmfileChartKodinfos)
+			result, err := packageHelmfileWithSigningOptions(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, effectivePackageOCI, signingKeys.Scheme, signingKeys, helmfileChartKodinfos, helmfilePackageOptions{
+				Selector:       append([]string(nil), packageHelmfileSelector...),
+				Environment:    packageHelmfileEnvironment,
+				EnvironmentSet: cmd.Flags().Changed("environment"),
+			})
 			if err != nil {
 				internal.Errorln("Error:", err)
 				os.Exit(1)
@@ -1079,6 +1110,8 @@ func init() {
 	packageCmd.Flags().BoolVar(&packageNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy Docker-archive .kodpkg output when ORAS is unavailable")
 	packageCmd.Flags().StringVar(&packageRegistryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file for oci:// .kodinfo inputs")
 	packageCmd.Flags().BoolVar(&packageHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
+	packageCmd.Flags().StringArrayVar(&packageHelmfileSelector, "selector", []string{}, "Helmfile release selector (repeatable, Helmfile syntax; Helmfile inputs only)")
+	packageCmd.Flags().StringVar(&packageHelmfileEnvironment, "environment", "default", "Helmfile environment name (Helmfile inputs only)")
 	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported instead of rejecting them when no verified non-latest alias is available; combinable with --resolve-latest-tag")
 	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", true, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); enabled by default; combinable with --allow-latest-tag")
 	packageCmd.Flags().BoolVar(&packageNoResolveLatestTag, "no-resolve-latest-tag", false, "Disable the default resolution of latest-tag images to verified non-latest alias tags; latest tags are rejected unless --allow-latest-tag is also set")
