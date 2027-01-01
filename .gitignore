@@ -45,3 +45,7 @@ go.work.sum
 
 # Added by goreleaser init:
 dist/
+
+# Python bytecode cache
+__pycache__/
+*.pyc
