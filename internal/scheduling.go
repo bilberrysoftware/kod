@@ -269,7 +269,7 @@ func renderChartWorkloadReferences(chartDir string, valuesFiles []string, target
 		}
 		args = append(args, "--values", absPath)
 	}
-	cmd := exec.Command("helm", args...)
+	cmd := exec.Command(HelmBinary(), args...)
 	ConfigureCommand(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

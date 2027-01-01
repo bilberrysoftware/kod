@@ -122,12 +122,12 @@ func helmPullArchiveAndVerifyChart(ref, version, destDir, expectedDigest string)
 		args = append(args, "--version", version)
 	}
 	args = append(args, "--destination", archiveDir)
-	pullCmd := exec.Command("helm", args...)
+	pullCmd := exec.Command(helmBinary(), args...)
 	internal.ConfigureCommand(pullCmd)
 	fmt.Println("Executing", pullCmd.String())
 	output, err := pullCmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("helm pull failed for digest verification: %v: %s", err, strings.TrimSpace(string(output)))
+		return "", wrapHelmFetchError("pull", ref, err, string(output))
 	}
 	entries, err := os.ReadDir(archiveDir)
 	if err != nil {

@@ -152,7 +152,13 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 		if err := validateLocalOverlayContainerTags(*unpacked.appLocal, !opts.NoDigests, opts.AllowLatestTag); err != nil {
 			return err
 		}
+		if err := validateDeployHelmProject(in.HelmProject, in.HelmProjectChanged, true, unpacked.root, &pkg); err != nil {
+			return err
+		}
 	} else {
+		if err := validateDeployHelmProject(in.HelmProject, in.HelmProjectChanged, false, "", nil); err != nil {
+			return err
+		}
 		if err := internal.ValidateDeployPlatform(pkg.Arch, in.PackagePath, targetOS, targetArch); err != nil {
 			return err
 		}
@@ -333,6 +339,9 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 	}
 	if pkg.Type == "helmfile" {
 		args := []string{"helmfile", "sync", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1"}
+		if opts.HelmWait {
+			args = append(args, "--wait")
+		}
 		for _, valuesFile := range in.ValuesFiles {
 			args = append(args, "--state-values-file", valuesFile)
 		}

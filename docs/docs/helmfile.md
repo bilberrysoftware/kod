@@ -155,6 +155,11 @@ unchanged. There is no source internet access requirement.
 exact inner `.kodpkg` including its namespace configuration and can be passed
 directly to `kod deploy -p`.
 
+Helmfile `--wait`: `kod deploy --wait` appends `--wait` to `helmfile sync` (Helmfile 1.10.0
+validated) and prints a waiting progress message; without `--wait` the default sync behaviour is
+unchanged. Helm authentication for Helmfile chart fetches uses the same preconfigured Helm
+credentials; Kod never prompts for or records secrets.
+
 ## Deploying a Helmfile package
 
 Deploy a Helmfile `.kodpkg`, `.kodoci` or `.kodapp` with `-p`:

@@ -372,6 +372,23 @@ kod deploy -p ./cloudnative-pg-linux-amd64.kodapp -n mynamespace -d mycnpg -s my
 
 See [Populate and deploy roles](../devguide/kodapp.md) for the `.kodapp` schema, input precedence and auth assumptions.
 
+### Helm authentication and OCI chart project
+
+Helm fetching in `kod package` uses the external Helm CLI and never prompts for or records
+credentials. For private HTTPS chart repositories or OCI registries, preconfigure Helm credentials
+before packaging (`helm repo add <name> <url> --username <user> --password <token>`, a Helm
+repository credentials file, or `helm registry login <host>`). Kod fails fast with guidance when
+Helm reports an authentication/authorisation failure and never puts credentials in URLs or command
+lines. `kod populate --helm-project PATH` (default `kod/charts`) chooses the registry project for
+stored OCI chart artefacts; `kod deploy --helm-project PATH` validates an explicit value against
+the `.kodapp` metadata.
+
+Use `kod package --helm4` / `kod deploy --helm4` / `kod populate --helm4` to opt in to a separate
+Helm v4 executable (`KOD_HELM4_BIN` or `helm4` on `PATH`) for chart operations. Helm 3 remains the
+default and is never silently replaced; `--helm4` fails clearly when a Helm v4 executable is not
+available. `kod deploy --wait` passes `--wait` to `helm upgrade --install` for chart packages and to
+`helmfile sync --wait` for Helmfile packages, with progress messages; the default remains non-wait.
+
 ## OCI wrapper examples (.kodoci)
 
 

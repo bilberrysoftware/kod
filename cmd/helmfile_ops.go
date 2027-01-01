@@ -213,8 +213,17 @@ func writeOfflineHelmfileWithChartRefs(tmpFolder string, kodPackage types.Packag
 
 func runHelmfileSync(statePath string, deployValuesFiles []string) error {
 	args := []string{"sync", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1"}
+	if activeHelm4 {
+		args = append(args, "--helm-binary", helmBinary())
+	}
+	if helmWait {
+		args = append(args, "--wait")
+	}
 	for _, valuesFile := range deployValuesFiles {
 		args = append(args, "--state-values-file", valuesFile)
+	}
+	if helmWait {
+		fmt.Println("Waiting for Helmfile releases and Kubernetes resources to become ready (helmfile sync --wait) ...")
 	}
 	cmd := exec.Command("helmfile", args...)
 	fmt.Println("Executing", cmd.String())

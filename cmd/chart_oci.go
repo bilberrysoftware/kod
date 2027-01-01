@@ -73,7 +73,7 @@ func helmOutputLooksUnsupported(output string) bool {
 }
 
 func runHelmLogged(args ...string) (string, error) {
-	helmExec := exec.Command("helm", args...)
+	helmExec := exec.Command(helmBinary(), args...)
 	var output internal.SaveOutput
 	output.NoEchoToStdOut = true
 	helmExec.Stdout = &output
@@ -233,7 +233,7 @@ func uploadOneChartToOCI(tmpFolder string, pkg *types.Package, key, name, versio
 		if helmOutputLooksUnsupported(pushOutput) {
 			return types.KodOCiChart{}, newChartOCIUnsupported("target registry does not support OCI Helm chart artefacts for %s: %v: %s", refBase, pushErr, strings.TrimSpace(pushOutput))
 		}
-		return types.KodOCiChart{}, fmt.Errorf("helm push failed for chart %q: %v: %s", name, pushErr, strings.TrimSpace(pushOutput))
+		return types.KodOCiChart{}, wrapHelmFetchError("push", fmt.Sprintf("oci://%s/%s", registryHost, helmProject), pushErr, pushOutput)
 	}
 	manifestDigest := ""
 	if match := helmPushDigestPattern.FindStringSubmatch(pushOutput); len(match) == 2 {
@@ -245,7 +245,7 @@ func uploadOneChartToOCI(tmpFolder string, pkg *types.Package, key, name, versio
 // uploadPackageChartsToOCI stores every unique packaged Helm chart in the
 // target OCI repository and returns the optional kod-oci-charts metadata.
 func uploadPackageChartsToOCI(tmpFolder string, pkg *types.Package, registryHost, helmProject string) (*types.KodOCiCharts, error) {
-	if _, err := exec.LookPath("helm"); err != nil {
+	if _, err := exec.LookPath(helmBinary()); err != nil {
 		return nil, newChartOCIUnsupported("helm CLI is not available on PATH; cannot store Helm charts in the OCI target registry")
 	}
 	if strings.TrimSpace(helmProject) == "" {

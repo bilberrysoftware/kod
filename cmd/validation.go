@@ -51,6 +51,7 @@ type populateInputs struct {
 	RegistryURL   string
 	ProjectFolder string
 	OutputPath    string
+	HelmProject   string
 }
 
 type deployInputs struct {
@@ -59,6 +60,8 @@ type deployInputs struct {
 	Namespace                  string
 	RegistryURL                string
 	ProjectFolder              string
+	HelmProject                string
+	HelmProjectChanged         bool
 	ValuesFiles                []string
 	AdditionalImagePullSecrets []string
 	TargetOS                   string

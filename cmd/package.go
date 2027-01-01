@@ -145,6 +145,10 @@ Examples:
 			internal.Errorln("Error:", registryConfigErr)
 			os.Exit(1)
 		}
+		if helmModeErr := configureHelmMode(packageHelm4); helmModeErr != nil {
+			internal.Errorln("Error:", helmModeErr)
+			os.Exit(1)
+		}
 		var orasCheckErr error
 		if packageOCI {
 			orasCheckErr = internal.CheckOrasVersion()
@@ -247,8 +251,8 @@ Examples:
 			fmt.Println("skopeo not installed. Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
-		if !internal.CommandExists("helm") {
-			fmt.Println("helm not installed. Cannot proceed. Exiting.")
+		if _, helmPathErr := exec.LookPath(helmBinary()); helmPathErr != nil {
+			fmt.Println("helm not installed (or requested --helm4 binary unavailable). Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
 		registryRegexp, hideRegistryErrors := compileHideRegistryRegexps(hideRegistries)
@@ -319,21 +323,21 @@ Examples:
 					fmt.Println("Helm chart download folder already exists. Skipping.", chartFolder)
 				} else {
 
-					helmRepoAddExec := exec.Command("helm", "repo", "add", predictableName, chartRegistry, "--force-update")
+					helmRepoAddExec := exec.Command(helmBinary(), "repo", "add", predictableName, chartRegistry, "--force-update")
 					fmt.Println("Executing", helmRepoAddExec.String())
 					internal.ConfigureCommand(helmRepoAddExec)
-					helmRepoAddOutput, err := helmRepoAddExec.Output()
+					helmRepoAddOutput, err := helmRepoAddExec.CombinedOutput()
 					if err != nil {
-						fmt.Println("Error executing helm repo add:", err, "details:", helmRepoAddOutput)
+						internal.Errorln("Error:", wrapHelmFetchError("repo add", chartRegistry, err, string(helmRepoAddOutput)))
 						os.Exit(1)
 					}
 
-					helmRepoUpdateExec := exec.Command("helm", "repo", "update")
+					helmRepoUpdateExec := exec.Command(helmBinary(), "repo", "update")
 					fmt.Println("Executing", helmRepoUpdateExec.String())
 					internal.ConfigureCommand(helmRepoUpdateExec)
-					helmRepoUpdateOutput, err := helmRepoUpdateExec.Output()
+					helmRepoUpdateOutput, err := helmRepoUpdateExec.CombinedOutput()
 					if err != nil {
-						fmt.Println("Error executing helm repo update:", err, "details:", helmRepoUpdateOutput)
+						internal.Errorln("Error:", wrapHelmFetchError("repo update", chartRegistry, err, string(helmRepoUpdateOutput)))
 						os.Exit(1)
 					}
 
@@ -379,19 +383,19 @@ Examples:
 						cleanupPaths = append(cleanupPaths, filepath.Join(os.TempDir(), tmpSubFolderName), filepath.Join(os.TempDir(), tmpSubFolderName)+".archive")
 					} else {
 						// Now save the chart to our temporary archive
-						helmPullExec := exec.Command("helm", helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
+						helmPullExec := exec.Command(helmBinary(), helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
 						fmt.Println("Executing", helmPullExec.String())
 						var helmPullOutput internal.SaveOutput
 						helmPullOutput.Prefix = internal.DecoratedEmojiPrefix("", "🌐", " ")
-						helmPullExec.Stdin = os.Stdin
+						helmPullExec.Stdin = nil
 						helmPullExec.Stdout = &helmPullOutput
-						helmPullExec.Stderr = os.Stderr
+						helmPullExec.Stderr = &helmPullOutput
 						internal.ConfigureCommand(helmPullExec)
 
 						// Execute the command
 						err = helmPullExec.Run()
 						if err != nil {
-							fmt.Println("Error executing helm pull:", err, "details:", helmPullOutput.String())
+							internal.Errorln("Error:", wrapHelmFetchError("pull", chartRegistry, err, helmPullOutput.String()))
 							os.Exit(1)
 						}
 						cleanupPaths = append(cleanupPaths, chartFolder)
@@ -437,12 +441,12 @@ Examples:
 							chartFolderFromArchive = true
 							cleanupPaths = append(cleanupPaths, filepath.Join(os.TempDir(), tmpSubFolderName), filepath.Join(os.TempDir(), tmpSubFolderName)+".archive")
 						} else {
-							helmPullExec := exec.Command("helm", helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
+							helmPullExec := exec.Command(helmBinary(), helmPullArgs(chartRegistry, chartFolder, chartVersion)...)
 							fmt.Println("Executing", helmPullExec.String())
 							internal.ConfigureCommand(helmPullExec)
-							helmPullOutput, err := helmPullExec.Output()
+							helmPullOutput, err := helmPullExec.CombinedOutput()
 							if err != nil {
-								fmt.Println("Error executing OCI helm pull:", err, "details:", helmPullOutput)
+								internal.Errorln("Error:", wrapHelmFetchError("pull", chartRegistry, err, string(helmPullOutput)))
 								os.Exit(1)
 							}
 							cleanupPaths = append(cleanupPaths, chartFolder)
@@ -1074,6 +1078,7 @@ func init() {
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", true, "Create an OCI wrapper (.kodoci) beside the .kodpkg when ORAS v1.5.0+ is available (default true; use --oci=false for legacy .kodpkg-only output)")
 	packageCmd.Flags().BoolVar(&packageNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy Docker-archive .kodpkg output when ORAS is unavailable")
 	packageCmd.Flags().StringVar(&packageRegistryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file for oci:// .kodinfo inputs")
+	packageCmd.Flags().BoolVar(&packageHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
 	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported instead of rejecting them when no verified non-latest alias is available; combinable with --resolve-latest-tag")
 	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", true, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); enabled by default; combinable with --allow-latest-tag")
 	packageCmd.Flags().BoolVar(&packageNoResolveLatestTag, "no-resolve-latest-tag", false, "Disable the default resolution of latest-tag images to verified non-latest alias tags; latest tags are rejected unless --allow-latest-tag is also set")

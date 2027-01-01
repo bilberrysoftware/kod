@@ -33,6 +33,7 @@ var deploymentName = ""
 var targetNamespace = ""
 var registryUrl = ""
 var projectFolder = ""
+var deployHelmProject string
 var valuesFiles []string
 var additionalImagePullSecrets []string
 
@@ -85,6 +86,10 @@ Examples:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		//fmt.Println("deploy called")
+		if helmModeErr := configureHelmMode(deployHelm4); helmModeErr != nil {
+			internal.Errorln("Error:", helmModeErr)
+			os.Exit(1)
+		}
 
 		if deployOutputCommandsOnly {
 			if err := runDeployEmit(deployInputs{
@@ -93,6 +98,8 @@ Examples:
 				Namespace:                  targetNamespace,
 				RegistryURL:                registryUrl,
 				ProjectFolder:              projectFolder,
+				HelmProject:                deployHelmProject,
+				HelmProjectChanged:         cmd.Flags().Changed("helm-project"),
 				ValuesFiles:                valuesFiles,
 				AdditionalImagePullSecrets: additionalImagePullSecrets,
 				TargetOS:                   deployTargetOS,
@@ -121,6 +128,8 @@ Examples:
 			Namespace:                  targetNamespace,
 			RegistryURL:                registryUrl,
 			ProjectFolder:              projectFolder,
+			HelmProject:                deployHelmProject,
+			HelmProjectChanged:         cmd.Flags().Changed("helm-project"),
 			ValuesFiles:                valuesFiles,
 			AdditionalImagePullSecrets: additionalImagePullSecrets,
 			TargetOS:                   deployTargetOS,
@@ -149,8 +158,8 @@ Examples:
 			fmt.Println("skopeo not installed. Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
-		if !internal.CommandExists("helm") {
-			fmt.Println("helm not installed. Cannot proceed. Exiting.")
+		if _, helmPathErr := exec.LookPath(helmBinary()); helmPathErr != nil {
+			fmt.Println("helm not installed (or requested --helm4 binary unavailable). Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
 
@@ -224,6 +233,10 @@ Examples:
 				fmt.Println("Error validating .kodapp local overlay against package:", err)
 				os.Exit(1)
 			}
+			if err := validateDeployHelmProject(deployHelmProject, cmd.Flags().Changed("helm-project"), true, tmpFolder, &kodPackage); err != nil {
+				internal.Errorln("Error:", err)
+				os.Exit(1)
+			}
 			if err := verifyKodappTargetDigests(appResult.Local); err != nil {
 				internal.Errorln("Error:", err)
 				os.Exit(1)
@@ -290,6 +303,10 @@ Examples:
 				singleChartOCI = &refCopy
 			}
 		} else {
+			if err := validateDeployHelmProject(deployHelmProject, cmd.Flags().Changed("helm-project"), false, "", nil); err != nil {
+				internal.Errorln("Error:", err)
+				os.Exit(1)
+			}
 			// unpack archive to a temporary folder (accepting .kodpkg or optional .kodoci)
 			fmt.Println("Unpacking kod package...")
 			resolvedPackagePath, cleanupInput, resolveErr := resolveKodpkgInput(packagePath)
@@ -435,7 +452,10 @@ Examples:
 			if helmWait {
 				cmdArgs = append(cmdArgs, "--wait")
 			}
-			helmExec := exec.Command("helm", cmdArgs...)
+			if helmWait {
+				fmt.Println("Waiting for Kubernetes resources to become ready (helm upgrade --install --wait) ...")
+			}
+			helmExec := exec.Command(helmBinary(), cmdArgs...)
 			fmt.Println("Executing", helmExec.String())
 			var helmOutput internal.SaveOutput
 			helmOutput.Prefix = internal.DecoratedEmojiPrefix("  ", "🌐", " ")
@@ -508,7 +528,7 @@ func init() {
 	deployCmd.Flags().BoolVar(&skipInstall, "no-install", false, "Performs everything but the final helm upgrade --install command")
 	deployCmd.Flags().BoolVar(&cleanup, "cleanup", false, "Remove temporary folder after successful command execution")
 	deployCmd.Flags().BoolVar(&insecureNoVerify, "insecure-no-verify", false, "Do not verify server TLS certs in the Registry or Kubernetes")
-	deployCmd.Flags().BoolVar(&helmWait, "wait", false, "Pass the --wait parameter to the helm upgrade --install command")
+	deployCmd.Flags().BoolVar(&helmWait, "wait", false, "Wait for deployed resources to become ready (helm upgrade --install --wait for chart packages; helmfile sync --wait for Helmfile packages)")
 	deployCmd.Flags().BoolVar(&createSecret, "create-secret", false, "Create the registry secret from the docker logged in info. Uses the first secret named in the -s option as the name")
 	deployCmd.Flags().BoolVar(&noDigests, "no-digests", false, "Use only the tag value and not the SHA256 Digest when generating helm chart values files on deployment")
 	deployCmd.Flags().BoolVar(&deployAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
@@ -519,6 +539,8 @@ func init() {
 	deployCmd.Flags().StringVarP(&targetNamespace, "namespace", "n", "default", "Target Kubernetes Namespace for Helm chart packages (rejected when explicitly set for Helmfile packages)")
 	deployCmd.Flags().StringVarP(&registryUrl, "registry", "r", "", "The base URL for the container registry to use")
 	deployCmd.Flags().StringVarP(&projectFolder, "project", "j", "kod/containers", "The project path within the container registry to use as the base folder")
+	deployCmd.Flags().StringVar(&deployHelmProject, "helm-project", internal.DefaultHelmChartProject, "Registry project/folder recorded for OCI Helm chart references in .kodapp (default kod/charts); when set must match the .kodapp metadata")
+	deployCmd.Flags().BoolVar(&deployHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
 	deployCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "Helm values file(s) for chart packages, or Helmfile state-values override file(s) for Helmfile packages")
 	deployCmd.Flags().StringArrayVarP(&additionalImagePullSecrets, "imagePullSecrets", "s", []string{}, "Any additional imagePullSecrets in the target namespace to use")
 

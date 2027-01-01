@@ -177,11 +177,11 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 			return "", err
 		}
 		args := helmPullArgs(chartRef, dest, version)
-		command := exec.Command("helm", args...)
+		command := exec.Command(helmBinary(), args...)
 		internal.ConfigureCommand(command)
 		fmt.Println("Executing", command.String())
 		if output, err := command.CombinedOutput(); err != nil {
-			return "", fmt.Errorf("helm pull failed for %q: %v: %s", chartRef, err, strings.TrimSpace(string(output)))
+			return "", wrapHelmFetchError("pull", chartRef, err, string(output))
 		}
 		return findChartFolder(dest)
 	}
@@ -198,11 +198,11 @@ func resolveHelmfileChart(helmfileDir string, input internal.HelmfileInput, rele
 	}
 	args := []string{"pull", chartName, "--repo", repoURL, "--untar", "--untardir", dest}
 	args = appendChartVersionArgs(args, version)
-	command := exec.Command("helm", args...)
+	command := exec.Command(helmBinary(), args...)
 	internal.ConfigureCommand(command)
 	fmt.Println("Executing", command.String())
 	if output, err := command.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("helm pull failed for %q from %q: %v: %s", chartRef, repoURL, err, strings.TrimSpace(string(output)))
+		return "", wrapHelmFetchError("pull", repoURL, err, string(output))
 	}
 	return findChartFolder(dest)
 }

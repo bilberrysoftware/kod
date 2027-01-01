@@ -158,6 +158,13 @@ func TestUploadPackageChartsToOCI(t *testing.T) {
 	if !strings.Contains(string(logged), "package") || !strings.Contains(string(logged), "push") {
 		t.Fatalf("expected helm package and push calls, got: %s", logged)
 	}
+	customDoc, err := uploadPackageChartsToOCI(tmpFolder, pkg, "registry.example.test", "team/charts")
+	if err != nil {
+		t.Fatalf("uploadPackageChartsToOCI custom project failed: %v", err)
+	}
+	if customDoc == nil || len(customDoc.Charts) != 1 || customDoc.Charts[0].Ref != "oci://registry.example.test/team/charts/chart" || customDoc.Registry.HelmProject != "team/charts" {
+		t.Fatalf("unexpected custom project chart metadata: %#v", customDoc)
+	}
 }
 
 func TestUploadPackageChartsOCIUnsupportedClassification(t *testing.T) {

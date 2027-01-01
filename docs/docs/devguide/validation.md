@@ -24,6 +24,7 @@ unchanged.
 | `package` | `--oci` | no | `true` | Bool; creates `.kodoci` beside the canonical `.kodpkg` when `oras` >= 1.5.0 is available; if ORAS is unavailable the default warns and falls back to `.kodpkg`-only unless `--no-docker-fallback` is set; `--oci=false` explicitly requests legacy `.kodpkg`-only output and cannot be combined with `--no-docker-fallback` |
 | `package` | `--no-docker-fallback` | no | `false` | Bool; refuses the ORAS-unavailable legacy `.kodpkg`-only fallback and fails before output; other validation/digest/signing errors never fall back |
 | `package` | `--registry-config` | no | none | Existing regular ORAS/Docker-style auth config for `oci://` `.kodinfo` inputs; no insecure/plain-HTTP flags are added to `package` |
+| `package` | `--helm4` | no | `false` | Bool; use a separate Helm v4 executable (`KOD_HELM4_BIN` or `helm4` on PATH) instead of default Helm 3; fails clearly if unavailable or not v4; never silently replaces Helm 3 |
 | `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the selected platform manifest digest where the chart supports it; combinable with `--resolve-latest-tag`; not renamed or removed |
 | `package` | `--resolve-latest-tag` | no | `true` | Bool; enabled by default; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same selected platform manifest digest (longest tag, then lexicographic ascending) and warns when resolved; combinable with `--allow-latest-tag`; fails if no alias exists unless `--allow-latest-tag` is also set |
 | `package` | `--no-resolve-latest-tag` | no | `false` | Bool; disables the default resolution and restores rejection of latest-tag images unless `--allow-latest-tag` is also set; conflicts with an explicit `--resolve-latest-tag` |
@@ -64,15 +65,19 @@ unchanged.
 | `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
 | `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
 | `populate` | `--no-docker-fallback` | no | `false` | Bool; refuses legacy bundled-chart fallback when OCI Helm chart storage is unavailable and fails before copying images; rejected with `--output-commands-only`; auth/network/digest/validation errors never fall back |
+| `populate` | `--helm-project` | no | `kod/charts` | Long-only project/folder path for stored OCI Helm chart artefacts; valid non-empty path segments; recorded in `.kodapp` `kod-oci-charts.yaml` |
+| `populate` | `--helm4` | no | `false` | Bool; opt-in Helm v4 executable for chart upload/fetch operations; Helm 3 default preserved |
 | `populate` | `--signature-algorithm` | no | `p521+ml-dsa87` | Allowed set as for `package`; recorded in `kod-app.yaml`, SBOM and signed statement |
 | `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
 | `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |
 | `deploy` | `-n/--namespace` | no | `default` | Valid DNS-1123 label, maximum 63 characters |
 | `deploy` | `-r/--registry` | yes for `.kodpkg`/`.kodoci`; optional for `.kodapp` | none | If present, host or `http://`/`https://` URL with optional port, no credentials/query/fragment/path; for `.kodapp` must match recorded registry when supplied |
 | `deploy` | `-j/--project` | no | `kod/containers` | Valid project path; for `.kodapp` must match recorded project when supplied |
+| `deploy` | `--helm-project` | no | `kod/charts` | Long-only project/folder path; for `.kodapp` with OCI chart metadata must match recorded `registry.helmProject` when explicitly supplied; rejected without chart metadata or for direct `.kodpkg`/`.kodoci` |
+| `deploy` | `--helm4` | no | `false` | Bool; opt-in Helm v4 executable for chart operations; Helm 3 default preserved |
 | `deploy` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
 | `deploy` | `-s/--imagePullSecrets` | no, repeatable | none | Every entry must be a valid Kubernetes secret name (DNS-1123 subdomain) |
-| `deploy` | `--no-install`, `--cleanup`, `--insecure-no-verify`, `--wait`, `--create-secret`, `--no-digests` | no | `false` | Booleans; `--create-secret` uses the first `-s` name and warns if none is given; `--no-digests` conflicts with `.kodapp` values generated with digests |
+| `deploy` | `--no-install`, `--cleanup`, `--insecure-no-verify`, `--wait`, `--create-secret`, `--no-digests` | no | `false` | Booleans; `--wait` passes `--wait` to `helm upgrade --install` (chart packages) or `helmfile sync --wait` (Helmfile packages) and prints progress; `--create-secret` uses the first `-s` name and warns if none is given; `--no-digests` conflicts with `.kodapp` values generated with digests |
 | `deploy` | `--allow-latest-tag` | no | `false` | Bool; allows latest-tag images in `.kodpkg`/`.kodoci` copies and `.kodapp` local overlays; default rejects them |
 | `deploy` | `--os` | no | local CLI OS | Deployment target OS to validate against the recorded package platform; mismatches fail clearly |
 | `deploy` | `--arch` | no | local CLI arch | Deployment target architecture to validate against package `arch` and any filename platform suffix; mismatches fail clearly |

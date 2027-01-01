@@ -29,6 +29,7 @@ var populateNoDigests bool
 var populateAllowLatestTag bool
 var populateOutputCommandsOnly bool
 var populateNoDockerFallback bool
+var populateHelmProject string
 var populateSignatureAlgorithm string
 
 func validatePopulateOutputMode(outputCommandsOnly, noDockerFallback bool) error {
@@ -77,6 +78,14 @@ Examples:
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-digests
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if helmModeErr := configureHelmMode(populateHelm4); helmModeErr != nil {
+			internal.Errorln("Error:", helmModeErr)
+			os.Exit(1)
+		}
+		if err := validateProjectPathValue(populateHelmProject, "--helm-project"); err != nil {
+			internal.Errorln("Error:", err)
+			os.Exit(1)
+		}
 		if err := validatePopulateOutputMode(populateOutputCommandsOnly, populateNoDockerFallback); err != nil {
 			internal.Errorln("Error:", err)
 			os.Exit(1)
@@ -200,7 +209,7 @@ Examples:
 		projectPath := normaliseProjectPath(populateProjectFolder)
 		var ociCharts *types.KodOCiCharts
 		if kodPackage.Type == "helm" || kodPackage.Helmfile != nil {
-			chartsDoc, chartErr := uploadPackageChartsToOCI(tmpFolder, &kodPackage, registryHost, internal.DefaultHelmChartProject)
+			chartsDoc, chartErr := uploadPackageChartsToOCI(tmpFolder, &kodPackage, registryHost, normaliseProjectPath(populateHelmProject))
 			if chartErr != nil {
 				if IsChartOCIUnsupported(chartErr) {
 					if populateNoDockerFallback {
@@ -463,5 +472,7 @@ func init() {
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
 	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
 	populateCmd.Flags().BoolVar(&populateNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy bundled charts when OCI Helm chart storage is unavailable")
+	populateCmd.Flags().StringVar(&populateHelmProject, "helm-project", internal.DefaultHelmChartProject, "Registry project/folder for stored OCI Helm chart artefacts")
+	populateCmd.Flags().BoolVar(&populateHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
 	populateCmd.Flags().StringVar(&populateSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }

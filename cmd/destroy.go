@@ -53,6 +53,10 @@ is performed.`,
   kod destroy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg
   kod destroy -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg -f helmfile-state-values.yaml`,
 	Run: func(cmd *cobra.Command, args []string) {
+		if helmModeErr := configureHelmMode(destroyHelm4); helmModeErr != nil {
+			internal.Errorln("Error:", helmModeErr)
+			os.Exit(1)
+		}
 		if destroyOutputCommandsOnly {
 			if err := runDestroyEmit(destroyInputs{
 				PackagePath:    destroyPackagePath,
@@ -80,11 +84,15 @@ is performed.`,
 			fmt.Println("Error verifying package:", err)
 			os.Exit(1)
 		}
-		for _, tool := range []string{"helm", "kubectl"} {
+		for _, tool := range []string{"kubectl"} {
 			if !internal.CommandExists(tool) {
 				fmt.Println(tool, "not installed. Cannot proceed. Exiting.")
 				os.Exit(1)
 			}
+		}
+		if _, helmPathErr := exec.LookPath(helmBinary()); helmPathErr != nil {
+			fmt.Println("helm not installed (or requested --helm4 binary unavailable). Cannot proceed. Exiting.")
+			os.Exit(1)
 		}
 		tmpFolder, kodPackage, cleanup, err := unpackDestroyInput(destroyPackagePath)
 		if cleanup != nil {
@@ -144,7 +152,7 @@ func unpackDestroyInput(packagePath string) (string, types.Package, func(), erro
 }
 
 func uninstallChartRelease(deploymentName, namespace string) error {
-	cmd := exec.Command("helm", "uninstall", deploymentName, "--namespace", namespace, "--ignore-not-found")
+	cmd := exec.Command(helmBinary(), "uninstall", deploymentName, "--namespace", namespace, "--ignore-not-found")
 	internal.ConfigureCommand(cmd)
 	fmt.Println("Executing", cmd.String())
 	var output internal.SaveOutput
@@ -160,6 +168,9 @@ func uninstallChartRelease(deploymentName, namespace string) error {
 
 func runHelmfileDestroy(statePath string, deployValuesFiles []string) error {
 	args := []string{"destroy", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1"}
+	if activeHelm4 {
+		args = append(args, "--helm-binary", helmBinary())
+	}
 	for _, valuesFile := range deployValuesFiles {
 		args = append(args, "--state-values-file", valuesFile)
 	}
@@ -218,4 +229,5 @@ func init() {
 	destroyCmd.Flags().StringVarP(&destroyNamespace, "namespace", "n", "default", "Target Kubernetes namespace for a chart package (rejected when explicitly set for Helmfile packages)")
 	destroyCmd.Flags().BoolVar(&destroyOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them")
 	destroyCmd.Flags().StringArrayVarP(&destroyValuesFiles, "values", "f", []string{}, "Helmfile state-values override file(s), matching those used at deploy")
+	destroyCmd.Flags().BoolVar(&destroyHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
 }

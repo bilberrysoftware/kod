@@ -30,7 +30,10 @@ kod populate -p ./demo-linux-amd64.kodpkg -r https://registry.example.com:5000 -
 ```
 
 - Charts are uploaded to `kod/charts/<chart-name>:<chart-version>` by default (the S04
-  `--helm-project` flag will allow a different project path).
+  `--helm-project PATH` flag allows a different project path; it is long-only and defaults to
+  `kod/charts`. For example `kod populate ... --helm-project team/charts` stores charts at
+  `<registry>/team/charts/<chart-name>:<chart-version>` and records that path in
+  `kod-oci-charts.yaml`. Empty or invalid project paths are rejected.
 - Populate requires the `helm` CLI when OCI chart storage is available. Successful uploads are
   recorded in the optional `kod-oci-charts.yaml` inside the generated `.kodapp` (key, name,
   version, `oci://` reference, manifest digest and chart archive SHA-256). Bundled charts remain in
@@ -46,6 +49,13 @@ kod populate -p ./demo-linux-amd64.kodpkg -r https://registry.example.com:5000 -
 
 When a `.kodapp` contains `kod-oci-charts.yaml`, `kod deploy -p <file.kodapp>` uses the recorded
 `oci://` chart references and exact chart versions:
+
+`deploy --helm-project PATH` (long-only, default `kod/charts`) is accepted for `.kodapp` inputs with
+stored chart references. When explicitly supplied it must match the `registry.helmProject` recorded
+in `kod-oci-charts.yaml`; an empty or invalid path is rejected. Without the flag, deploy uses the
+recorded helm project, so a custom project chosen by populate works without specifying the flag
+again. Supplying the flag for a `.kodapp` without chart OCI metadata, or for a direct
+`.kodpkg`/`.kodoci` deploy, is rejected.
 
 - Helmfile packages rewrite each matching release chart to the stored `oci://` reference; releases
   without a stored reference keep their bundled local chart path.
