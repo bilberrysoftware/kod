@@ -205,3 +205,90 @@ func TestHelmfileWaitPassThrough(t *testing.T) {
 		})
 	}
 }
+
+func TestHelm4ProbeRequiresWorkingVersionReport(t *testing.T) {
+	cases := []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{"wrong major", "#!/bin/sh\necho v3.20.0\nexit 0\n", "reports"},
+		{"empty version", "#!/bin/sh\nexit 0\n", "reports"},
+		{"probe failure", "#!/bin/sh\necho probe-failed >&2\nexit 1\n", "could not verify version"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			scriptPath := filepath.Join(binDir, "helm4")
+			if err := os.WriteFile(scriptPath, []byte(tc.script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", binDir+":/usr/bin:/bin")
+			t.Setenv("KOD_HELM4_BIN", "")
+			if _, err := resolveHelmExecutable(true); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestEmitCommandsMirrorHelm4Mode(t *testing.T) {
+	if err := configureHelmMode(false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = configureHelmMode(false) })
+	if got := helmEmitArgs("upgrade", "--install", "demo"); len(got) < 1 || got[0] != "helm" {
+		t.Fatalf("default helm emit args changed: %#v", got)
+	}
+	if got := helmfileEmitBaseArgs("sync", "--file", "state.yaml"); len(got) != 4 || strings.Contains(strings.Join(got, " "), "--helm-binary") {
+		t.Fatalf("default helmfile emit args changed: %#v", got)
+	}
+	binDir := t.TempDir()
+	helm4Path := filepath.Join(binDir, "helm4")
+	if err := os.WriteFile(helm4Path, []byte("#!/bin/sh\nif [ \"$1\" = version ]; then echo v4.0.0; exit 0; fi\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	t.Setenv("KOD_HELM4_BIN", "")
+	if err := configureHelmMode(true); err != nil {
+		t.Fatalf("configureHelmMode(true) failed: %v", err)
+	}
+	got := helmEmitArgs("upgrade", "--install", "demo")
+	if got[0] != helm4Path || !strings.Contains(strings.Join(got, " "), "upgrade --install demo") {
+		t.Fatalf("helm emit args did not mirror helm4: %#v", got)
+	}
+	hf := helmfileEmitBaseArgs("sync", "--file", "state.yaml")
+	joined := strings.Join(hf, " ")
+	if !strings.Contains(joined, "helmfile sync --file state.yaml --helm-binary "+helm4Path) {
+		t.Fatalf("helmfile emit args did not mirror --helm-binary: %#v", hf)
+	}
+	// Chart deploy emit must use the active Helm 4 executable.
+	t.Setenv("TMPDIR", t.TempDir())
+	work := t.TempDir()
+	oldDir, _ := os.Getwd()
+	emitDir := t.TempDir()
+	if err := os.Chdir(emitDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldDir) })
+	pkgPath := makeCmdTestKodpkg(t, work)
+	out, errOut, err := captureEmit(t, func() error {
+		return runDeployEmit(deployInputs{
+			PackagePath:    pkgPath,
+			DeploymentName: "demo",
+			Namespace:      "default",
+			RegistryURL:    "https://registry.example",
+			ProjectFolder:  "kod/containers",
+			TargetOS:       "linux",
+			TargetArch:     "amd64",
+			TargetOSSet:    true,
+			TargetArchSet:  true,
+		}, deployEmitOptions{})
+	})
+	if err != nil {
+		t.Fatalf("deploy emit failed: %v %s", err, errOut)
+	}
+	if !strings.Contains(out, helm4Path+" upgrade --install demo ") {
+		t.Fatalf("deploy emit did not use helm4 binary:\n%s", out)
+	}
+}

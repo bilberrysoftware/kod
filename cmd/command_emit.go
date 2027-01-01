@@ -338,7 +338,7 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 		}
 	}
 	if pkg.Type == "helmfile" {
-		args := []string{"helmfile", "sync", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1"}
+		args := helmfileEmitBaseArgs("sync", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1")
 		if opts.HelmWait {
 			args = append(args, "--wait")
 		}
@@ -348,7 +348,7 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 		plan.Add(args...)
 	} else {
 		chartPath := filepath.Join(stagingRoot, "charts", pkg.Name+"-"+pkg.Version)
-		args := []string{"helm", "upgrade", "--install", in.DeploymentName}
+		args := helmEmitArgs("upgrade", "--install", in.DeploymentName)
 		if singleChartOCI != nil {
 			args = append(args, singleChartOCI.Ref, "--version", singleChartOCI.Version)
 		} else {
@@ -441,14 +441,14 @@ func runDestroyEmit(in destroyInputs) error {
 		if stateErr != nil {
 			return stateErr
 		}
-		args := []string{"helmfile", "destroy", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1"}
+		args := helmfileEmitBaseArgs("destroy", "--file", statePath, "--skip-deps", "--skip-refresh", "--concurrency", "1")
 		for _, valuesFile := range in.ValuesFiles {
 			args = append(args, "--state-values-file", valuesFile)
 		}
 		plan.Add(args...)
 		success = true
 	} else {
-		plan.Add("helm", "uninstall", in.DeploymentName, "--namespace", in.Namespace, "--ignore-not-found")
+		plan.Add(helmEmitArgs("uninstall", in.DeploymentName, "--namespace", in.Namespace, "--ignore-not-found")...)
 	}
 	selector := types.NamespaceManagedByLabel + "=" + types.NamespaceManagedByValue +
 		"," + types.NamespaceNameLabel + "=" + pkg.Name +

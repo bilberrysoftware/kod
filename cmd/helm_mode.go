@@ -34,13 +34,32 @@ func resolveHelmExecutable(helm4 bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("--helm4 requires the Helm 4 binary: set KOD_HELM4_BIN to a Helm v4 executable or install it as 'helm4' on PATH (Helm 3 remains the default and is not replaced): %w", err)
 	}
-	if output, verr := exec.Command(path, "version", "--short").CombinedOutput(); verr == nil {
-		version := strings.TrimSpace(string(output))
-		if version != "" && !strings.Contains(strings.ToLower(version), "v4") {
-			return "", fmt.Errorf("--helm4 requires Helm v4 but %q reports %q; Helm 3 remains the default", path, version)
-		}
+	output, verr := exec.Command(path, "version", "--short").CombinedOutput()
+	if verr != nil {
+		return "", fmt.Errorf("--helm4 requires Helm v4 but could not verify version of %q: %v: %s (Helm 3 remains the default)", path, verr, strings.TrimSpace(string(output)))
+	}
+	version := strings.TrimSpace(string(output))
+	if version == "" || !strings.Contains(strings.ToLower(version), "v4") {
+		return "", fmt.Errorf("--helm4 requires Helm v4 but %q reports %q; Helm 3 remains the default", path, version)
 	}
 	return path, nil
+}
+
+// helmEmitArgs builds an emitted Helm command using the active Helm binary.
+func helmEmitArgs(args ...string) []string {
+	result := []string{helmBinary()}
+	return append(result, args...)
+}
+
+// helmfileEmitBaseArgs builds Helmfile arguments for emit mode, mirroring the
+// --helm-binary option passed in normal Helm 4 operation.
+func helmfileEmitBaseArgs(args ...string) []string {
+	result := []string{"helmfile"}
+	result = append(result, args...)
+	if activeHelm4 {
+		result = append(result, "--helm-binary", helmBinary())
+	}
+	return result
 }
 
 // configureHelmMode applies the requested Helm major mode for this command.
