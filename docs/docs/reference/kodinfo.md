@@ -125,7 +125,7 @@ available.
 | `version` | required with `repository`; optional with `path` | Exact chart version pin; validated against `Chart.yaml` when `path` is a local chart. |
 | `repository` | one of `repository`/`path` | `oci://` or `https://` chart repository URL. |
 | `path` | one of `repository`/`path` | Bundle-relative path to a chart folder or `.tgz`/`.tar.gz` archive. In a remote `.kodinfo` this must be an archive. |
-| `digest` | no | Optional `sha256:<64 hex>` of the chart archive bytes. Verified for local `.tgz` archives, remote chart archives and repository pulls; rejected for unpacked local chart folders. |
+| `digest` | no | Optional `sha256:<64 hex>` of the chart archive bytes. For a chart-type `.kodinfo`, verified for local `.tgz` archives, remote chart archives and repository pulls; rejected for unpacked local chart folders. For a Helmfile `chartKodinfos` reference, verified only when it resolves to a local chart archive; rejected for remote/repository Helmfile chart references and unpacked local chart folders. |
 
 ### `helmfile`
 
@@ -166,8 +166,9 @@ Rules:
   release-specific values override them. The Helmfile `.kodinfo` top-level `values` stay Helmfile
   state-values overrides only.
 - The Helmfile remains authoritative for chart source and version; referenced `chart.repository` and
-  `chart.path` are validated but not used to fetch charts. `chart.digest`, when set, is verified
-  against chart archive bytes where available and rejected for unpacked local chart folders.
+  `chart.path` are validated but not used to fetch charts. `chart.digest` on a Helmfile
+  `chartKodinfos` reference is verified only for a local chart archive; it is rejected for
+  remote/repository Helmfile chart references and for unpacked local chart folders.
 
 ## Validation and paths
 

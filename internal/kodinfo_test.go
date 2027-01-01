@@ -430,3 +430,125 @@ func TestVerifyKodinfoChartDigest(t *testing.T) {
 		t.Fatalf("empty digest should be skipped: %v", err)
 	}
 }
+
+func TestParseKodinfoNormalisesRepositoryScheme(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"OCI://ghcr.io/example/charts/app", "oci://ghcr.io/example/charts/app"},
+		{"HTTPS://charts.example.org/app", "https://charts.example.org/app"},
+	} {
+		doc := "format: kodinfo\nformatVersion: \"1\"\nchart:\n  name: app\n  version: 1.0.0\n  repository: " + tc.in + "\n"
+		parsed, err := ParseKodinfo([]byte(doc))
+		if err != nil {
+			t.Fatalf("ParseKodinfo(%q) failed: %v", tc.in, err)
+		}
+		if parsed.Chart.Repository != tc.want {
+			t.Fatalf("repository = %q, want %q", parsed.Chart.Repository, tc.want)
+		}
+	}
+}
+
+func TestLoadKodinfoRemoteRelativeChartKodinfosSeparateBundles(t *testing.T) {
+	originalClient := kodinfoHTTPClient
+	t.Cleanup(func() { kodinfoHTTPClient = originalClient })
+	mux := http.NewServeMux()
+	mux.HandleFunc("/meta/helmfile.kodinfo", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `format: kodinfo
+formatVersion: "1"
+helmfile:
+  path: helmfile.yaml
+  chartKodinfos:
+    - ./charts/a/a.kodinfo
+    - ./charts/b/b.kodinfo
+`)
+	})
+	mux.HandleFunc("/meta/helmfile.yaml", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "releases: []\n") })
+	for _, name := range []string{"a", "b"} {
+		n := name
+		mux.HandleFunc("/meta/charts/"+n+"/"+n+".kodinfo", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `format: kodinfo
+formatVersion: "1"
+chart:
+  name: `+n+`
+  version: 1.0.0
+  path: ./`+n+`.tgz
+values:
+  - path: values.yaml
+hints:
+  - path: hints.yaml
+`)
+		})
+		mux.HandleFunc("/meta/charts/"+n+"/values.yaml", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "chart: "+n+"\n") })
+		mux.HandleFunc("/meta/charts/"+n+"/hints.yaml", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "hints: "+n+"\n") })
+	}
+	server := httptest.NewTLSServer(mux)
+	defer server.Close()
+	kodinfoHTTPClient = &http.Client{Transport: server.Client().Transport, CheckRedirect: kodinfoCheckRedirect}
+
+	loaded, err := LoadKodinfoInput(server.URL + "/meta/helmfile.kodinfo")
+	if err != nil {
+		t.Fatalf("LoadKodinfoInput failed: %v", err)
+	}
+	defer func() {
+		for _, dir := range loaded.TempDirs {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+	if len(loaded.ChartKodinfos) != 2 {
+		t.Fatalf("expected two child chart kodinfos, got %d", len(loaded.ChartKodinfos))
+	}
+	seenValues := map[string]bool{}
+	seenHints := map[string]bool{}
+	for idx, want := range []string{"a", "b"} {
+		child := loaded.ChartKodinfos[idx]
+		if len(child.ValuePaths) != 1 || len(child.HintPaths) != 1 {
+			t.Fatalf("child %d paths = %#v / %#v", idx, child.ValuePaths, child.HintPaths)
+		}
+		if seenValues[child.ValuePaths[0]] || seenHints[child.HintPaths[0]] {
+			t.Fatalf("child %d reused another child's file path: %q %q", idx, child.ValuePaths[0], child.HintPaths[0])
+		}
+		seenValues[child.ValuePaths[0]] = true
+		seenHints[child.HintPaths[0]] = true
+		valuesData, err := os.ReadFile(child.ValuePaths[0])
+		if err != nil || string(valuesData) != "chart: "+want+"\n" {
+			t.Fatalf("child %d values = %q, %v", idx, valuesData, err)
+		}
+		hintsData, err := os.ReadFile(child.HintPaths[0])
+		if err != nil || string(hintsData) != "hints: "+want+"\n" {
+			t.Fatalf("child %d hints = %q, %v", idx, hintsData, err)
+		}
+	}
+}
+
+func TestLoadKodinfoLocalCleansTempDirsOnChildFailure(t *testing.T) {
+	originalClient := kodinfoHTTPClient
+	t.Cleanup(func() { kodinfoHTTPClient = originalClient })
+	tempRoot := t.TempDir()
+	t.Setenv("TMPDIR", tempRoot)
+	kodinfoHTTPClient = &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == "/child.kodinfo" {
+				return httpResponse(200, "format: kodinfo\nformatVersion: \"1\"\nchart:\n  name: child\n  version: 1.0.0\n  repository: oci://ghcr.io/example/charts/child\nvalues:\n  - path: missing.yaml\n"), nil
+			}
+			return httpResponse(404, "missing"), nil
+		}),
+		CheckRedirect: kodinfoCheckRedirect,
+	}
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "helmfile.yaml"), "releases: []\n")
+	localKodinfo := filepath.Join(root, "helmfile.kodinfo")
+	writeTestFile(t, localKodinfo, "format: kodinfo\nformatVersion: \"1\"\nhelmfile:\n  path: helmfile.yaml\n  chartKodinfos:\n    - https://example.test/child.kodinfo\n")
+	if _, err := LoadKodinfoInput(localKodinfo); err == nil || !strings.Contains(err.Error(), "unexpected HTTP status 404") {
+		t.Fatalf("expected child values fetch failure, got %v", err)
+	}
+	entries, err := os.ReadDir(tempRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		t.Fatalf("temporary kodinfo bundle was not cleaned up on error: %v", names)
+	}
+}

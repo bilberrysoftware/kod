@@ -340,6 +340,9 @@ func validateKodinfoChart(chart *KodinfoChart) error {
 		if strings.Contains(chart.Repository, "@") || strings.ContainsAny(chart.Repository, " \t\r\n") {
 			return fmt.Errorf("invalid kodinfo: chart.repository %q is invalid", chart.Repository)
 		}
+		if schemeIdx := strings.Index(chart.Repository, "://"); schemeIdx > 0 {
+			chart.Repository = strings.ToLower(chart.Repository[:schemeIdx]) + chart.Repository[schemeIdx:]
+		}
 		if chart.Version == "" {
 			return errors.New("invalid kodinfo: chart.version is required when chart.repository is set")
 		}
@@ -496,6 +499,7 @@ func LoadKodinfoInput(input string) (*KodinfoLoaded, error) {
 		loc := kodinfoLocation{rootDir: filepath.Dir(absPath)}
 		loaded, err = loader.resolveDocument(data, loc, 0)
 		if err != nil {
+			loader.cleanup()
 			return nil, err
 		}
 	case KodinfoRefHTTPS, KodinfoRefGitHub:
@@ -638,7 +642,7 @@ func (l *kodinfoLoader) loadChartKodinfoReference(ref string, parentLoc kodinfoL
 			if err != nil {
 				return nil, err
 			}
-			loc := kodinfoLocation{rootDir: parentLoc.rootDir, remote: true, baseURL: baseDirectoryURL(parsedChild), tempDir: parentLoc.tempDir}
+			loc := kodinfoLocation{rootDir: filepath.Dir(dest), remote: true, baseURL: baseDirectoryURL(parsedChild), tempDir: parentLoc.tempDir}
 			return l.resolveDocument(data, loc, depth+1)
 		}
 		target, err := localKodinfoPath(parentLoc.rootDir, ref)
