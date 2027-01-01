@@ -111,8 +111,18 @@ func applySanitiseToPackage(tempPath string, regMap map[string]string) error {
 		}
 	}
 
-	replacements := make([][2][]byte, 0, len(origHosts))
-	for _, orig := range origHosts {
+	// Replace longer registry hostnames first so a hostname that is a substring
+	// of another (for example example.com inside registry.example.com) is not
+	// partially rewritten by the shorter entry.
+	replaceHosts := append([]string(nil), origHosts...)
+	sort.SliceStable(replaceHosts, func(i, j int) bool {
+		if len(replaceHosts[i]) != len(replaceHosts[j]) {
+			return len(replaceHosts[i]) > len(replaceHosts[j])
+		}
+		return replaceHosts[i] < replaceHosts[j]
+	})
+	replacements := make([][2][]byte, 0, len(replaceHosts))
+	for _, orig := range replaceHosts {
 		replacements = append(replacements, [2][]byte{[]byte(orig), []byte(regMap[orig])})
 	}
 

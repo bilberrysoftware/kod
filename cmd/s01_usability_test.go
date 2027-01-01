@@ -123,6 +123,35 @@ func TestApplySanitiseToPackageRewritesTextAndPaths(t *testing.T) {
 	}
 }
 
+func TestApplySanitiseToPackageOverlappingRegistryHosts(t *testing.T) {
+	tempPath := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tempPath, "charts", "demo-1.0.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	values := "registryLong: registry.example.com/team/app\nregistryShort: example.com/team/app\n"
+	if err := os.WriteFile(filepath.Join(tempPath, "charts", "demo-1.0.0", "values.yaml"), []byte(values), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	regMap := buildSanitiseRegistryMap([]string{"example.com", "registry.example.com"})
+	if regMap["example.com"] != "kod-registry-1.invalid" || regMap["registry.example.com"] != "kod-registry-2.invalid" {
+		t.Fatalf("unexpected sorted registry map: %#v", regMap)
+	}
+	if err := applySanitiseToPackage(tempPath, regMap); err != nil {
+		t.Fatalf("applySanitiseToPackage failed: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(tempPath, "charts", "demo-1.0.0", "values.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if strings.Contains(text, "registry.kod-registry-1.invalid") {
+		t.Fatalf("overlapping registry host was partially rewritten:\n%s", text)
+	}
+	if !strings.Contains(text, "registryLong: kod-registry-2.invalid/team/app") || !strings.Contains(text, "registryShort: kod-registry-1.invalid/team/app") {
+		t.Fatalf("overlapping registry hosts were not rewritten correctly:\n%s", text)
+	}
+}
+
 func TestValidatePackageSanitiseFlags(t *testing.T) {
 	if err := validatePackageSanitiseFlags(true, nil); err != nil {
 		t.Fatalf("sanitise alone should be allowed: %v", err)
