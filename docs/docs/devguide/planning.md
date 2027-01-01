@@ -52,10 +52,6 @@ first.
     - [ ] Support the --helm4 flag too, as helmfile also supports helm4 so we need to test this
     - [ ] Feature sweep for additional common helmfile features we should support in the package and populate and deploy commands
     - [ ] Search online for publishers of maintained helmfile examples that we could use for testing, and document the ones we find and test on an additional table on the validated.md page. Link to this from the main helmfile page
-- [ ] Further external tools support
-    - [ ] Add support for artifactory URLs for helm chart archives via `--rt` flag and the `jf rt dl` command, if jf is installed
-        - Also need to update the package-tools command to include --rt and the jfrog cli (Don't include it by default though)
-
 ### v0.7.0 release - Release automation and testing
 
 - [ ] GitHub Actions improvements
@@ -130,6 +126,11 @@ first.
     - [ ] Add a --in-place flag to modify the templates in place rather than create a mirrored directory structure (useful if they're on a Git Repo so modifying files doesn't matter for them)
 - [ ] Refactoring and re-use for --harden
     - Alter this functionality so it abstracts norms into a template helper for ContainerSpec and PodSpec for best practice default values, and refer to these from the individual templates
+
+### v1.2.0 release - Further external tools support
+
+- [ ] Add support for artifactory URLs for helm chart archives via `--rt` flag and the `jf rt dl` command, if jf is installed
+    - Also need to update the package-tools command to include --rt and the jfrog cli (Don't include it by default though)
 
 ### Descoped
 
