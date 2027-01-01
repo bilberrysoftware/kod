@@ -216,7 +216,7 @@ Kod rejects the following Helmfile constructs and template functions explicitly
 - **Templated files without `.yaml.gotmpl`** — Helmfile 1.10 forbids implicit
   template rendering of `.yaml`; use the `.gotmpl` extension (and `---` document
   separation between `environments` and `releases` where Helmfile requires it).
-- **Unsafe Go template functions** — `exec`, `env`, `expandenv`, `readFile`,
+- **Unsafe Go template functions** — `exec`, `env`, `expandenv`, `requiredEnv`, `readFile`,
   `isFile`, `readDir`, `httpGet`, `httpPost`, `fetchSecretValue`, `secret`-style,
   `sops`, `vals` and `git` function calls are rejected in Helmfile `.gotmpl`
   state/bases; Kod runs Helmfile with `HELMFILE_DISABLE_INSECURE_FEATURES=true`

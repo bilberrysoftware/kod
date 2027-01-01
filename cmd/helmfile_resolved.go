@@ -37,7 +37,7 @@ type resolvedHelmfilePackage struct {
 
 var helmfileEnvNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-var helmfileForbiddenTemplateFunctions = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_.])(exec|env|expandenv|readFile|isFile|readDir|httpGet|httpPost|fetchSecretValue|secret|sops|vals|git)\b`)
+var helmfileForbiddenTemplateFunctions = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_.])(exec|env|expandenv|requiredEnv|readFile|isFile|readDir|httpGet|httpPost|fetchSecretValue|secret|sops|vals|git)\b`)
 
 func helmfileContainsForbiddenTemplateFunction(data []byte) bool {
 	text := string(data)
@@ -266,6 +266,27 @@ func scanHelmfileSource(rootDir, path string, visited map[string]bool, depth int
 				case map[string]interface{}:
 					if p, ok := entry["path"].(string); ok {
 						ref = p
+					}
+					if _, exists := entry["selectors"]; exists {
+						return fmt.Errorf("Helmfile %q uses per-sub-Helmfile selectors, which are not supported; use package --selector on the root Helmfile", abs)
+					}
+					if values, exists := entry["values"]; exists {
+						valueList, ok := values.([]interface{})
+						if !ok {
+							return fmt.Errorf("Helmfile %q helmfiles entry values must be a list", abs)
+						}
+						for _, rawValue := range valueList {
+							switch value := rawValue.(type) {
+							case map[string]interface{}:
+								// Inline sub-Helmfile values are allowed; only local bundled data is used.
+							case string:
+								if _, err := validateLocalHelmfileReference(baseDir, value, "helmfiles values"); err != nil {
+									return err
+								}
+							default:
+								return fmt.Errorf("Helmfile %q has an unsupported helmfiles values entry %T", abs, rawValue)
+							}
+						}
 					}
 				}
 				if strings.TrimSpace(ref) == "" {

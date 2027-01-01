@@ -58,17 +58,28 @@ directories and the final `.kodpkg` file, in MiB/GiB.
 ## Helmfile examples
 
 S05 added support for Helmfile 1.10 local bases/environments/release templates,
-restricted `.gotmpl`, local sub-Helmfiles and `--selector`. The table records the
-fixtures exercised during S05; external maintained-example research was not
-completed in the S05 VM window and remains an explicit blocker until trial
-evidence is captured.
+restricted `.gotmpl`, local sub-Helmfiles and `--selector`. The table records
+the source/licence/maintenance review and offline package/resolution trials for
+selected public maintained examples (Helmfile official repository, MIT,
+maintained commit `1d6ac9c481f457d89ee73e4bff94b8343dad1978` at 2027-01-01; and
+`zufardhiyaulhaq/community-ops`, Apache-2.0, maintained push 2027-01-01).
+`cloudposse-archives/helmfiles` (Apache-2.0) was reviewed but is archived since
+2024-03-21 and excluded as a maintained example. Live VM deploy for all S05
+examples is explicitly deferred to S07 (Boudica node offline); no S05
+pod-readiness claim is made.
 
-| Example | Features | Package | Deploy | Notes |
-|---------|----------|---------|--------|-------|
-| `examples/helmfile-multifile/` | local sub-Helmfile (`helmfiles:`), local chart, release labels | 0.6.0-dev (fixture) | Not VM-deployed in S05 | Minimal root + `apps/app/helmfile.yaml` + ConfigMap chart; hermetic/real-Helmfile resolution tests cover path packaging; no container images. |
-| S05 selector fixture | `--selector tier=front`, filename `-sel-<8hex>` suffix | 0.6.0-dev (fixture) | Uses selected package only | Real Helmfile 1.10.0 test packages only the selected release and verifies resolved offline state. |
-| S05 gotmpl/bases/environments/templates fixture | `.yaml.gotmpl`, `--environment prod`, release `templates`/`inherit` | 0.6.0-dev (fixture) | Not VM-deployed in S05 | Real Helmfile 1.10.0 resolution test verifies resolved release/values/chart paths; unsafe gotmpl functions rejected. |
-| External maintained Helmfile collections (e.g. public cloud/community distributions) | research/trial pending | Not run (blocker) | Not run (blocker) | No maintained external Helmfile example was licensed-reviewed, packaged and deploy-verified within the S05 window; no unverified entries are listed as supported. |
+| Example / source | Features | Package / resolution result | Deploy | Notes |
+|------------------|----------|-----------------------------|--------|-------|
+| [helmfile/helmfile `examples/deployments/local`](https://github.com/helmfile/helmfile/tree/main/examples/deployments/local) | static local chart + relative values path | **Package PASS** with real Helmfile 1.10.0 trial harness | Deferred to S07 | Official MIT example; local paths-example chart and `values.yaml` resolved and packaged. |
+| [helmfile/helmfile `issue-2599-default-inherit`](https://github.com/helmfile/helmfile/tree/main/test/integration/test-cases/issue-2599-default-inherit) | `templates`, `defaultInherit`, `inherit`/`except`, local `raw` chart | **Package PASS** (2 releases) | Deferred to S07 | Official maintained integration fixture; template inheritance resolved via Helmfile 1.10. |
+| [helmfile/helmfile `inherits-subhelmfile` `helmfile-env.yaml`](https://github.com/helmfile/helmfile/tree/main/test/integration/test-cases/inherits-subhelmfile) | `environments` + local gotmpl sub-Helmfile child, env inheritance, local `raw` chart | **Package PASS** | Deferred to S07 | Official maintained fixture; local sub-Helmfile gotmpl and environment values resolved offline. |
+| [helmfile/helmfile `v1-subhelmfile-multi-bases-with-array-values`](https://github.com/helmfile/helmfile/tree/main/test/integration/test-cases/v1-subhelmfile-multi-bases-with-array-values) | gotmpl root/sub-Helmfile, multiple bases, `--environment dev`, templated values | **Offline resolution PASS**; package not run | Deferred to S07 | Resolved release/values/chart mapping verified; remote `incubator/raw` chart repository not fetched in this trial. |
+| [helmfile/helmfile `issue-2544`](https://github.com/helmfile/helmfile/tree/main/test/integration/test-cases/issue-2544) | per-sub-Helmfile `selectors` | **Rejected as designed** | n/a | Kod rejects per-sub-Helmfile selectors per approved D4; use root `--selector`. |
+| [helmfile/helmfile `issue-1172-selector-required-env`](https://github.com/helmfile/helmfile/tree/main/test/integration/test-cases/issue-1172-selector-required-env) | gotmpl with `requiredEnv` + selector labels | **Rejected as designed** | n/a | Kod rejects unsafe host environment template functions (`requiredEnv`) per D3. |
+| [helmfile/helmfile `examples/remote`](https://github.com/helmfile/helmfile/tree/main/examples/remote) | remote `git::` sub-Helmfile/chart | **Rejected as designed** | n/a | Remote sources are unsupported; only local bundled Helmfile trees are accepted. |
+| [community-ops home-lab-kubernetes-01](https://github.com/zufardhiyaulhaq/community-ops/tree/master/clusters/home-lab-kubernetes-01) | static Helmfile, remote Argo CD chart repo, local release values file | **Offline resolution PASS** (1 release, chart/version/values resolved) | Deferred to S07 | Apache-2.0 maintained example; packaging/live deploy needs remote chart/image fetch and VM, deferred to S07. |
+| [cloudposse-archives/helmfiles](https://github.com/cloudposse-archives/helmfiles) | archived Cloud Posse Helmfile collection | **Not selected (maintenance blocker)** | n/a | Apache-2.0 but archived since 2024-03-21; excluded from maintained-example support claims. |
+| S05 local fixtures (`examples/helmfile-multifile/`, selector fixture, gotmpl/bases/templates fixture) | local sub-Helmfile, `--selector` `-sel-<8hex>`, gotmpl/environments/templates | **Package/resolution PASS** in real Helmfile 1.10 tests | Not VM-deployed in S05 | Repository example + hermetic/real-Helmfile fixture tests; see `examples/helmfile-multifile/README.md`. |
 
 Next validation steps:
 

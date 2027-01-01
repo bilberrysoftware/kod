@@ -105,11 +105,14 @@ func TestHelmfileSourceSecurityRejections(t *testing.T) {
 		t.Fatalf("valid gotmpl rejected: %v", err)
 	}
 	for name, content := range map[string]string{
-		"remote-base.yaml": "bases:\n  - https://example.com/base.yaml\nreleases:\n  - name: demo\n    chart: ./chart\n",
-		"remote-sub.yaml":  "helmfiles:\n  - git::https://example.com/repo//helmfile.yaml\n",
-		"hooks.yaml":       "hooks:\n  - events: [prepare]\n    command: echo\nreleases:\n  - name: demo\n    chart: ./chart\n",
-		"escape-sub.yaml":  "helmfiles:\n  - ../outside.yaml\n",
-		"glob-sub.yaml":    "helmfiles:\n  - apps/*/helmfile.yaml\n",
+		"remote-base.yaml":       "bases:\n  - https://example.com/base.yaml\nreleases:\n  - name: demo\n    chart: ./chart\n",
+		"remote-sub.yaml":        "helmfiles:\n  - git::https://example.com/repo//helmfile.yaml\n",
+		"hooks.yaml":             "hooks:\n  - events: [prepare]\n    command: echo\nreleases:\n  - name: demo\n    chart: ./chart\n",
+		"escape-sub.yaml":        "helmfiles:\n  - ../outside.yaml\n",
+		"glob-sub.yaml":          "helmfiles:\n  - apps/*/helmfile.yaml\n",
+		"sub-selectors.yaml":     "helmfiles:\n  - path: sub/helmfile.yaml\n    selectors:\n      - app=a\n",
+		"sub-remote-values.yaml": "helmfiles:\n  - path: sub/helmfile.yaml\n    values:\n      - https://example.com/values.yaml\n",
+		"sub-escape-values.yaml": "helmfiles:\n  - path: sub/helmfile.yaml\n    values:\n      - ../values.yaml\n",
 	} {
 		path := write(name, content)
 		if err := scanHelmfileSource(root, path, map[string]bool{}, 0); err == nil {
@@ -117,8 +120,9 @@ func TestHelmfileSourceSecurityRejections(t *testing.T) {
 		}
 	}
 	for name, content := range map[string]string{
-		"exec.gotmpl": "releases:\n  - name: demo\n    chart: {{ exec \"echo\" \"./chart\" }}\n",
-		"env.gotmpl":  "releases:\n  - name: demo\n    chart: {{ env \"HOME\" }}/chart\n",
+		"exec.gotmpl":        "releases:\n  - name: demo\n    chart: {{ exec \"echo\" \"./chart\" }}\n",
+		"env.gotmpl":         "releases:\n  - name: demo\n    chart: {{ env \"HOME\" }}/chart\n",
+		"requiredEnv.gotmpl": "releases:\n  - name: demo\n    chart: ./chart\n    values:\n      - image: {{ requiredEnv \"SECRET\" }}\n",
 	} {
 		path := write(name, content)
 		if err := scanHelmfileSource(root, path, map[string]bool{}, 0); err == nil || !strings.Contains(err.Error(), "forbidden template function") {
