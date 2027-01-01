@@ -54,8 +54,15 @@ func IsHelmfileInput(path string) bool {
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return false
 	}
-	_, hasReleases := raw["releases"]
-	return hasReleases
+	// A local Helmfile may be a root containing only local sub-Helmfiles, bases,
+	// environments, release templates or default-inheritance declarations; the
+	// resolved Helmfile packaging path validates the resulting tree in full.
+	for _, key := range []string{"releases", "helmfiles", "bases", "environments", "templates", "defaultInherit"} {
+		if _, exists := raw[key]; exists {
+			return true
+		}
+	}
+	return false
 }
 
 // ParseHelmfileInput loads and validates a static local Helmfile.
