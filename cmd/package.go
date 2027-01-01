@@ -32,6 +32,9 @@ var packageNamespacesFile string
 var packageOCI bool
 var packageAllowLatestTag bool
 var packageResolveLatestTag bool
+var packageNoResolveLatestTag bool
+var packageCleanup bool
+var packageSanitise bool
 var packageTargetOS string
 var packageTargetArch string
 var packageWrongArchWarnOnly bool
@@ -57,19 +60,30 @@ for the Helmfile's installable releases; bundled dependency subcharts stay avail
 to Helm and are packaged but are not listed or deployed as independent releases.
 
 Container images using the 'latest' tag (or an absent tag resolving to latest) are
-rejected by default. --allow-latest-tag keeps the tag as latest while resolving and
-recording the selected manifest digest (using it where the chart supports a digest).
---resolve-latest-tag looks up verified non-latest alias tags pointing at the same
-selected manifest digest and uses the preferred alias (longest tag, then
-lexicographically ascending); it fails if no alias exists unless --allow-latest-tag
-is also set, in which case images without aliases remain latest. Both flags resolve
-the digest and may be combined. If a package uses multiple tags or digests of the
-same container image repository, Kod prints a warning and continues.
+resolved to a verified non-latest alias tag by default, and a warning is printed for
+each resolved image. --resolve-latest-tag is enabled by default and remains available
+for explicit use; --no-resolve-latest-tag disables the default and restores rejection
+of latest-tag images unless --allow-latest-tag is also set. --allow-latest-tag keeps
+the tag as latest while resolving and recording the selected manifest digest (using
+it where the chart supports a digest). Resolution looks up verified non-latest alias
+tags pointing at the same selected manifest digest and uses the preferred alias
+(longest tag, then lexicographically ascending); it fails if no alias exists unless
+--allow-latest-tag is also set, in which case images without aliases remain latest.
+--allow-latest-tag and --resolve-latest-tag resolve the digest and may be combined.
+Using --resolve-latest-tag together with --no-resolve-latest-tag is an error. If a
+package uses multiple tags or digests of the same container image repository, Kod
+prints a warning and continues.
 
 Target OS/architecture default to the local CLI platform; use --arch/--os to package for one
 other target platform. Generated .kodpkg/.kodoci filenames include -<os>-<arch>.
 Images without the target architecture fail by default; --wrong-arch-warn-only downgrades
 that to a warning.
+
+--cleanup removes the temporary package working folder(s) created by this run after
+successful package creation. --sanitise neutralises non-empty container registry
+hostnames in packaged chart text, hints, archive paths, metadata and SBOM with
+Kod-generated placeholder names before signing; it cannot be combined with
+-H/--hide-registries.
 
 Examples:
   kod package -c ./charts/my-local-chart-folder                                     # Packages from a local unzipped Helm chart folder
@@ -84,8 +98,19 @@ Examples:
   kod package -c ./charts/my-local-chart --os linux --arch arm64                     # Package for one target platform (linux-arm64)
   kod package -c ./charts/my-local-chart --arch arm64 --wrong-arch-warn-only         # Warn instead of failing on unavailable image architecture
   kod package -c ./charts/my-local-chart --namespaces ./kod-namespaces.yaml          # Embed validated namespace configuration unchanged
+  kod package -c ./charts/my-local-chart --cleanup                                  # Remove the temporary working folder after success
+  kod package -c ./charts/my-local-chart --sanitise                                 # Neutralise container registry hostnames in the package
+  kod package -c ./charts/my-local-chart --no-resolve-latest-tag                    # Reject latest tags instead of resolving aliases
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if flagErr := applyPackageLatestTagFlags(cmd); flagErr != nil {
+			internal.Errorln("Error:", flagErr)
+			os.Exit(1)
+		}
+		if sanitiseErr := validatePackageSanitiseFlags(packageSanitise, hideRegistries); sanitiseErr != nil {
+			internal.Errorln("Error:", sanitiseErr)
+			os.Exit(1)
+		}
 		if err := validatePackageInputs(packageInputs{
 			ChartPath:         chartPath,
 			ChartRegistry:     chartRegistry,
@@ -101,24 +126,24 @@ Examples:
 			TargetArchSet:     cmd.Flags().Changed("arch"),
 			WrongArchWarnOnly: packageWrongArchWarnOnly,
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		targetOS, targetArch, targetErr := internal.ResolveTargetPlatform(packageTargetOS, packageTargetArch, cmd.Flags().Changed("os"), cmd.Flags().Changed("arch"))
 		if targetErr != nil {
-			fmt.Println("Error:", targetErr)
+			internal.Errorln("Error:", targetErr)
 			os.Exit(1)
 		}
 		signingKeys, signingErr := supplychain.PrepareSigning(packageSignatureAlgorithm)
 		if signingErr != nil {
-			fmt.Println("Error:", signingErr)
+			internal.Errorln("Error:", signingErr)
 			os.Exit(1)
 		}
 		var namespacesBytes []byte
 		if strings.TrimSpace(packageNamespacesFile) != "" {
 			_, data, namespacesErr := internal.LoadNamespacesFile(packageNamespacesFile)
 			if namespacesErr != nil {
-				fmt.Println("Error:", namespacesErr)
+				internal.Errorln("Error:", namespacesErr)
 				os.Exit(1)
 			}
 			namespacesBytes = data
@@ -126,15 +151,15 @@ Examples:
 		isHelmfileInput := internal.IsHelmfileInput(chartPath)
 		if isHelmfileInput {
 			if strings.TrimSpace(chartRegistry) != "" {
-				fmt.Println("Error: -r/--registry is not used with a Helmfile input; repositories are defined in the Helmfile")
+				internal.Errorln("Error: -r/--registry is not used with a Helmfile input; repositories are defined in the Helmfile")
 				os.Exit(1)
 			}
 			if strings.TrimSpace(chartVersion) != "" {
-				fmt.Println("Error: --chart-version is not used with a Helmfile input; chart versions belong in the Helmfile")
+				internal.Errorln("Error: --chart-version is not used with a Helmfile input; chart versions belong in the Helmfile")
 				os.Exit(1)
 			}
 			if err := internal.CheckHelmfileVersion(); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 		}
@@ -150,7 +175,7 @@ Examples:
 		}
 		if packageOCI {
 			if err := internal.CheckOrasVersion(); err != nil {
-				fmt.Println("Error: --oci requires the ORAS CLI:", err)
+				internal.Errorln("Error: --oci requires the ORAS CLI:", err)
 				os.Exit(1)
 			}
 		}
@@ -166,11 +191,11 @@ Examples:
 		if isHelmfileInput {
 			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI, signingKeys.Scheme, signingKeys)
 			if err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			fmt.Println("Helmfile package:", result.PackageName, result.Version, "charts:", len(result.Charts), "releases:", len(result.Releases))
-			fmt.Println("Done.")
+			internal.Successln("Done.")
 			os.Exit(0)
 		}
 
@@ -178,6 +203,7 @@ Examples:
 		chartFolder := chartPath
 
 		warnings := []types.ComplianceWarning{}
+		cleanupPaths := []string{}
 
 		//fmt.Println("chart registry:", chartRegistry)
 		// If chart is remote, fetch using helm repo add/update and helm save, then unpack the tar (Don't repack it later - just copy and rename)
@@ -271,7 +297,7 @@ Examples:
 					helmPullExec := exec.Command("helm", helmPullArgs(predictableName+"/"+chartPath, chartFolder, chartVersion)...)
 					fmt.Println("Executing", helmPullExec.String())
 					var helmPullOutput internal.SaveOutput
-					helmPullOutput.Prefix = "\xF0\x9F\x8C\x90 "
+					helmPullOutput.Prefix = internal.DecoratedEmojiPrefix("", "🌐", " ")
 					helmPullExec.Stdin = os.Stdin
 					helmPullExec.Stdout = &helmPullOutput
 					helmPullExec.Stderr = os.Stderr
@@ -283,6 +309,7 @@ Examples:
 						fmt.Println("Error executing helm pull:", err, "details:", helmPullOutput.String())
 						os.Exit(1)
 					}
+					cleanupPaths = append(cleanupPaths, chartFolder)
 
 				}
 
@@ -320,6 +347,7 @@ Examples:
 							fmt.Println("Error executing OCI helm pull:", err, "details:", helmPullOutput)
 							os.Exit(1)
 						}
+						cleanupPaths = append(cleanupPaths, chartFolder)
 					}
 
 					// Note that helm pull uses the chart name as a subfolder
@@ -353,11 +381,15 @@ Examples:
 
 				tmpSubFolderName := "kod-package-" + predictableName
 				tmpFolderPath := filepath.Join(os.TempDir(), tmpSubFolderName)
+				_, preExtractErr := os.Stat(tmpFolderPath)
 				fmt.Println("Unpacking to temporary chart folder", tmpFolderPath)
 				err := os.MkdirAll(tmpFolderPath, os.ModePerm)
 				if err != nil {
 					fmt.Println("Error creating temporary chart unarchive folder", err)
 					os.Exit(1)
+				}
+				if os.IsNotExist(preExtractErr) {
+					cleanupPaths = append(cleanupPaths, tmpFolderPath)
 				}
 
 				// Extract the archive into a private staging folder so we can introspect it.
@@ -389,7 +421,7 @@ Examples:
 		topLevelResult := types.HelmChartProcessingResult{}
 		folderName, chartDef, err := internal.ProcessChartFolder(valuesFiles, "", true, absChartFolder, true, &topLevelResult)
 		if versionErr := validatePackageChartVersion(chartVersion, chartDef); versionErr != nil {
-			fmt.Println("Error:", versionErr)
+			internal.Errorln("Error:", versionErr)
 			os.Exit(1)
 		}
 
@@ -398,6 +430,7 @@ Examples:
 
 		//tempPath := filepath.Join(os.TempDir(), folderName)
 		tempPath := folderName // already created for us by above call
+		cleanupPaths = append(cleanupPaths, tempPath)
 
 		hideMatchedRegistriesInContainers(containerList.Containers, registryRegexp)
 		if err := rewriteHintsFilesForHiddenRegistries(filepath.Join(tempPath, "charts"), registryRegexp); err != nil {
@@ -459,11 +492,11 @@ Examples:
 			_, err = os.Stat(ctrFile)
 			if err == nil {
 				if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, "", internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
-					fmt.Println("Error:", policyErr)
+					internal.Errorln("Error:", policyErr)
 					os.Exit(1)
 				}
 				if conflictErr := checkExistingImageDigestConflict("docker-archive:"+ctrFile, "", ctrFile, containerImageReference(types.ContainerImage{Registry: sourceRegistry, Repository: ctr.Repository, Tag: ctr.Tag}), declaredDigest); conflictErr != nil {
-					fmt.Println("Error:", conflictErr)
+					internal.Errorln("Error:", conflictErr)
 					os.Exit(1)
 				}
 				fmt.Println("Container file exists, skipping skopeo copy to", ctrFile)
@@ -588,7 +621,7 @@ Examples:
 							imageRef += ":" + ctr.Tag
 						}
 						archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-						fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+						internal.Warnln("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 					}
 					fmt.Println("Error inspecting skopeo image:", ctrFile, "at url:", imagePath, "error:", err, "details:", skopeoInspectOutput.String())
 					warnings = append(warnings, types.ComplianceWarning{
@@ -597,7 +630,7 @@ Examples:
 						Message: fmt.Sprintf("You are incorrectly using a container tag version for '%s' of '%s' when it should be '%s'. Please fix this.",
 							ctr.Repository, ctr.Tag, "master"),
 					})
-					fmt.Println("WARNING: We are continuing package creation without this container. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
+					internal.Warnln("WARNING: We are continuing package creation without this container. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
 					//os.Exit(1)
 					inspectWorked = false
 				}
@@ -622,11 +655,11 @@ Examples:
 						selectedInspectExec.Stderr = &selectedInspectOutput
 						internal.ConfigureCommand(selectedInspectExec)
 						if selectedErr := selectedInspectExec.Run(); selectedErr != nil {
-							fmt.Println("WARNING: Could not inspect selected tag", selectedTag, "at url:", selectedImagePath, "error:", selectedErr, "details:", selectedInspectOutput.String())
+							internal.Warnln("WARNING: Could not inspect selected tag", selectedTag, "at url:", selectedImagePath, "error:", selectedErr, "details:", selectedInspectOutput.String())
 						} else {
 							selectedInspectData := types.SkopeoInspectResult{}
 							if selectedErr := yaml.Unmarshal(selectedInspectOutput.SavedOutput, &selectedInspectData); selectedErr != nil {
-								fmt.Println("WARNING: Could not unmarshal inspect result for selected tag", selectedTag, "error:", selectedErr)
+								internal.Warnln("WARNING: Could not unmarshal inspect result for selected tag", selectedTag, "error:", selectedErr)
 							} else {
 								if requestedTag != "" && selectedTag != requestedTag {
 									warnings = append(warnings, types.ComplianceWarning{
@@ -648,12 +681,12 @@ Examples:
 						imageRefForArch += ":" + ctr.Tag
 					}
 					if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
-						fmt.Println("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+						internal.Warnln("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 						continue
 					}
 					suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(requestedTag, inspectData)
 					if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, declaredDigest, suggestedTag, internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
-						fmt.Println("Error:", policyErr)
+						internal.Errorln("Error:", policyErr)
 						os.Exit(1)
 					}
 					// If Digest already set, validate the digest is the SAME
@@ -665,7 +698,7 @@ Examples:
 								Message: fmt.Sprintf("You are incorrectly using a container digest for '%s' of '%s' when it should be '%s'. Please fix this.",
 									ctr.Repository, ctr.Digest, inspectData.Digest),
 							})
-							fmt.Println("WARNING: Declared digest for container in helm and in registry are different. Helm digest:", ctr.Digest, "registry digest:", inspectData.Digest, "Continuing anyway. Overwriting Digest value.")
+							internal.Warnln("WARNING: Declared digest for container in helm and in registry are different. Helm digest:", ctr.Digest, "registry digest:", inspectData.Digest, "Continuing anyway. Overwriting Digest value.")
 						}
 					}
 					// Set container digest
@@ -686,7 +719,7 @@ Examples:
 						}
 						skopeoExec := exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
 						var skopeoOutput internal.SaveOutput
-						skopeoOutput.Prefix = "\xF0\x9F\x9A\xA2 "
+						skopeoOutput.Prefix = internal.DecoratedEmojiPrefix("", "🚢", " ")
 						skopeoExec.Stdin = os.Stdin
 						skopeoExec.Stdout = &skopeoOutput
 						skopeoExec.Stderr = &skopeoOutput
@@ -701,7 +734,7 @@ Examples:
 									imageRef += ":" + ctr.Tag
 								}
 								archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-								fmt.Println("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+								internal.Warnln("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 								continue
 							}
 							if !packageAllowLatestTag && !packageResolveLatestTag && declaredDigest == "" {
@@ -714,7 +747,7 @@ Examples:
 									msg += "; pin a specific version tag or digest"
 								}
 								msg += ", or pass --allow-latest-tag to allow it, or --resolve-latest-tag to use a verified alias"
-								fmt.Println("Error:", msg)
+								internal.Errorln("Error:", msg)
 								os.Exit(1)
 							}
 							fmt.Println("Trying backup approach of using tag 'latest' (Needed for many Bitnami container images)")
@@ -737,7 +770,7 @@ Examples:
 										ctr.Repository, ctr.Tag),
 									Detail: skopeoOutput.String(),
 								})
-								fmt.Println("WARNING: We are continuing package creation without this container. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
+								internal.Warnln("WARNING: We are continuing package creation without this container. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
 								//os.Exit(1)
 							} else {
 								warnings = append(warnings, types.ComplianceWarning{
@@ -768,7 +801,7 @@ Examples:
 		rootChartDir := filepath.Join(tempPath, "charts", chartDef.Name+"-"+chartDef.Version)
 		finalContainers, skippedContainers, finaliseErr := finaliseContainerDigestsWithOptions(tempPath, containerList.Containers, sourceRegistries, targetOS, targetArch, ContainerDigestOptions{WarnOnly: packageWrongArchWarnOnly, AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}, filepath.Join(tempPath, "charts"), rootChartDir, valuesFiles)
 		if finaliseErr != nil {
-			fmt.Println("Error:", finaliseErr)
+			internal.Errorln("Error:", finaliseErr)
 			os.Exit(1)
 		}
 		containerList.Containers = finalContainers
@@ -780,6 +813,13 @@ Examples:
 		if err := internal.SynchroniseHintsWithContainers(filepath.Join(tempPath, "charts"), containerList.Containers); err != nil {
 			fmt.Println("Error synchronising hints files with packaged containers:", err)
 			os.Exit(1)
+		}
+
+		var sanitiseMap map[string]string
+		if packageSanitise {
+			sanitiseMap = buildSanitiseRegistryMap(collectSanitiseRegistries(containerList.Containers, skippedContainers))
+			containerList.Containers = neutraliseContainerRegistries(containerList.Containers, sanitiseMap)
+			skippedContainers = neutraliseSkippedRegistries(skippedContainers, sanitiseMap)
 		}
 
 		// Now write our summary file - done here so container digests are known
@@ -827,6 +867,13 @@ Examples:
 			fmt.Println("Error materialising package symlinks:", err)
 			os.Exit(1)
 		}
+		if packageSanitise {
+			if err := applySanitiseToPackage(tempPath, sanitiseMap); err != nil {
+				fmt.Println("Error sanitising package registries:", err)
+				os.Exit(1)
+			}
+			internal.Infoln(fmt.Sprintf("Sanitised %d container registry name(s) in the package.", len(sanitiseMap)))
+		}
 		sbomComponents := []supplychain.SBOMComponent{{Kind: "chart", Name: chartDef.Name, Version: chartDef.Version, PURL: "pkg:helm/" + chartDef.Name + "@" + chartDef.Version, Comment: "knownUnknown=supplier,licence"}}
 		sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
 		sbomPath, sbomBytes, sbomErr := writePackageSBOM(tempPath, chartDef.Name, chartDef.Version, "helm", targetOS+"-"+targetArch, "package", signingKeys.Scheme, sbomComponents, []string{"supplier", "licence"})
@@ -839,7 +886,7 @@ Examples:
 			os.Exit(1)
 		}
 
-		fmt.Println("\xF0\x9F\x93\xA6 Creating final package archive (.kodpkg) ...")
+		internal.EmojiLineln("📦", "Creating final package archive (.kodpkg) ...")
 
 		//firstFolder := filepath.Base(folderName)
 		firstFolder := "kod-" + chartDef.Name + "-" + chartDef.Version
@@ -883,11 +930,11 @@ Examples:
 		}
 
 		if len(warnings) > 0 {
-			fmt.Println("WARNING: Kod package archive was created with compliance warnings. See this file for details:",
+			internal.Warnln("WARNING: Kod package archive was created with compliance warnings. See this file for details:",
 				warnFilePath)
 		}
 
-		fmt.Println("Package written to", packagePath)
+		internal.Successln("Package written to", packagePath)
 		if packageOCI {
 			fmt.Println("Creating OCI wrapper (.kodoci) ...")
 			ociResult, ociErr := createSignedOCIWrapper(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", targetArch, signingKeys, sbomPath, sbomBytes)
@@ -898,7 +945,10 @@ Examples:
 			fmt.Println("OCI wrapper written to", ociResult.OutputPath)
 			fmt.Println("OCI manifest digest:", ociResult.ManifestDigest)
 		}
-		fmt.Println("Done.")
+		if packageCleanup {
+			cleanupTempPaths(cleanupPaths)
+		}
+		internal.Successln("Done.")
 	},
 }
 
@@ -921,8 +971,11 @@ func init() {
 	packageCmd.Flags().StringVar(&packageNamespacesFile, "namespaces", "", "Path to a kod-namespaces.yaml namespace configuration file to validate and embed unchanged in the package")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
-	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported, instead of rejecting them by default")
-	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", false, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); combinable with --allow-latest-tag")
+	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported; combinable with --resolve-latest-tag")
+	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", true, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); enabled by default; combinable with --allow-latest-tag")
+	packageCmd.Flags().BoolVar(&packageNoResolveLatestTag, "no-resolve-latest-tag", false, "Disable the default resolution of latest-tag images to verified non-latest alias tags; latest tags are rejected unless --allow-latest-tag is also set")
+	packageCmd.Flags().BoolVar(&packageCleanup, "cleanup", false, "Remove temporary working folder after successful package creation")
+	packageCmd.Flags().BoolVar(&packageSanitise, "sanitise", false, "Neutralise container registry hostnames in the packaged chart, hints, metadata and SBOM with Kod-generated placeholder names")
 	packageCmd.Flags().StringVar(&packageTargetOS, "os", runtime.GOOS, "Target operating system for the package and generated filename suffix (one platform per invocation)")
 	packageCmd.Flags().StringVar(&packageTargetArch, "arch", runtime.GOARCH, "Target architecture for the package and generated filename suffix (one architecture per invocation; --arch=all is not supported)")
 	packageCmd.Flags().BoolVar(&packageWrongArchWarnOnly, "wrong-arch-warn-only", false, "Warn instead of failing when a requested container image does not support the target platform")
@@ -935,6 +988,40 @@ func chartDownloadKey(registry, chartPath, version string) string {
 		key += "@" + version
 	}
 	return key
+}
+
+// effectiveResolveLatestTag resolves the --resolve-latest-tag / --no-resolve-latest-tag
+// flag combination. Resolution is enabled by default; --no-resolve-latest-tag (or
+// --resolve-latest-tag=false) disables it; explicitly enabling both flags is an error.
+func effectiveResolveLatestTag(resolveChanged, resolveValue, noResolveChanged, noResolveValue bool) (bool, error) {
+	if resolveChanged && noResolveChanged && resolveValue && noResolveValue {
+		return false, fmt.Errorf("--resolve-latest-tag and --no-resolve-latest-tag cannot be used together")
+	}
+	if noResolveChanged && noResolveValue {
+		return false, nil
+	}
+	if resolveChanged {
+		return resolveValue, nil
+	}
+	return true, nil
+}
+
+func applyPackageLatestTagFlags(cmd *cobra.Command) error {
+	effective, err := effectiveResolveLatestTag(
+		cmd.Flags().Changed("resolve-latest-tag"), packageResolveLatestTag,
+		cmd.Flags().Changed("no-resolve-latest-tag"), packageNoResolveLatestTag)
+	if err != nil {
+		return err
+	}
+	packageResolveLatestTag = effective
+	return nil
+}
+
+func validatePackageSanitiseFlags(sanitise bool, hide []string) error {
+	if sanitise && len(hide) > 0 {
+		return fmt.Errorf("--sanitise cannot be combined with -H/--hide-registries; use --sanitise to neutralise all registries or -H to hide selected registries")
+	}
+	return nil
 }
 
 func appendChartVersionArgs(args []string, version string) []string {

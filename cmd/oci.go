@@ -66,7 +66,7 @@ Examples:
 			Arch:        ociPackArch,
 			ArchSet:     cmd.Flags().Changed("arch"),
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := verifyPackageForCommand(ociPackPackagePath); err != nil {
@@ -80,7 +80,7 @@ Examples:
 		}
 		signingKeys, signingErr := supplychain.PrepareSigning(recordedAlgorithm)
 		if signingErr != nil {
-			fmt.Println("Error:", signingErr)
+			internal.Errorln("Error:", signingErr)
 			os.Exit(1)
 		}
 		sbomPath, sbomBytes, sbomErr := supplychain.ReadPackageSBOM(ociPackPackagePath)
@@ -110,7 +110,7 @@ Examples:
 		fmt.Println("Package:", result.PackageName, result.PackageVersion, "("+result.Architecture+", source: "+result.ArchitectureSource+")")
 		fmt.Println("Kodpkg layer digest:", result.KodpkgDigest, "size:", result.KodpkgSize)
 		fmt.Println("OCI manifest digest:", result.ManifestDigest)
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 
@@ -130,7 +130,7 @@ Examples:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validateOCIUnpackInputs(ociUnpackInputs{PackagePath: ociUnpackPackagePath, OutputDir: ociUnpackOutputDir}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := verifyPackageForCommand(ociUnpackPackagePath); err != nil {
@@ -143,8 +143,8 @@ Examples:
 			os.Exit(1)
 		}
 		fmt.Println("Restored kodpkg to", restoredPath)
-		fmt.Println("WARNING: the extracted inner .kodpkg has no standalone signature sidecars and is not standalone verifiable or deployable under the fail-closed policy; use the .kodoci or re-sign the inner package from a trusted source.")
-		fmt.Println("Done.")
+		internal.Warnln("WARNING: the extracted inner .kodpkg has no standalone signature sidecars and is not standalone verifiable or deployable under the fail-closed policy; use the .kodoci or re-sign the inner package from a trusted source.")
+		internal.Successln("Done.")
 	},
 }
 
@@ -172,7 +172,7 @@ Examples:
 			ArgCount:       len(args),
 			RegistryConfig: ociPushRegistryConfig,
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := verifyPackageForCommand(ociPushPackagePath); err != nil {
@@ -192,7 +192,7 @@ Examples:
 		fmt.Println("Package:", result.PackageName, result.PackageVersion, "("+result.Architecture+")")
 		fmt.Println("Kodpkg layer digest:", result.KodpkgDigest, "size:", result.KodpkgSize)
 		fmt.Println("OCI manifest digest:", result.ManifestDigest)
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 
@@ -221,7 +221,7 @@ Examples:
 			OutputPath:     ociPullOutputPath,
 			RegistryConfig: ociPullRegistryConfig,
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		result, err := internal.PullOCIKodoci(args[0], ociPullOutputPath, internal.OCIRegistryOptions{
@@ -238,7 +238,7 @@ Examples:
 		fmt.Println("Package:", result.PackageName, result.PackageVersion, "("+result.Architecture+")")
 		fmt.Println("Kodpkg layer digest:", result.KodpkgDigest, "size:", result.KodpkgSize)
 		fmt.Println("OCI manifest digest:", result.ManifestDigest)
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 
@@ -258,7 +258,7 @@ Examples:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validateOCIInspectInputs(ociInspectInputs{PackagePath: ociInspectPackagePath}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := verifyPackageForCommand(ociInspectPackagePath); err != nil {

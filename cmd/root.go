@@ -21,7 +21,11 @@ var rootCmd = &cobra.Command{
 	Use:   "kod",
 	Short: "The Kubernetes Offline Deployment (kod) tool",
 	Long: `The Kubernetes Offline Deployment (kod) tool helps you package and
-deploy helm charts and helmfile configurations into offline, air-gapped environments.`,
+deploy helm charts and helmfile configurations into offline, air-gapped environments.
+
+Human-readable terminal output uses colour and emoji when stdout is a terminal.
+Set NO_COLOR to disable colour, KOD_NO_EMOJI to disable emoji, or KOD_PLAIN to
+disable both. Non-interactive, --ci and --output-commands-only output is plain.`,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	// Run: func(cmd *cobra.Command, args []string) { },

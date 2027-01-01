@@ -45,7 +45,7 @@ Wildcard binds are rejected and non-loopback listen addresses require --htpasswd
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if deployZotPackage == "" {
-			fmt.Println("Error: --package is required")
+			internal.Errorln("Error: --package is required")
 			os.Exit(1)
 		}
 		err := internal.DeployZotWithTrustAnchor(context.Background(), deployZotPackage, internal.ZotDeployOptions{
@@ -64,7 +64,7 @@ Wildcard binds are rejected and non-loopback listen addresses require --htpasswd
 			Upgrade:        deployZotUpgrade,
 		}, trustAnchorPath, os.Stdout, os.Stderr)
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Zot deployed from:", deployZotPackage)

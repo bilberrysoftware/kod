@@ -45,7 +45,7 @@ scheme.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		signingKeys, signingErr := supplychain.PrepareSigning(packageToolsSignatureAlgorithm)
 		if signingErr != nil {
-			fmt.Println("Error:", signingErr)
+			internal.Errorln("Error:", signingErr)
 			os.Exit(1)
 		}
 		opts := internal.ToolsPackageOptions{
@@ -61,7 +61,7 @@ scheme.`,
 		}
 		result, err := internal.PackageTools(context.Background(), opts)
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Packaged tools archive:", result.OutputPath)

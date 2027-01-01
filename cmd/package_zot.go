@@ -40,7 +40,7 @@ signing scheme.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		signingKeys, signingErr := supplychain.PrepareSigning(packageZotSignatureAlgorithm)
 		if signingErr != nil {
-			fmt.Println("Error:", signingErr)
+			internal.Errorln("Error:", signingErr)
 			os.Exit(1)
 		}
 		result, err := internal.PackageZot(context.Background(), internal.ZotPackageOptions{
@@ -54,7 +54,7 @@ signing scheme.`,
 			SigningKeys:        signingKeys,
 		})
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Packaged Zot archive:", result.OutputPath)

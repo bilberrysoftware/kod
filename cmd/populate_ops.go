@@ -217,7 +217,7 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 			if strict {
 				return result, fmt.Errorf("container archive is missing: %s", ctrPath)
 			}
-			fmt.Println("WARNING: Container archive doesn't exist. Skipping copy of this archive. Archive path:", ctrPath)
+			internal.Warnln("WARNING: Container archive doesn't exist. Skipping copy of this archive. Archive path:", ctrPath)
 			continue
 		}
 		if isVerifiedPackage {
@@ -245,7 +245,7 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 		skopeoExec := exec.Command("skopeo", "copy", "docker-archive:"+ctrPath, "docker://"+finalPath, "--retry-times", "5")
 		fmt.Println("Executing", skopeoExec.String())
 		var skopeoOutput internal.SaveOutput
-		skopeoOutput.Prefix = "  \xF0\x9F\x9A\xA2 "
+		skopeoOutput.Prefix = internal.DecoratedEmojiPrefix("  ", "🚢", " ")
 		skopeoExec.Stdin = os.Stdin
 		skopeoExec.Stdout = &skopeoOutput
 		skopeoExec.Stderr = os.Stderr

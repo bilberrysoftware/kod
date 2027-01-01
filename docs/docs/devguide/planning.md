@@ -14,11 +14,11 @@ first.
 ### v0.6.0 release - Ease of use enhancements, and OCI source and target repository support
 
 - [ ] Some basic usability fixes
-    - [ ] Add colour terminal and emoji support to the output in the terminal
-    - [ ] Add --cleanup flag to package and deploy to clean up temporary folder after all operations (except unpack)
-    - [ ] Add --sanitise flag to remove the internal container registry names from the helm charts and hints files, and generate our own
-    - [ ] Add support for local .tgz helm chart archives for `package -c`
-    - [ ] Make `--resolve-latest-tag` enabled by default, but warn when we apply this rule to a container image (some helm chart publishers will keep using 'latest' so they don't have to modify the helm chart repo on each container release)
+    - [X] Done 1 Jan 2027 — Add colour terminal and emoji support to the output in the terminal (interactive TTY only; `NO_COLOR`, `KOD_NO_EMOJI`, `KOD_PLAIN` disable paths)
+    - [X] Done 1 Jan 2027 — Add --cleanup flag to package and deploy to clean up temporary folder after all operations (except unpack)
+    - [X] Done 1 Jan 2027 — Add --sanitise flag to remove the internal container registry names from the helm charts and hints files, and generate our own
+    - [X] Done 1 Jan 2027 — Add support for local .tgz helm chart archives for `package -c` (already delivered in 0.5.0)
+    - [X] Done 1 Jan 2027 — Make `--resolve-latest-tag` enabled by default, but warn when we apply this rule to a container image; add `--no-resolve-latest-tag` opt-out
 - [ ] kodinfo file support
     - [ ] Support `package -c` pointing to an external (https, github repo) or local (file) .kodinfo file - provided by chart vendors or helmfile creators to provide hints and pointers to helm charts and additional values files so we don't have to do this in our project ourselves
         - Note: Maintain the old file-system based functionality so that we continue to support non-OCI registries or target environments

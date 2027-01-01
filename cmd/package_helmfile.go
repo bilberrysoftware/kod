@@ -38,6 +38,7 @@ type helmfilePackageResult struct {
 	Version     string
 	Charts      []types.HelmfileChart
 	Releases    []types.HelmfileRelease
+	TempPath    string
 }
 
 func sanitiseHelmfilePackageName(path string) string {
@@ -309,7 +310,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		ctrFile := filepath.Join(cf, ctr.Repository, ctr.Tag+".tar")
 		if _, err := os.Stat(ctrFile); err == nil {
 			if policyErr := internal.ValidateContainerTagPolicyWithOptions(sourceRegistry+"/"+ctr.Repository, ctr.Tag, ctr.Digest, "", internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
-				fmt.Println("Error:", policyErr)
+				internal.Errorln("Error:", policyErr)
 				os.Exit(1)
 			}
 			containerList.Containers[idx] = ctr
@@ -355,7 +356,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			} else {
 				fmt.Println("Error inspecting container image", imagePath, err, "details:", strings.TrimSpace(inspectErrBuffer.String()+" "+retryErr.String()))
 				if internal.IsWrongArchitectureMessage(inspectErrBuffer.String() + " " + retryErr.String()) {
-					fmt.Println("WARNING: container image", imagePath, "does not support target platform", targetOS+"/"+targetArch, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+					internal.Warnln("WARNING: container image", imagePath, "does not support target platform", targetOS+"/"+targetArch, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 					continue
 				}
 				os.Exit(1)
@@ -385,13 +386,13 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		}
 		imageRefForArch := srcRef + ":" + ctr.Tag
 		if archErr := internal.ValidateTargetImageArchitecture(imageRefForArch, inspectData.OS, inspectData.Architecture, targetOS, targetArch); archErr != nil {
-			fmt.Println("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+			internal.Warnln("WARNING:", archErr.Error(), "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 			continue
 		}
 		declaredDigest := strings.TrimSpace(ctr.Digest)
 		suggestedTag := internal.SuggestedPinnedContainerTagFromInspect(ctr.Tag, inspectData)
 		if policyErr := internal.ValidateContainerTagPolicyWithOptions(imageRefForArch, ctr.Tag, declaredDigest, suggestedTag, internal.LatestTagPolicy{AllowLatest: packageAllowLatestTag, ResolveLatest: packageResolveLatestTag}); policyErr != nil {
-			fmt.Println("Error:", policyErr)
+			internal.Errorln("Error:", policyErr)
 			os.Exit(1)
 		}
 		ctr.Digest = inspectData.Digest
@@ -418,7 +419,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 				Message:   fmt.Sprintf("Container image copy failed for %q: %v", imageRefForArch, err),
 				Detail:    copyOutput.String(),
 			})
-			fmt.Println("WARNING: continuing package creation without container", imageRefForArch)
+			internal.Warnln("WARNING: continuing package creation without container", imageRefForArch)
 			continue
 		}
 		containerList.Containers[idx] = ctr
@@ -473,6 +474,7 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	result.PackageName = packageName
 	result.Version = packageVersion
 	tempPath := filepath.Join(os.TempDir(), "kod-package-"+packageName+"-"+packageVersion)
+	result.TempPath = tempPath
 	if err := os.RemoveAll(tempPath); err != nil {
 		return result, err
 	}
@@ -634,6 +636,13 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 		return result, fmt.Errorf("error synchronising hints files with packaged containers: %w", err)
 	}
 
+	var sanitiseMap map[string]string
+	if packageSanitise {
+		sanitiseMap = buildSanitiseRegistryMap(collectSanitiseRegistries(allContainers.Containers, skippedContainers))
+		allContainers.Containers = neutraliseContainerRegistries(allContainers.Containers, sanitiseMap)
+		skippedContainers = neutraliseSkippedRegistries(skippedContainers, sanitiseMap)
+	}
+
 	helmfileMeta := &types.HelmfilePackage{
 		File:     originalRelPath,
 		Charts:   charts,
@@ -691,6 +700,12 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	if err := internal.DereferenceSymlinks(tempPath); err != nil {
 		return result, fmt.Errorf("error materialising package symlinks: %w", err)
 	}
+	if packageSanitise {
+		if err := applySanitiseToPackage(tempPath, sanitiseMap); err != nil {
+			return result, fmt.Errorf("error sanitising package registries: %w", err)
+		}
+		internal.Infoln(fmt.Sprintf("Sanitised %d container registry name(s) in the package.", len(sanitiseMap)))
+	}
 	sbomComponents := sbomComponentsForHelmfileCharts(charts)
 	sbomComponents = append(sbomComponents, sbomComponentsForContainers(pkgDef.Containers)...)
 	sbomPath, sbomBytes, err := writePackageSBOM(tempPath, packageName, packageVersion, "helmfile", targetOS+"-"+targetArch, "package", keys.Scheme, sbomComponents, []string{"supplier", "licence"})
@@ -719,8 +734,11 @@ func packageHelmfileWithSigning(helmfilePath string, stateValuesFiles []string, 
 	result.Charts = charts
 	result.Releases = releaseResults
 	if len(warnings) > 0 {
-		fmt.Println("WARNING: Kod package archive was created with compliance warnings. See this file for details:", warnPath)
+		internal.Warnln("WARNING: Kod package archive was created with compliance warnings. See this file for details:", warnPath)
 	}
-	fmt.Println("Package written to", packagePath)
+	internal.Successln("Package written to", packagePath)
+	if packageCleanup {
+		cleanupTempPaths([]string{tempPath})
+	}
 	return result, nil
 }

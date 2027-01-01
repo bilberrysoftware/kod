@@ -55,7 +55,7 @@ Package the generated file with 'kod package --namespaces kod-namespaces.yaml'.`
   kod generate namespaces -n myapp -n backend --istio`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := writeGeneratedNamespaces(".", generateNamespaceNames, generateNamespacesIstio); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Written", types.KodNamespacesFileName)

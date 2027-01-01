@@ -138,12 +138,12 @@ func finaliseContainerDigestsWithOptions(tempPath string, containers []types.Con
 					}
 					archivePath = newPath
 				}
-				fmt.Printf("Resolved latest image %s:%s to verified alias tag %s (%s)\n", repoRef, oldTag, aliasResult.Alias, sourceInfo.SourceManifestDigest)
+				internal.Warnln(fmt.Sprintf("WARNING: resolved latest-tag image %s:%s to verified alias tag %s (%s); pass --no-resolve-latest-tag to disable default latest-tag resolution", repoRef, oldTag, aliasResult.Alias, sourceInfo.SourceManifestDigest))
 			} else if !opts.AllowLatest {
-				return nil, nil, fmt.Errorf("container image %s:%s uses latest but no verified non-latest alias tag matches selected manifest digest %s; pin a specific tag or digest, or pass --allow-latest-tag to leave it as latest (use --resolve-latest-tag with --allow-latest-tag when only some images have aliases)", repoRef, ctr.Tag, sourceInfo.SourceManifestDigest)
+				return nil, nil, fmt.Errorf("container image %s:%s uses latest but no verified non-latest alias tag matches selected manifest digest %s; pin a specific tag or digest, pass --allow-latest-tag to leave it as latest (use --resolve-latest-tag with --allow-latest-tag when only some images have aliases), or pass --no-resolve-latest-tag to reject latest tags instead of resolving them", repoRef, ctr.Tag, sourceInfo.SourceManifestDigest)
 			} else {
 				ctr.LatestResolution = "allow-latest-unresolved"
-				fmt.Printf("WARNING: container image %s:%s has no verified non-latest alias tag for digest %s; leaving latest under --allow-latest-tag\n", repoRef, ctr.Tag, sourceInfo.SourceManifestDigest)
+				internal.Warnln(fmt.Sprintf("WARNING: container image %s:%s has no verified non-latest alias tag for digest %s; leaving latest under --allow-latest-tag", repoRef, ctr.Tag, sourceInfo.SourceManifestDigest))
 			}
 		} else if opts.AllowLatest && internal.IsLatestContainerTag(ctr.Tag) && ctr.LatestResolution == "" {
 			ctr.LatestResolution = "allow-latest"

@@ -80,12 +80,12 @@ Examples:
 			ProjectFolder: populateProjectFolder,
 			OutputPath:    populateOutputPath,
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		signingKeys, signingErr := supplychain.PrepareSigning(populateSignatureAlgorithm)
 		if signingErr != nil {
-			fmt.Println("Error:", signingErr)
+			internal.Errorln("Error:", signingErr)
 			os.Exit(1)
 		}
 		if !internal.CommandExists("skopeo") {
@@ -93,7 +93,7 @@ Examples:
 			os.Exit(1)
 		}
 		if _, loginErr := checkSkopeoLogin(populateRegistryUrl); loginErr != nil {
-			fmt.Println("Error:", loginErr)
+			internal.Errorln("Error:", loginErr)
 			os.Exit(1)
 		}
 		if strings.TrimSpace(populateProjectFolder) == "" {
@@ -149,30 +149,30 @@ Examples:
 
 		kodPackage, hints, err := loadPackageAndHints(tmpFolder)
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := validateRequiredContainerArchives(tmpFolder, kodPackage.Containers); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := validateContainerTagList(kodPackage.Containers, !populateNoDigests, populateAllowLatestTag); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		packageArch, archErr := internal.NormalizeArchitecture(kodPackage.Arch)
 		if archErr != nil {
-			fmt.Println("Error: package has invalid architecture:", archErr)
+			internal.Errorln("Error: package has invalid architecture:", archErr)
 			os.Exit(1)
 		}
 		if packageArch == "multi" {
-			fmt.Println("Error: package architecture \"multi\" is not a single target architecture")
+			internal.Errorln("Error: package architecture \"multi\" is not a single target architecture")
 			os.Exit(1)
 		}
 		targetOS := runtime.GOOS
 		if suffixOS, suffixArch, ok := internal.ParsePlatformSuffix(filepath.Base(absInput)); ok {
 			if suffixArch != packageArch {
-				fmt.Println("Error: input filename records architecture", suffixArch, "but package metadata arch is", packageArch)
+				internal.Errorln("Error: input filename records architecture", suffixArch, "but package metadata arch is", packageArch)
 				os.Exit(1)
 			}
 			targetOS = suffixOS
@@ -397,7 +397,7 @@ Examples:
 		fmt.Println("App archive written to", absOutputPath)
 		fmt.Println("Package:", kodPackage.Name, kodPackage.Version, "(source format:", sourceFormatVersion+")")
 		fmt.Println("Registry:", registryHost+"/"+projectPath)
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 

@@ -29,12 +29,12 @@ rejected.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if unpackToolsPackage == "" {
-			fmt.Println("Error: --package is required")
+			internal.Errorln("Error: --package is required")
 			os.Exit(1)
 		}
 		dest, err := internal.UnpackToolsWithTrustAnchor(unpackToolsPackage, unpackToolsOutput, trustAnchorPath)
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Unpacked tools archive to:", dest)

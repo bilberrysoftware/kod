@@ -33,7 +33,7 @@ func executeHelmfileDeployment(tmpFolder string, kodPackage types.Package, chart
 	}
 	if createSecret {
 		if len(additionalImagePullSecrets) == 0 {
-			fmt.Println("WARNING: Skipping secret creation as no -s secret option was provided as the name")
+			internal.Warnln("WARNING: Skipping secret creation as no -s secret option was provided as the name")
 		} else if err := createHelmfileNamespacesAndSecrets(kodPackage, additionalImagePullSecrets); err != nil {
 			return err
 		}
@@ -45,7 +45,7 @@ func executeHelmfileDeployment(tmpFolder string, kodPackage types.Package, chart
 	if cleanup {
 		fmt.Println("Cleaning up temporary folder", tmpFolder)
 		if err := os.RemoveAll(tmpFolder); err != nil {
-			fmt.Println("WARNING: Error deleting temporary folder for deployment. Folder:", tmpFolder, "Error:", err)
+			internal.Warnln("WARNING: Error deleting temporary folder for deployment. Folder:", tmpFolder, "Error:", err)
 		}
 	}
 	return nil

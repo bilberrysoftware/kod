@@ -41,14 +41,14 @@ external tools archives are reported as not Kod-signed.`,
   kod verify -p /tmp/kod-demo-1.0.0-linux-amd64.kodapp --trust-anchor ./kod-trust-anchor.yaml`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if strings.TrimSpace(verifyPackagePath) == "" {
-			fmt.Println("Error: -p/--package is required")
+			internal.Errorln("Error: -p/--package is required")
 			os.Exit(1)
 		}
 		lower := strings.ToLower(strings.TrimSpace(verifyPackagePath))
 		if strings.HasSuffix(lower, ".tar.xz") || strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".tgz") || strings.HasSuffix(lower, ".tar") {
 			toolResult, err := internal.VerifyToolArchiveAuto(verifyPackagePath, trustAnchorPath)
 			if err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if toolResult.GenericExternal {
@@ -69,12 +69,12 @@ external tools archives are reported as not Kod-signed.`,
 				fmt.Println("Signer identity:", toolResult.Signer.Identity)
 				fmt.Println("Signature tier:", toolResult.Signer.Tier)
 			}
-			fmt.Println("Done.")
+			internal.Successln("Done.")
 			return
 		}
 		result, err := supplychain.VerifyArchive(verifyPackagePath, supplychain.VerifyOptions{TrustAnchorPath: trustAnchorPath})
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Verified package:", verifyPackagePath)
@@ -101,7 +101,7 @@ external tools archives are reported as not Kod-signed.`,
 		if result.SBOMSubjectPath != "" {
 			fmt.Println("SBOM subject:", result.SBOMSubjectPath)
 		}
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 

@@ -44,8 +44,12 @@ exit 0
 
 func TestResolveLatestTagFlagRegisteredSeparateAndCombinable(t *testing.T) {
 	resolveFlag := packageCmd.Flags().Lookup("resolve-latest-tag")
-	if resolveFlag == nil || resolveFlag.DefValue != "false" {
-		t.Fatalf("package --resolve-latest-tag flag missing or default not false: %#v", resolveFlag)
+	if resolveFlag == nil || resolveFlag.DefValue != "true" {
+		t.Fatalf("package --resolve-latest-tag flag missing or default not true: %#v", resolveFlag)
+	}
+	noResolveFlag := packageCmd.Flags().Lookup("no-resolve-latest-tag")
+	if noResolveFlag == nil || noResolveFlag.DefValue != "false" {
+		t.Fatalf("package --no-resolve-latest-tag flag missing or default not false: %#v", noResolveFlag)
 	}
 	allowFlag := packageCmd.Flags().Lookup("allow-latest-tag")
 	if allowFlag == nil || allowFlag.DefValue != "false" {
@@ -62,12 +66,52 @@ func TestResolveLatestTagFlagRegisteredSeparateAndCombinable(t *testing.T) {
 		if cmd.has("resolve-latest-tag") {
 			t.Fatalf("%s must not register --resolve-latest-tag", cmd.name)
 		}
+		if cmd.has("no-resolve-latest-tag") {
+			t.Fatalf("%s must not register --no-resolve-latest-tag", cmd.name)
+		}
 	}
 	// Both flags can be parsed together; there is no mutual-exclusion check.
 	if err := packageCmd.Flags().Parse([]string{"--allow-latest-tag", "--resolve-latest-tag"}); err != nil {
 		t.Fatalf("separate flags should be combinable: %v", err)
 	}
 	packageAllowLatestTag, packageResolveLatestTag = false, false
+	packageNoResolveLatestTag = false
+}
+
+func TestEffectiveResolveLatestTagPrecedence(t *testing.T) {
+	cases := []struct {
+		name             string
+		resolveChanged   bool
+		resolveValue     bool
+		noResolveChanged bool
+		noResolveValue   bool
+		want             bool
+		wantErr          bool
+	}{
+		{name: "default enabled", want: true},
+		{name: "no-resolve disables", noResolveChanged: true, noResolveValue: true, want: false},
+		{name: "resolve false disables", resolveChanged: true, resolveValue: false, want: false},
+		{name: "resolve true explicitly", resolveChanged: true, resolveValue: true, want: true},
+		{name: "conflict when both explicit positive", resolveChanged: true, resolveValue: true, noResolveChanged: true, noResolveValue: true, wantErr: true},
+		{name: "resolve false with no-resolve is consistent", resolveChanged: true, resolveValue: false, noResolveChanged: true, noResolveValue: true, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := effectiveResolveLatestTag(tc.resolveChanged, tc.resolveValue, tc.noResolveChanged, tc.noResolveValue)
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "cannot be used together") {
+					t.Fatalf("expected conflict error, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("effectiveResolveLatestTag() = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestFinaliseLatestTagAliasModes(t *testing.T) {

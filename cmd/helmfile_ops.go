@@ -207,7 +207,7 @@ func runHelmfileSync(statePath string, deployValuesFiles []string) error {
 	cmd := exec.Command("helmfile", args...)
 	fmt.Println("Executing", cmd.String())
 	var output internal.SaveOutput
-	output.Prefix = "  \xF0\x9F\x8C\x90 "
+	output.Prefix = internal.DecoratedEmojiPrefix("  ", "🌐", " ")
 	var stderr bytes.Buffer
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = &output

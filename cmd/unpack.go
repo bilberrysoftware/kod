@@ -28,7 +28,7 @@ Unpack always recreates the temporary folder, even if it already exists.
 This is useful if you think the deploy command has not completely unpacked the package before installation.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validateUnpackInputs(packagePath); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := verifyPackageForCommand(packagePath); err != nil {
@@ -50,7 +50,7 @@ This is useful if you think the deploy command has not completely unpacked the p
 			os.Exit(1)
 		}
 		fmt.Println("Completing unpack into:", tmpFolder)
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 

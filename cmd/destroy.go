@@ -73,7 +73,7 @@ is performed.`,
 			NamespaceSet:   cmd.Flags().Changed("namespace"),
 			ValuesFiles:    destroyValuesFiles,
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := verifyPackageForCommand(destroyPackagePath); err != nil {
@@ -91,14 +91,14 @@ is performed.`,
 			defer cleanup()
 		}
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		if err := destroyPackage(tmpFolder, kodPackage, destroyDeploymentName, destroyNamespace, cmd.Flags().Changed("namespace"), destroyValuesFiles); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 

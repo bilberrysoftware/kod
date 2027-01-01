@@ -128,12 +128,12 @@ Examples:
 			TargetArch:                 deployTargetArch,
 			TargetArchSet:              cmd.Flags().Changed("arch"),
 		}); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		targetOS, targetArch, targetErr := internal.ResolveTargetPlatform(deployTargetOS, deployTargetArch, cmd.Flags().Changed("os"), cmd.Flags().Changed("arch"))
 		if targetErr != nil {
-			fmt.Println("Error:", targetErr)
+			internal.Errorln("Error:", targetErr)
 			os.Exit(1)
 		}
 
@@ -161,7 +161,7 @@ Examples:
 			}
 			loginUser, loginErr := checkSkopeoLogin(registryUrl)
 			if loginErr != nil {
-				fmt.Println("Error:", loginErr)
+				internal.Errorln("Error:", loginErr)
 				os.Exit(1)
 			}
 			if loginUser != "" {
@@ -172,7 +172,7 @@ Examples:
 		}
 		if !skipInstall {
 			if nsErr := internal.EnsureNamespaceExistsOrCreatable(targetNamespace); nsErr != nil {
-				fmt.Println("Error:", nsErr)
+				internal.Errorln("Error:", nsErr)
 				os.Exit(1)
 			}
 		}
@@ -203,16 +203,16 @@ Examples:
 			}
 			tmpFolder = appResult.RootFolder
 			if flagErr := validateKodAppDeployFlags(appResult.Metadata, cmd.Flags().Changed("registry"), registryUrl, cmd.Flags().Changed("project"), projectFolder, noDigests); flagErr != nil {
-				fmt.Println("Error:", flagErr)
+				internal.Errorln("Error:", flagErr)
 				os.Exit(1)
 			}
 			kodPackage, hints, err = loadPackageAndHints(tmpFolder)
 			if err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if kodPackage.Type != "helmfile" && strings.TrimSpace(deploymentName) == "" {
-				fmt.Println("Error: -d/--deployment is required for helm packages")
+				internal.Errorln("Error: -d/--deployment is required for helm packages")
 				os.Exit(1)
 			}
 			if err := internal.ValidateKodAppMetadataAgainstPackage(&appResult.Metadata, &kodPackage); err != nil {
@@ -224,46 +224,46 @@ Examples:
 				os.Exit(1)
 			}
 			if err := verifyKodappTargetDigests(appResult.Local); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if err := internal.ValidateDeployPlatform(kodPackage.Arch, packagePath, targetOS, targetArch); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if err := internal.ValidateDeployPlatform(kodPackage.Arch, appResult.Metadata.Package.Filename, targetOS, targetArch); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if err := validateLocalOverlayContainerTags(appResult.Local, !noDigests, deployAllowLatestTag); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if kodPackage.Type == "helmfile" {
 				if err := validateHelmfileDeployFlags(cmd.Flags().Changed("namespace"), deploymentName); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
 				if err := internal.CheckHelmfileVersion(); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
 				if !skipInstall {
 					if err := applyDeployNamespaces(tmpFolder, kodPackage, deploymentName); err != nil {
-						fmt.Println("Error:", err)
+						internal.Errorln("Error:", err)
 						os.Exit(1)
 					}
 				}
 				if err := deployHelmfileFromKodapp(tmpFolder, kodPackage, filepath.Join(tmpFolder, appResult.Metadata.Values.File), additionalImagePullSecrets, valuesFiles, createSecret, skipInstall, cleanup, cmd.Flags().Changed("namespace"), deploymentName); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
-				fmt.Println("Done.")
+				internal.Successln("Done.")
 				return
 			}
 			if !skipInstall {
 				if err := applyDeployNamespaces(tmpFolder, kodPackage, deploymentName); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
 			}
@@ -297,42 +297,42 @@ Examples:
 
 			kodPackage, hints, err = loadPackageAndHints(tmpFolder)
 			if err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if kodPackage.Type != "helmfile" && strings.TrimSpace(deploymentName) == "" {
-				fmt.Println("Error: -d/--deployment is required for helm packages")
+				internal.Errorln("Error: -d/--deployment is required for helm packages")
 				os.Exit(1)
 			}
 			if err := internal.ValidateDeployPlatform(kodPackage.Arch, packagePath, targetOS, targetArch); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if err := internal.ValidateDeployPlatform(kodPackage.Arch, resolvedPackagePath, targetOS, targetArch); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if err := validateContainerTagList(kodPackage.Containers, !noDigests, deployAllowLatestTag); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if err := validateRequiredContainerArchives(tmpFolder, kodPackage.Containers); err != nil {
-				fmt.Println("Error:", err)
+				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
 			if kodPackage.Type == "helmfile" {
 				if err := validateHelmfileDeployFlags(cmd.Flags().Changed("namespace"), deploymentName); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
 				if err := internal.CheckHelmfileVersion(); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
 			}
 			if !skipInstall {
 				if err := applyDeployNamespaces(tmpFolder, kodPackage, deploymentName); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
 			}
@@ -344,15 +344,15 @@ Examples:
 			containerFileMap := populateResult.ContainerFileMap
 			fallbackTagPaths := populateResult.FallbackTagPaths
 			if verifyErr := verifyPopulatedTargets(populateResult, kodPackage); verifyErr != nil {
-				fmt.Println("Error:", verifyErr)
+				internal.Errorln("Error:", verifyErr)
 				os.Exit(1)
 			}
 			if kodPackage.Type == "helmfile" {
 				if err := deployHelmfileFromPackage(tmpFolder, kodPackage, hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, valuesFiles, noDigests, createSecret, skipInstall, cleanup, cmd.Flags().Changed("namespace"), deploymentName); err != nil {
-					fmt.Println("Error:", err)
+					internal.Errorln("Error:", err)
 					os.Exit(1)
 				}
-				fmt.Println("Done.")
+				internal.Successln("Done.")
 				return
 			}
 			valuesFile := generateDeploymentValues(hints, containerFileMap, fallbackTagPaths, additionalImagePullSecrets, noDigests)
@@ -372,7 +372,7 @@ Examples:
 				fmt.Println("Cleaning up temporary folder", tmpFolder)
 				err = os.RemoveAll(tmpFolder)
 				if err != nil {
-					fmt.Println("WARNING: Error deleting temporary folder for deployment. Folder:", tmpFolder, "Error:", err)
+					internal.Warnln("WARNING: Error deleting temporary folder for deployment. Folder:", tmpFolder, "Error:", err)
 					//os.Exit(1)
 				}
 			}
@@ -380,7 +380,7 @@ Examples:
 				appInputCleanup()
 				appInputCleanup = nil
 			}
-			fmt.Println("Done.")
+			internal.Successln("Done.")
 			os.Exit(0)
 		}
 
@@ -422,7 +422,7 @@ Examples:
 			helmExec := exec.Command("helm", cmdArgs...)
 			fmt.Println("Executing", helmExec.String())
 			var helmOutput internal.SaveOutput
-			helmOutput.Prefix = "  \xF0\x9F\x8C\x90 "
+			helmOutput.Prefix = internal.DecoratedEmojiPrefix("  ", "🌐", " ")
 			helmExec.Stdin = os.Stdin
 			helmExec.Stdout = &helmOutput
 			helmExec.Stderr = os.Stderr
@@ -444,15 +444,15 @@ Examples:
 			go func() {
 				defer wg.Done()
 				if 0 == len(additionalImagePullSecrets) {
-					fmt.Println("WARNING: Skipping secret creation as no -s secret option was provided as the name")
+					internal.Warnln("WARNING: Skipping secret creation as no -s secret option was provided as the name")
 				} else {
 					// Wait for namespace to exist
 					exists, err := internal.WaitForNamespaceToExist(targetNamespace, 5, 12)
 					if err != nil {
-						fmt.Println("WARNING: Error checking if namespace exists. Assuming it exists anyway...")
+						internal.Warnln("WARNING: Error checking if namespace exists. Assuming it exists anyway...")
 					}
 					if !exists {
-						fmt.Println("WARNING: Timeout exceeded waiting for namespace to exist (60 seconds). Secret creation may fail. Namespace:", targetNamespace)
+						internal.Warnln("WARNING: Timeout exceeded waiting for namespace to exist (60 seconds). Secret creation may fail. Namespace:", targetNamespace)
 					}
 					err = internal.CreateSecretFromDockerJsonInHomeLocation(targetNamespace, additionalImagePullSecrets[0])
 					if err != nil {
@@ -469,11 +469,11 @@ Examples:
 			fmt.Println("Cleaning up temporary folder", tmpFolder)
 			err = os.RemoveAll(tmpFolder)
 			if err != nil {
-				fmt.Println("WARNING: Error deleting temporary folder for deployment. Folder:", tmpFolder, "Error:", err)
+				internal.Warnln("WARNING: Error deleting temporary folder for deployment. Folder:", tmpFolder, "Error:", err)
 				//os.Exit(1)
 			}
 		}
-		fmt.Println("Done.")
+		internal.Successln("Done.")
 	},
 }
 

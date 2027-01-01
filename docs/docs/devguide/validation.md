@@ -22,8 +22,11 @@ unchanged.
 | `package` | `--namespaces` | no | none | Existing regular file; parsed and validated strictly as `kod-namespaces` before packaging; original bytes are embedded unchanged |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
-| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the selected platform manifest digest where the chart supports it; default rejects them; not renamed or removed |
-| `package` | `--resolve-latest-tag` | no | `false` | Bool; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same selected platform manifest digest (longest tag, then lexicographic ascending); combinable with `--allow-latest-tag`; resolve-only fails if no alias exists; default rejects latest |
+| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the selected platform manifest digest where the chart supports it; combinable with `--resolve-latest-tag`; not renamed or removed |
+| `package` | `--resolve-latest-tag` | no | `true` | Bool; enabled by default; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same selected platform manifest digest (longest tag, then lexicographic ascending) and warns when resolved; combinable with `--allow-latest-tag`; fails if no alias exists unless `--allow-latest-tag` is also set |
+| `package` | `--no-resolve-latest-tag` | no | `false` | Bool; disables the default resolution and restores rejection of latest-tag images unless `--allow-latest-tag` is also set; conflicts with an explicit `--resolve-latest-tag` |
+| `package` | `--cleanup` | no | `false` | Bool; removes the temporary package working folder(s) created by this run after successful package creation; final package outputs, source charts and values files are preserved |
+| `package` | `--sanitise` | no | `false` | Bool; neutralises every non-empty container registry hostname with a deterministic `kod-registry-<n>.invalid` name across packaged chart text files, hints, container archive paths, package metadata and SBOM before signing; cannot be combined with `-H/--hide-registries`; the mapping is not printed or stored |
 | `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
 | `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
 | `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
@@ -164,19 +167,25 @@ rewritten for offline use and never scans `charts/` for installable releases.
 
 ## No-latest-tag policy
 
-`--allow-latest-tag` and `--resolve-latest-tag` are separate, combinable
-`kod package` flags. They are used as follows:-
+`--resolve-latest-tag` is enabled by default on `kod package`.
+`--no-resolve-latest-tag` disables it; combining both explicit positives is an
+error. `--allow-latest-tag` remains separate and combinable:
 
-- Neither flag: latest/absent/fallback latest rejected.
+- Default (`--resolve-latest-tag` enabled, no `--allow-latest-tag`): resolve each
+  latest/absent/fallback latest image to a verified non-latest alias tag with the
+  same selected platform manifest digest, warn when resolved, and fail with
+  advice if no alias exists.
 - `--allow-latest-tag` alone: keep `latest`, always resolve the selected platform
-manifest digest and use it where a digest path exists; do not search aliases.
-- `--resolve-latest-tag` alone: require a verified non-latest alias tag pointing
-at the same selected manifest digest and use it (never `latest`); fail with
-advice if none exists.
-- Both flags: use aliases where present and leave images
-without aliases as `latest` under allow. Both flags always resolve the digest;
-only populate/deploy `--no-digests` suppresses digest rendering, and alias tags
-still render.
+  manifest digest and use it where a digest path exists; do not search aliases.
+- `--allow-latest-tag` with resolution enabled: use aliases where present and
+  leave images without aliases as `latest` under allow.
+- `--no-resolve-latest-tag` without `--allow-latest-tag`: previous strict
+  behaviour; latest/absent/fallback latest images are rejected.
+- `--no-resolve-latest-tag` with `--allow-latest-tag`: keep `latest` with its
+  resolved digest; no alias search.
+
+All modes resolve the digest; only populate/deploy `--no-digests` suppresses
+digest rendering, and alias tags still render.
 
 Alias lookup uses `skopeo list-tags` plus per-candidate platform manifest digest
 resolution; only verified platform-mismatch/missing-manifest candidates are
@@ -187,12 +196,16 @@ tie-break. Provenance (`requestedTag`, `aliasTag`, `aliasCandidates`,
 covered by the archive sumfile/SBOM/signatures. Populate/deploy `--allow-latest-tag`
 validation remains unchanged.
 
-`package`, `populate` and `deploy` reject container images whose tag is `latest`
-(explicit or differing only by case) or whose tag is absent and resolves to
-`latest` during resolution. The error names the image and, where `skopeo inspect`
+`package` resolves latest-tag images to verified alias tags by default, and
+rejects them when `--no-resolve-latest-tag` is set without `--allow-latest-tag`.
+`populate` and `deploy` reject container images whose tag is `latest` (explicit
+or differing only by case) or whose tag is absent and resolves to `latest`
+during resolution. The error names the image and, where `skopeo inspect`
 RepoTags are available, suggests a pinned tag using the same
 `SelectContainerTagFromRepoTags`/`SelectContainerTagFromInspect` selection order
-from the image-detection work. Pass `--allow-latest-tag` on the command to override the default.
+from the image-detection work. Pass `--allow-latest-tag` on the command to keep
+latest, or `--no-resolve-latest-tag` on `package` to reject latest instead of
+resolving it.
 
 References pinned by digest (a non-empty digest, with digests enabled in values)
 are not subject to the tag ban. When `--no-digests` removes the digest from
@@ -203,12 +216,15 @@ overlay container references for `.kodapp` before Helm runs; `package` validates
 the resolved tag and suggested pinned tag before copying the image.
 
 ```sh
-# Rejected by default when the chart resolves to latest
+# Resolved by default to a verified alias tag when the chart uses latest
 kod package -c ./charts/demo
+# Same behaviour, explicit
+kod package -c ./charts/demo --resolve-latest-tag
+# Reject latest instead of resolving (restores strict behaviour)
+kod package -c ./charts/demo --no-resolve-latest-tag
 
 # Explicit overrides for packaging, populating or deploying a latest-tag image
 kod package -c ./charts/demo --allow-latest-tag
-kod package -c ./charts/demo --resolve-latest-tag
 kod package -c ./charts/demo --resolve-latest-tag --allow-latest-tag
 kod populate -p ./kod-demo-1.0.0-linux-amd64.kodpkg -r https://registry.example:5000 --allow-latest-tag
 kod deploy -p ./kod-demo-1.0.0-linux-amd64.kodapp -n demo -d demo --allow-latest-tag

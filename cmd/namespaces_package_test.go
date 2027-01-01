@@ -25,6 +25,10 @@ func saveS04PackageGlobals() func() {
 	oldNamespaces := packageNamespacesFile
 	oldOCI := packageOCI
 	oldAllowLatest := packageAllowLatestTag
+	oldResolveLatest := packageResolveLatestTag
+	oldNoResolveLatest := packageNoResolveLatestTag
+	oldCleanup := packageCleanup
+	oldSanitise := packageSanitise
 	oldOS := packageTargetOS
 	oldArch := packageTargetArch
 	oldWrongArch := packageWrongArchWarnOnly
@@ -37,11 +41,15 @@ func saveS04PackageGlobals() func() {
 		packageNamespacesFile = oldNamespaces
 		packageOCI = oldOCI
 		packageAllowLatestTag = oldAllowLatest
+		packageResolveLatestTag = oldResolveLatest
+		packageNoResolveLatestTag = oldNoResolveLatest
+		packageCleanup = oldCleanup
+		packageSanitise = oldSanitise
 		packageTargetOS = oldOS
 		packageTargetArch = oldArch
 		packageWrongArchWarnOnly = oldWrongArch
 		valuesFiles = oldValues
-		for _, name := range []string{"chart-version", "os", "arch", "oci", "namespaces", "wrong-arch-warn-only", "allow-latest-tag"} {
+		for _, name := range []string{"chart-version", "os", "arch", "oci", "namespaces", "wrong-arch-warn-only", "allow-latest-tag", "resolve-latest-tag", "no-resolve-latest-tag", "cleanup", "sanitise"} {
 			if flag := packageCmd.Flags().Lookup(name); flag != nil {
 				flag.Changed = false
 			}
@@ -50,7 +58,7 @@ func saveS04PackageGlobals() func() {
 }
 
 func resetS04PackageFlags() {
-	for _, name := range []string{"chart-version", "os", "arch", "oci", "namespaces", "wrong-arch-warn-only", "allow-latest-tag"} {
+	for _, name := range []string{"chart-version", "os", "arch", "oci", "namespaces", "wrong-arch-warn-only", "allow-latest-tag", "resolve-latest-tag", "no-resolve-latest-tag", "cleanup", "sanitise"} {
 		if flag := packageCmd.Flags().Lookup(name); flag != nil {
 			flag.Changed = false
 		}

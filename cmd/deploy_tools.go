@@ -29,11 +29,11 @@ Use --prefix to install into a directory other than /usr/local.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if deployToolsPackage == "" {
-			fmt.Println("Error: --package is required")
+			internal.Errorln("Error: --package is required")
 			os.Exit(1)
 		}
 		if err := internal.DeployToolsWithTrustAnchor(context.Background(), deployToolsPackage, deployToolsPrefix, trustAnchorPath, os.Stdout, os.Stderr); err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Tools deployed from:", deployToolsPackage)

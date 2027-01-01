@@ -28,12 +28,12 @@ duplicate entries and unsafe permissions are rejected.`,
 	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		if unpackZotPackage == "" {
-			fmt.Println("Error: --package is required")
+			internal.Errorln("Error: --package is required")
 			os.Exit(1)
 		}
 		dest, err := internal.UnpackZotWithTrustAnchor(unpackZotPackage, unpackZotOutput, trustAnchorPath)
 		if err != nil {
-			fmt.Println("Error:", err)
+			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Unpacked Zot package to:", dest)
