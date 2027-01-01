@@ -1,0 +1,585 @@
+format: kod-e2e-sequence
+formatVersion: "1"
+release: v0.6.0
+candidateBranch: feature/22-ease-of-use-oci
+candidateCommit: 6dc0bee
+frozenAt: "2027-01-01T20:15:00Z"
+registry: "https://172.16.46.71:5000"
+description: >-
+  Frozen end-of-sprint v0.6.0 sequence. Every passing chart row in
+  docs/docs/reference/validated.md at 6dc0bee, plus the documented Helmfile
+  examples. S04 failed/blocked rows are deliberately excluded from the passing
+  sequence but recorded below.
+
+# Excluded from the passing sequence, recorded for honesty and report traceability.
+excluded:
+  - id: metrics-server
+    reason: >-
+      S04 package passed but deploy readiness failed (pod 0/1 Running,
+      kod deploy --wait timed out after 300s). Not a passing chart row.
+  - id: popular-blocked-rows
+    rows: [grafana, cilium, metallb, karpenter, opentelemetry-collector, tigera-operator, vault, longhorn, rook-ceph, velero, gitlab]
+    reason: >-
+      Recorded blockers in S04; no chartfile recipe or environmental prerequisite
+      was approved, so these rows are not part of the passing v0.6.0 sequence.
+  - id: bitnami-retired
+    reason: Bitnami charts and retired charts are prohibited by the S07 anti-goals.
+  - id: s06-artifactory
+    reason: S06 (Artifactory) is deferred to v1.2.0 and is not in this sequence.
+
+entries:
+  # ---------------------------------------------------------------------------
+  # Chart cases: every passing chart row in validated.md at the frozen baseline
+  # ---------------------------------------------------------------------------
+  - id: kube-prometheus-stack
+    kind: chart
+    namespaces: [monitoring]
+    package:
+      args:
+        - "-r"
+        - "oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack"
+        - "--chart-version"
+        - "84.4.0"
+        - "-f"
+        - "chartfiles/kube-prometheus-stack/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy:
+      release: kps
+      namespace: monitoring
+      wait: true
+      timeoutSeconds: 1800
+      pullSecret: kod-zot-pull
+    verify:
+      requireAllPodsReady: true
+      timeoutSeconds: 1800
+      expectImagesFromRegistry: true
+    destroy: {release: kps, namespace: monitoring}
+    notes: >-
+      validated.md 0.2.0 row; values recipe disables the node-exporter host root
+      mount and enables Grafana persistence. Documented grafana-sc-dashboard
+      restart caveat is a chart bug, not a readiness failure.
+
+  - id: argo-cd
+    kind: chart
+    namespaces: [cd]
+    package:
+      args:
+        - "-r"
+        - "oci://ghcr.io/argoproj/argo-helm/argo-cd"
+        - "--chart-version"
+        - "9.5.2"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: myargo, namespace: cd, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: myargo, namespace: cd}
+    notes: validated.md 0.2.0 row (chart 9.5.2).
+
+  - id: cert-manager
+    kind: chart
+    namespaces: [cert-manager]
+    package:
+      args:
+        - "-r"
+        - "https://charts.jetstack.io"
+        - "-c"
+        - "cert-manager"
+        - "--chart-version"
+        - "v1.22.0"
+        - "-f"
+        - "chartfiles/cert-manager/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: mycm, namespace: cert-manager, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: mycm, namespace: cert-manager}
+    notes: >-
+      validated.md 0.2.0 row; chart v1.22.0 with chartfiles values enabling CRD
+      installation. Run before NiFiKop, which requires cert-manager CRDs.
+
+  - id: postgresql
+    kind: chart
+    namespaces: [pg]
+    package:
+      args:
+        - "-r"
+        - "https://raw.githubusercontent.com/hansehe/postgres-helm/master/helm/charts/postgres"
+        - "-c"
+        - "postgres"
+        - "--chart-version"
+        - "0.1.1"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: mypg, namespace: pg, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: mypg, namespace: pg}
+    notes: validated.md 0.2.0 row; hansehe standalone postgres chart 0.1.1.
+
+  - id: traefik
+    kind: chart
+    namespaces: [ingress]
+    package:
+      args:
+        - "-r"
+        - "https://traefik.github.io/charts"
+        - "-c"
+        - "traefik"
+        - "--chart-version"
+        - "43.4.0"
+        - "-f"
+        - "chartfiles/traefik/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: traefik, namespace: ingress, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: traefik, namespace: ingress}
+    notes: >-
+      validated.md 0.3.0 row. LoadBalancer external IP remains pending on
+      MicroK8s without MetalLB; the release and pod readiness are the gate.
+
+  - id: redis-operator
+    kind: chart
+    namespaces: [redis]
+    package:
+      args:
+        - "-r"
+        - "https://ot-container-kit.github.io/helm-charts"
+        - "-c"
+        - "redis-operator"
+        - "--chart-version"
+        - "0.28.1"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: redis-operator, namespace: redis, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: redis-operator, namespace: redis}
+    notes: validated.md 0.3.0 row (OT Redis Operator chart 0.28.1).
+
+  - id: loki
+    kind: chart
+    namespaces: [logging]
+    package:
+      args:
+        - "-r"
+        - "https://grafana-community.github.io/helm-charts"
+        - "-c"
+        - "loki"
+        - "--chart-version"
+        - "22.8.3"
+        - "-f"
+        - "chartfiles/loki/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: myloki, namespace: logging, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: myloki, namespace: logging}
+    notes: >-
+      validated.md current 0.5.0 row: chart 22.8.3 from grafana-community with
+      monolithic filesystem values recipe.
+
+  - id: keycloakx
+    kind: chart
+    namespaces: [keycloak]
+    package:
+      args:
+        - "-r"
+        - "https://codecentric.github.io/helm-charts"
+        - "-c"
+        - "keycloakx"
+        - "--chart-version"
+        - "7.4.1"
+        - "-f"
+        - "chartfiles/keycloakx/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy:
+      release: keycloakx
+      namespace: keycloak
+      wait: true
+      timeoutSeconds: 1800
+      pullSecret: kod-zot-pull
+      valuesFiles: [chartfiles/keycloakx/values.yaml]
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: keycloakx, namespace: keycloak}
+    notes: >-
+      validated.md 0.3.0 row (chart 7.4.1). Deploy-time values file is retained
+      because validated.md records passing it as well as packaging with it.
+
+  - id: prometheus
+    kind: chart
+    namespaces: [prometheus]
+    package:
+      args:
+        - "-r"
+        - "oci://ghcr.io/prometheus-community/charts/prometheus"
+        - "--chart-version"
+        - "29.4.0"
+        - "-f"
+        - "chartfiles/prometheus/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: myprom, namespace: prometheus, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: myprom, namespace: prometheus}
+    notes: validated.md 0.2.0 row (chart 29.4.0 with node-exporter values recipe).
+
+  - id: strimzi-kafka-operator
+    kind: chart
+    namespaces: [strimzi]
+    package:
+      args:
+        - "-r"
+        - "oci://quay.io/strimzi-helm/strimzi-kafka-operator"
+        - "--chart-version"
+        - "1.4.0"
+        - "-f"
+        - "chartfiles/strimzi/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: strimzi, namespace: strimzi, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: strimzi, namespace: strimzi}
+    notes: >-
+      validated.md 0.5.0 row; operator-only tier. A Kafka custom-resource
+      deployment is out of scope because rendered image-map env vars remain quay.io.
+
+  - id: nifikop
+    kind: chart
+    namespaces: [nifikop]
+    package:
+      args:
+        - "-r"
+        - "oci://ghcr.io/konpyutaika/helm-charts/nifikop"
+        - "--chart-version"
+        - "1.18.0"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: nifikop, namespace: nifikop, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: nifikop, namespace: nifikop}
+    notes: >-
+      validated.md 0.3.0 row; requires cert-manager CRDs. The cert-manager case
+      remains earlier in this sequence; retained CRDs are recorded at destroy.
+
+  - id: eck-operator
+    kind: chart
+    namespaces: [eck-operator]
+    package:
+      args:
+        - "-r"
+        - "https://helm.elastic.co"
+        - "-c"
+        - "eck-operator"
+        - "--chart-version"
+        - "3.6.0"
+        - "-f"
+        - "chartfiles/eck-operator/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: eck-operator, namespace: eck-operator, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: eck-operator, namespace: eck-operator}
+    notes: validated.md 0.3.0 row (ECK operator 3.6.0).
+
+  - id: rabbitmq
+    kind: chart
+    namespaces: [rabbitmq]
+    package:
+      args:
+        - "-r"
+        - "https://groundhog2k.github.io/helm-charts"
+        - "-c"
+        - "rabbitmq"
+        - "--chart-version"
+        - "2.3.12"
+        - "-f"
+        - "chartfiles/rabbitmq/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: rabbitmq, namespace: rabbitmq, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: rabbitmq, namespace: rabbitmq}
+    notes: validated.md 0.5.0 row (groundhog2k/rabbitmq 2.3.12).
+
+  - id: opa-gatekeeper
+    kind: chart
+    namespaces: [gatekeeper]
+    package:
+      args:
+        - "-r"
+        - "https://open-policy-agent.github.io/gatekeeper/charts"
+        - "-c"
+        - "gatekeeper"
+        - "--chart-version"
+        - "3.24.0"
+        - "-f"
+        - "chartfiles/gatekeeper/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: gatekeeper, namespace: gatekeeper, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: gatekeeper, namespace: gatekeeper}
+    notes: validated.md 0.5.0 row (chart 3.24.0 Recipe A).
+
+  - id: kyverno
+    kind: chart
+    namespaces: [kyverno]
+    package:
+      args:
+        - "-c"
+        - "chartfiles/kyverno/kyverno.kodinfo"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: kyverno, namespace: kyverno, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: kyverno, namespace: kyverno}
+    notes: >-
+      validated.md 0.5.0 row; packaged through the S02/S03 .kodinfo input using
+      values and chart-local hints that ignore disabled-subchart images.
+
+  - id: cloudnative-pg
+    kind: chart
+    namespaces: [cnpg]
+    package:
+      args:
+        - "-c"
+        - "https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.28.0/cloudnative-pg-0.28.0.tgz"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: cnpg, namespace: cnpg, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: cnpg, namespace: cnpg}
+    notes: validated.md cloudnative-pg operator chart 0.28.0.
+
+  - id: psmdb-operator
+    kind: chart
+    namespaces: [mongodb]
+    package:
+      args:
+        - "-r"
+        - "https://percona.github.io/percona-helm-charts/"
+        - "-c"
+        - "psmdb-operator"
+        - "--chart-version"
+        - "1.24.0"
+        - "-f"
+        - "chartfiles/psmdb-operator/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: psmdb-operator, namespace: mongodb, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: psmdb-operator, namespace: mongodb}
+    notes: >-
+      validated.md Percona psmdb-operator 1.24.0. Runs before psmdb-db in the
+      same namespace. SSPL image redistribution caveat recorded in validated.md.
+
+  - id: psmdb-db
+    kind: chart
+    namespaces: [mongodb]
+    package:
+      args:
+        - "-r"
+        - "https://percona.github.io/percona-helm-charts/"
+        - "-c"
+        - "psmdb-db"
+        - "--chart-version"
+        - "1.24.0"
+        - "-f"
+        - "chartfiles/psmdb-db/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: psmdb-db, namespace: mongodb, wait: true, timeoutSeconds: 2400, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 2400, expectImagesFromRegistry: true}
+    destroy: {release: psmdb-db, namespace: mongodb}
+    notes: >-
+      validated.md Percona psmdb-db 1.24.0. Multi-node result is recorded
+      honestly: the former single-node run left the config-server replica set
+      unschedulable and CR status error. The chart uses a single-member
+      replica set recipe.
+
+  - id: external-secrets
+    kind: chart
+    namespaces: [external-secrets]
+    package:
+      args:
+        - "-r"
+        - "oci://ghcr.io/external-secrets/charts/external-secrets"
+        - "--chart-version"
+        - "3.0.0"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: external-secrets, namespace: external-secrets, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: external-secrets, namespace: external-secrets}
+    notes: validated.md S04 passing row (chart 3.0.0; 3 pods ready).
+
+  - id: keda
+    kind: chart
+    namespaces: [keda]
+    package:
+      args:
+        - "-r"
+        - "https://kedacore.github.io/charts"
+        - "-c"
+        - "keda"
+        - "--chart-version"
+        - "2.21.2"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: keda, namespace: keda, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: keda, namespace: keda}
+    notes: validated.md S04 passing row (chart 2.21.2; 3 pods ready).
+
+  # ---------------------------------------------------------------------------
+  # Helmfile cases: documented examples and S05 maintained examples
+  # ---------------------------------------------------------------------------
+  - id: helmfile-getting-started
+    kind: helmfile
+    namespaces: [monitoring]
+    releases:
+      - {name: my-prometheus, namespace: monitoring}
+    prePackageCommands:
+      - ["helm", "repo", "add", "prometheus-community", "https://prometheus-community.github.io/helm-charts", "--force-update"]
+    package:
+      args:
+        - "-c"
+        - "integration-tests/e2e/helmfiles/getting-started/helmfile.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {}
+    notes: >-
+      Helmfile website Getting Started example (prometheus-community/prometheus
+      29.4.0). Upstream example does not carry chartfiles/prometheus node-exporter
+      values; a pod-readiness failure is a genuine recorded result, not a skip.
+
+  - id: helmfile-istio-kiali
+    kind: helmfile
+    namespaces:
+      - istio-system
+      - istio-egress-gateway-system
+      - istio-admin-ingress-gateway-system
+      - istio-app-ingress-gateway-system
+    releases:
+      - {name: istio-base, namespace: istio-system}
+      - {name: istiod, namespace: istio-system}
+      - {name: istio-egress-gateway, namespace: istio-egress-gateway-system}
+      - {name: istio-admin-ingress-gateway, namespace: istio-admin-ingress-gateway-system}
+      - {name: istio-app-ingress-gateway, namespace: istio-app-ingress-gateway-system}
+      - {name: kiali, namespace: istio-system}
+    prePackageCommands:
+      - ["helm", "repo", "add", "istio", "https://blob.istio.io/istio-release/charts", "--force-update"]
+      - ["helm", "repo", "add", "kiali", "https://kiali.org/helm-charts", "--force-update"]
+    package:
+      args:
+        - "-c"
+        - "examples/istio-kiali/helmfile.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 2400, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 2400, expectImagesFromRegistry: true}
+    destroy: {}
+    notes: >-
+      validated.md 0.4.0 Istio/Kiali example (Istio 1.32.2, Kiali 2.36.1).
+      LoadBalancer external IPs remain pending without MetalLB; releases and
+      pod readiness are the gate.
+
+  - id: helmfile-multifile
+    kind: helmfile
+    namespaces: [kod-example]
+    releases:
+      - {name: app, namespace: kod-example}
+    package:
+      args:
+        - "-c"
+        - "examples/helmfile-multifile/helmfile.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 900, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: false, timeoutSeconds: 900, expectImagesFromRegistry: true}
+    destroy: {}
+    notes: >-
+      Repository local sub-Helmfile example; its chart renders a ConfigMap with
+      no container images. Readiness gate is Helm release deployed and resources
+      present (no pods expected).
+
+  - id: helmfile-official-local
+    kind: helmfile
+    namespaces: [local]
+    releases:
+      - {name: local-paths-example, namespace: local}
+    package:
+      args:
+        - "-c"
+        - "integration-tests/e2e/helmfiles/helmfile-official/examples/deployments/local/helmfile.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 900, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 900, expectImagesFromRegistry: true}
+    destroy: {}
+    expectedBlocked: true
+    notes: >-
+      Official helmfile/helmfile examples/deployments/local, package-verified in
+      S05. The upstream paths-example chart uses the removed
+      extensions/v1beta1 Deployment API and nginx:stable tag, so deploy may be
+      blocked on Kubernetes 1.35; record the exact outcome rather than skip.
+
+  - id: helmfile-official-issue-2599
+    kind: helmfile
+    namespaces: [default-ns]
+    releases:
+      - {name: app1, namespace: default-ns}
+      - {name: app2, namespace: default-ns}
+    package:
+      args:
+        - "-c"
+        - "integration-tests/e2e/helmfiles/helmfile-official/test/integration/test-cases/issue-2599-default-inherit/input/helmfile.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 900, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: false, timeoutSeconds: 900, expectImagesFromRegistry: true}
+    destroy: {}
+    notes: >-
+      Official maintained integration fixture (templates/defaultInherit/inherit,
+      local raw chart, two ConfigMap releases; no pods expected).
+
+  - id: helmfile-official-inherits-subhelmfile
+    kind: helmfile
+    namespaces: [default]
+    releases:
+      - {name: env-inherit-test, namespace: default}
+    package:
+      args:
+        - "-c"
+        - "integration-tests/e2e/helmfiles/helmfile-official/test/integration/test-cases/inherits-subhelmfile/input/helmfile-env.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 900, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: false, timeoutSeconds: 900, expectImagesFromRegistry: true}
+    destroy: {}
+    notes: >-
+      Official maintained fixture: local gotmpl sub-Helmfile with inherited
+      environments and local raw chart. Release has no namespace and therefore
+      uses default; the runner never deletes the default namespace.
+
+  - id: helmfile-official-v1-multibases
+    kind: helmfile
+    namespaces: [namespace-test]
+    releases:
+      - {name: helmfile-test, namespace: namespace-test}
+    prePackageCommands:
+      - ["helm", "repo", "add", "incubator", "https://charts.helm.sh/incubator/", "--force-update"]
+    package:
+      args:
+        - "-c"
+        - "integration-tests/e2e/helmfiles/helmfile-official/test/integration/test-cases/v1-subhelmfile-multi-bases-with-array-values/input/helmfile.yaml.gotmpl"
+        - "--environment"
+        - "dev"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 900, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 900, expectImagesFromRegistry: true}
+    destroy: {}
+    expectedBlocked: true
+    notes: >-
+      Official maintained fixture using --environment dev and remote
+      incubator/raw 0.1.0. The retired upstream chart repository may fail during
+      package; record as blocked with the exact error if so.
+
+  - id: helmfile-community-ops
+    kind: helmfile
+    namespaces: [argocd-system]
+    releases:
+      - {name: argocd, namespace: argocd-system}
+    prePackageCommands:
+      - ["helm", "repo", "add", "argo", "https://argoproj.github.io/argo-helm", "--force-update"]
+    package:
+      args:
+        - "-c"
+        - "integration-tests/e2e/helmfiles/community-ops/clusters/home-lab-kubernetes-01/helmfile.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {}
+    expectedBlocked: true
+    notes: >-
+      Apache-2.0 maintained community-ops home-lab example: remote argo/argo-cd
+      chart 10.20.12 with local release values. Needs remote chart/image fetch
+      during package; any fetch or readiness incompatibility is recorded as a
+      blocker rather than silently skipped.

@@ -1,0 +1,75 @@
+# Chart 10.20.12 ships v3.6.6. v3.6.7 fixes critical security bugs, so pin the
+# image. Remove this when the chart ships v3.6.7 or later.
+global:
+  image:
+    tag: v3.6.7
+
+crds:
+  install: true
+
+server:
+  extraArgs:
+  - --insecure
+  resources:
+    requests:
+      cpu: 32m
+      memory: 64Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 16m
+      memory: 32Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 32m
+      memory: 64Mi
+
+controller:
+  resources:
+    requests:
+      cpu: 32m
+      memory: 64Mi
+
+applicationset:
+  resources:
+    requests:
+      cpu: 32m
+      memory: 64Mi
+
+notifications:
+  resources:
+    requests:
+      cpu: 16m
+      memory: 32Mi
+
+configs:
+  resources:
+    requests:
+      cpu: 32m
+      memory: 64Mi
+  cm:
+    # API token only, no password login. runtime-manager uses it.
+    accounts.runtime-manager: apiKey
+  rbac:
+    # The policy of runtime-manager v0.1.0 (docs/setup/argocd.md), without
+    # write access to cluster records: adopting a cluster only reads them.
+    policy.csv: |
+      p, role:runtime-manager, clusters, get, *, allow
+      p, role:runtime-manager, projects, create, addons-*, allow
+      p, role:runtime-manager, projects, get, addons-*, allow
+      p, role:runtime-manager, projects, update, addons-*, allow
+      p, role:runtime-manager, projects, delete, addons-*, allow
+      p, role:runtime-manager, applications, *, addons-*/*, allow
+      g, runtime-manager, role:runtime-manager
+  # Register the Envoy Gateway OCI Helm registry so the envoy-gateway-crds
+  # Application can pull oci://docker.io/envoyproxy/gateway-crds-helm. Public,
+  # anonymous pull -> no credentials.
+  repositories:
+    envoyproxy:
+      url: docker.io/envoyproxy
+      name: envoyproxy
+      type: helm
+      enableOCI: "true"

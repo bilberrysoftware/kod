@@ -1,0 +1,16 @@
+# Only argocd stays here: Argo CD does not manage itself.
+# Every other chart is an Argo CD Application in
+# argocd/namespaces/argocd-system/applications.argoproj.io/.
+# CI runs `helmfile apply`, which upgrades a release only when its diff is not
+# empty, so an unrelated push does not start a Helm upgrade.
+repositories:
+- name: argo
+  url: https://argoproj.github.io/argo-helm
+
+releases:
+- name: argocd
+  namespace: argocd-system
+  version: 10.20.12
+  chart: argo/argo-cd
+  values:
+  - releases/argocd-system/argocd.yaml
