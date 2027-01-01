@@ -173,6 +173,33 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 
 			hint.PackagedImage = ctrObj
 			hints.Images = append(hints.Images, hint)
+
+			if crdRepo := imageValueAsString(vImage["crdRepository"]); crdRepo != "" {
+				// Gatekeeper-style sibling CRD repository image sharing the release tag.
+				crdRegistry := "docker.io"
+				crdRepository := crdRepo
+				if idx := strings.Index(crdRepo, "/"); idx != -1 {
+					first := crdRepo[:idx]
+					fqdnRE := regexp.MustCompile(`^[a-zA-Z0-9._-]+[a-zA-Z0-9](\.[a-zA-Z0-9._-]+[a-zA-Z0-9])+$`)
+					if fqdnRE.MatchString(first) {
+						crdRegistry = first
+						crdRepository = crdRepo[idx+1:]
+					}
+				}
+				crdTag := imageValueAsString(vImage["release"])
+				if crdTag == "" {
+					crdTag = chartDef.AppVersion
+				}
+				crdCtr := types.ContainerImage{Registry: crdRegistry, Repository: crdRepository, Tag: crdTag}
+				*containers = append(*containers, crdCtr)
+				hints.Images = append(hints.Images, types.ContainerImageHint{
+					ParentPath:     parentPath,
+					RegistryPath:   "crdRepository./",
+					RepositoryPath: "crdRepository",
+					TagPath:        "release",
+					PackagedImage:  crdCtr,
+				})
+			}
 		}
 	}
 

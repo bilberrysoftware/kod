@@ -17,13 +17,32 @@ func TestGatekeeperPrimaryImageUsesReleaseTagPath(t *testing.T) {
 	result := processFixtureChart(t, "opa-gatekeeper")
 	containerList := types.ContainerImageList{}
 	PopulateContainerList(&containerList, &result)
-	assertImageSetEqual(t, containerList.Containers, []types.ContainerImage{img("docker.io", "openpolicyagent/gatekeeper", "v3.22.2")}, "gatekeeper primary image")
-	if len(result.HintsFile.Images) != 1 {
-		t.Fatalf("expected one gatekeeper hint, got %#v", result.HintsFile.Images)
+	expected := []types.ContainerImage{
+		img("docker.io", "openpolicyagent/gatekeeper", "v3.22.2"),
+		img("docker.io", "openpolicyagent/gatekeeper-crds", "v3.22.2"),
 	}
-	hint := result.HintsFile.Images[0]
-	if hint.ParentPath != "image" || hint.TagPath != "release" || hint.PackagedImage.Tag != "v3.22.2" {
-		t.Fatalf("unexpected gatekeeper primary image hint: %#v", hint)
+	assertImageSetEqual(t, containerList.Containers, expected, "gatekeeper images")
+	if len(result.HintsFile.Images) != 2 {
+		t.Fatalf("expected two gatekeeper hints, got %#v", result.HintsFile.Images)
+	}
+	primary := hintsForParent(t, result.HintsFile.Images, "image")
+	if len(primary) != 2 {
+		t.Fatalf("expected primary and CRD hints under image, got %#v", primary)
+	}
+	var crdHint *types.ContainerImageHint
+	for idx := range result.HintsFile.Images {
+		hint := &result.HintsFile.Images[idx]
+		if hint.PackagedImage.Repository == "openpolicyagent/gatekeeper" {
+			if hint.ParentPath != "image" || hint.TagPath != "release" || hint.PackagedImage.Tag != "v3.22.2" {
+				t.Fatalf("unexpected gatekeeper primary image hint: %#v", hint)
+			}
+		}
+		if hint.PackagedImage.Repository == "openpolicyagent/gatekeeper-crds" {
+			crdHint = hint
+		}
+	}
+	if crdHint == nil || crdHint.ParentPath != "image" || crdHint.RegistryPath != "crdRepository./" || crdHint.RepositoryPath != "crdRepository" || crdHint.TagPath != "release" {
+		t.Fatalf("unexpected gatekeeper CRD image hint: %#v", crdHint)
 	}
 }
 
