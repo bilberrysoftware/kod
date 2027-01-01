@@ -165,15 +165,20 @@ rewritten for offline use and never scans `charts/` for installable releases.
 ## No-latest-tag policy
 
 `--allow-latest-tag` and `--resolve-latest-tag` are separate, combinable
-`kod package` flags. Neither flag: latest/absent/fallback latest rejected.
-`--allow-latest-tag` alone: keep `latest`, always resolve the selected platform
+`kod package` flags. They are used as follows:-
+
+- Neither flag: latest/absent/fallback latest rejected.
+- `--allow-latest-tag` alone: keep `latest`, always resolve the selected platform
 manifest digest and use it where a digest path exists; do not search aliases.
-`--resolve-latest-tag` alone: require a verified non-latest alias tag pointing
+- `--resolve-latest-tag` alone: require a verified non-latest alias tag pointing
 at the same selected manifest digest and use it (never `latest`); fail with
-advice if none exists. Both flags: use aliases where present and leave images
+advice if none exists.
+- Both flags: use aliases where present and leave images
 without aliases as `latest` under allow. Both flags always resolve the digest;
 only populate/deploy `--no-digests` suppresses digest rendering, and alias tags
-still render. Alias lookup uses `skopeo list-tags` plus per-candidate platform manifest digest
+still render.
+
+Alias lookup uses `skopeo list-tags` plus per-candidate platform manifest digest
 resolution; only verified platform-mismatch/missing-manifest candidates are
 skipped as non-matches, while listing/transport/inspect errors fail clearly.
 Preferred alias is the longest verified tag, with lexicographically ascending

@@ -97,5 +97,4 @@ archive creation/extraction, traversal/symlink/hardlink/device/duplicate/mode
 rejection, `.kodapp` round-trip and legacy layout extraction, chart archive
 extraction, signed-archive/tools verification order and the `--output-commands-only` read-only tar
 allowance. Integration-tagged tests exercise real GNU tar/bsdtar archives where
-available. `go list -m all` must not contain `mholt/archives`, `ulikunitz/xz` or
-`mikelolasagasti/xz`.
+available.

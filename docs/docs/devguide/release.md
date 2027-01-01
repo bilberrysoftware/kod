@@ -85,8 +85,7 @@ current default version while the draft asset reports the exact release version.
 ## One-time notifier setup
 
 The Kod → website notification uses the dedicated
-`bilberry-kod-release-notifier` GitHub App (not a personal access token and not
-the coding-agent push App):
+`bilberry-kod-release-notifier` GitHub App (not a personal access token):
 
 - Repository permissions: **Metadata: read-only** and **Contents: read/write**
   only; no webhook is required.
