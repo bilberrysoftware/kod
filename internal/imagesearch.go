@@ -70,7 +70,13 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 				vImageDigestStr = imageValueAsString(vImageDigest)
 				hint.DigestPath = "digest"
 			}
-			if vImageRegistry == nil {
+			vImageDefaultRegistry := imageValueAsString(vImage["defaultRegistry"])
+			if (vImageRegistry == nil || imageValueAsString(vImageRegistry) == "") && vImageDefaultRegistry != "" {
+				// Kyverno-style image blocks leave registry unset and declare a
+				// defaultRegistry fallback alongside the repository and tag.
+				vImageRegistryStr = vImageDefaultRegistry
+				hint.RegistryPath = "defaultRegistry"
+			} else if vImageRegistry == nil {
 				hint.RegistryPath = "repository./"
 				// Get Registry from the first part of repository if it looks like a URL, OR default to docker.io
 				idx := strings.Index(vImageRepositoryStr, "/")

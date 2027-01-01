@@ -502,6 +502,8 @@ func configsSemanticallyEqual(sourceRaw, targetRaw []byte) (bool, error) {
 // empty default config fields that registry conversions to OCI image configs
 // omit. Runtime image configuration (Cmd, Entrypoint, Env, User, WorkingDir,
 // Labels, ExposedPorts, Volumes, StopSignal, Healthcheck, etc.) is retained.
+// Shell is a Docker image-config field that the OCI image config specification
+// does not include, so registries drop it when converting manifests to OCI.
 func normaliseDockerV1Config(doc map[string]interface{}) {
 	for _, key := range []string{"container", "container_config", "docker_version"} {
 		delete(doc, key)
@@ -517,7 +519,7 @@ func normaliseDockerV1Config(doc map[string]interface{}) {
 	}
 	for _, key := range []string{
 		"AttachStderr", "AttachStdin", "AttachStdout", "Domainname",
-		"Hostname", "Image", "OnBuild", "OpenStdin", "StdinOnce",
+		"Hostname", "Image", "OnBuild", "OpenStdin", "Shell", "StdinOnce",
 		"StopTimeout", "Tty",
 	} {
 		delete(config, key)

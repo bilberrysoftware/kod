@@ -1,0 +1,16 @@
+global:
+  image:
+    registry: ~
+  imagePullSecrets: []
+admissionController:
+  container:
+    image:
+      registry: ~
+      defaultRegistry: reg.kyverno.io
+      repository: kyverno/kyverno
+      tag: v1.20.0
+test:
+  image:
+    registry: ghcr.io
+    repository: kyverno/readiness-checker
+    tag: v1.20.0

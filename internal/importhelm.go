@@ -278,7 +278,11 @@ func processChartFolder(valuesFiles []string, detectionValueFiles []string, dete
 	// Apply a non-empty global.imageRegistry override to the discovered images.
 	globalRegistry := FindGlobalImageRegistryOverride(valuesMap)
 	if globalRegistry != "" {
-		ApplyGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+		if IsNestedGlobalImageRegistryOverride(valuesMap) {
+			ApplyNestedGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+		} else {
+			ApplyGlobalImageRegistryOverride(globalRegistry, &resultToPopulate.Containers, &hints)
+		}
 	}
 
 	// Now search for ImagePullSecrets
