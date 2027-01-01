@@ -95,7 +95,7 @@ Archive handling tests require Unix `tar` with xz/gzip support and use external
 tar fixtures/commands rather than Go xz writers. Hermetic tests cover safe
 archive creation/extraction, traversal/symlink/hardlink/device/duplicate/mode
 rejection, `.kodapp` round-trip and legacy layout extraction, chart archive
-extraction, S07/S10 verification order and the S06 emit-mode read-only tar
+extraction, signed-archive/tools verification order and the `--output-commands-only` read-only tar
 allowance. Integration-tagged tests exercise real GNU tar/bsdtar archives where
 available. `go list -m all` must not contain `mholt/archives`, `ulikunitz/xz` or
 `mikelolasagasti/xz`.

@@ -52,13 +52,13 @@ kod package -c charts/bitnami/redis
 ```
 
 Note: The Bitnami chart container references will be incorrect - see the Broadcom release notes from Sep 2025 for the reason. 
-Also read [our note on Bitnami charts](validated.md).
+Also read [our note on Bitnami charts](validated.md#a-note-on-bitnami-charts).
 
 ## Examples for known working charts
 
 Below are the commands we use in QA and testing for kod for the well known charts.
 Each chart below is covered by the offline container-detection regression baseline
-in [validated.md](validated.md#container-detection-regression-baseline), which records the
+in [methods](../devguide/methods.md#container-detection-regression-baseline), which records the
 detection method(s) each chart exercises, its fixture version and its expected image set.
 
 ### kube-prometheus-stack

@@ -22,8 +22,8 @@ unchanged.
 | `package` | `--namespaces` | no | none | Existing regular file; parsed and validated strictly as `kod-namespaces` before packaging; original bytes are embedded unchanged |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
-| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the S01 manifest digest where the chart supports it; default rejects them; not renamed or removed |
-| `package` | `--resolve-latest-tag` | no | `false` | Bool; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same S01 selected manifest digest (longest tag, then lexicographic ascending); combinable with `--allow-latest-tag`; resolve-only fails if no alias exists; default rejects latest |
+| `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the selected platform manifest digest where the chart supports it; default rejects them; not renamed or removed |
+| `package` | `--resolve-latest-tag` | no | `false` | Bool; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same selected platform manifest digest (longest tag, then lexicographic ascending); combinable with `--allow-latest-tag`; resolve-only fails if no alias exists; default rejects latest |
 | `package` | `--os` | no | local CLI OS | One target OS per invocation (`linux`, `windows`, `darwin`, etc.); `all` and invalid values are rejected; included in the `.kodpkg`/`.kodoci` filename suffix |
 | `package` | `--arch` | no | local CLI arch | One target architecture per invocation using the shared OCI accepted values/aliases; `all` and `multi` are rejected; included in the metadata `arch` and filename suffix |
 | `package` | `--wrong-arch-warn-only` | no | `false` | Bool; downgrades an unavailable/mismatched image target architecture from a failure to a warning and continues |
@@ -166,20 +166,20 @@ rewritten for offline use and never scans `charts/` for installable releases.
 
 `--allow-latest-tag` and `--resolve-latest-tag` are separate, combinable
 `kod package` flags. Neither flag: latest/absent/fallback latest rejected.
-`--allow-latest-tag` alone: keep `latest`, always resolve the S01 selected
+`--allow-latest-tag` alone: keep `latest`, always resolve the selected platform
 manifest digest and use it where a digest path exists; do not search aliases.
 `--resolve-latest-tag` alone: require a verified non-latest alias tag pointing
 at the same selected manifest digest and use it (never `latest`); fail with
 advice if none exists. Both flags: use aliases where present and leave images
 without aliases as `latest` under allow. Both flags always resolve the digest;
 only populate/deploy `--no-digests` suppresses digest rendering, and alias tags
-still render. Alias lookup uses `skopeo list-tags` plus per-candidate S01 digest
+still render. Alias lookup uses `skopeo list-tags` plus per-candidate platform manifest digest
 resolution; only verified platform-mismatch/missing-manifest candidates are
 skipped as non-matches, while listing/transport/inspect errors fail clearly.
 Preferred alias is the longest verified tag, with lexicographically ascending
 tie-break. Provenance (`requestedTag`, `aliasTag`, `aliasCandidates`,
 `latestResolution`) is recorded in package metadata, hints and local overlay and
-covered by S07 sumfile/SBOM/signatures. Populate/deploy `--allow-latest-tag`
+covered by the archive sumfile/SBOM/signatures. Populate/deploy `--allow-latest-tag`
 validation remains unchanged.
 
 `package`, `populate` and `deploy` reject container images whose tag is `latest`

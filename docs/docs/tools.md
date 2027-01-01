@@ -66,7 +66,7 @@ standard output.
 `kod-sumfile.json`, SBOM signature/schema and recorded signature algorithm before
 extracting or running `install.sh`. A Kod-generated archive with missing,
 malformed or invalid metadata fails closed. A generic external tar-family
-archive containing `install.sh` with no Kod metadata (S02 compatibility) prints
+archive containing `install.sh` with no Kod metadata prints
 a warning and continues with safe extraction only; it is not treated as
 Kod-signed. An entirely unmarked `install.sh` archive could be a stripped Kod
 archive and is only warned about, not verified. Any Kod manifest/prefix/sumfile/

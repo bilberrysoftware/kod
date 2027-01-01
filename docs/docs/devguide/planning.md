@@ -500,7 +500,7 @@ first.
     - Accept regex patterns (e.g. `.*` hides all matched registries); repeat the flag to provide multiple regex entries
     - Note that the image itself may still include this reference as a separate tag value
 - [X] Done 29 Dec 2026 — Improve container detection support
-    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [validated.md](../reference/validated.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
+    - Baseline: the validated chart-to-method matrix and regression fixtures/tests are recorded in [methods.md](methods.md#container-detection-regression-baseline) and `internal/imagesearch_baseline_test.go`
     - [X] Done 29 Dec 2026 — Another convention is global.imageRegistry (2 of top ten) (Will override other registry refs)
     - [X] Done 29 Dec 2026 — top level defaultImageRegistry/Repository/Tag: Strimzi Kafka Operator
         - defaultImageRegistry: quay.io
@@ -620,14 +620,14 @@ first.
 - [X] Add bash completion support - See https://cobra.dev/docs/how-to-guides/shell-completion/
 - [X] Add --ci flag to not prompt with questions (E.g. skopeo login)
 - [X] Add --output-commands-only to deploy to only output the manual bash commands to carry out the necessary actions, and no other logged information, without carrying the commands out.
-- [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm (S07)
-- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives (S07/S10)
-- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile and tools/Zot sumfiles (S07/S10)
+- [X] Generate SBOM files during package generation — SPDX 2.3 JSON embedded in `.kodpkg`, `.kodapp`, `package-tools` and `package-zot`; SBOM signature sidecar and recorded signature algorithm
+- [X] Output sha256 digest file alongside archive — `<archive>.sha256` for `.kodpkg`, `.kodoci`, `.kodapp` and Kod-generated tools/Zot archives
+- [X] Log sha256 hashes of components within a sumfile in the archive itself too, and check this on all command invocations — `kod-sumfile.json` fail-closed verification, partial missing-file repair, `.kodoci` outer sumfile and tools/Zot sumfiles
     - Can also be used to see if unpacking commands need re-running on partial unpack/deploy failures
     - Fail on deploy if the sha doesn't match
-- [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — S10 sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
-- [X] Use external Unix archive tools and remove Go archive modules — external `tar` staging/validation for `.kodapp`, charts, S07/S10 verification and S06 read-only tar emit; removed `mholt/archives`, `ulikunitz/xz`, `mikelolasagasti/xz`; contributing rule added (S12)
-- [X] Add `--resolve-latest-tag` package option — separate, combinable with `--allow-latest-tag`; verified alias-tag lookup (longest tag, lexicographic tie-break), S01 digest preserved, provenance recorded in hints/local overlay and covered by S07 integrity (S11)
+- [X] Add sha256sum support to package-tools, deploy-tools, package-zot, deploy-zot too — sumfile, outer `.sha256`, archive/SBOM signatures and verify-before-use for tools/Zot; generic external tools archives warn-and-continue
+- [X] Use external Unix archive tools and remove Go archive modules — external `tar` staging/validation for `.kodapp`, charts, archive and tools/Zot verification and `--output-commands-only` read-only tar emit; removed `mholt/archives`, `ulikunitz/xz`, `mikelolasagasti/xz`; contributing rule added
+- [X] Add `--resolve-latest-tag` package option — separate, combinable with `--allow-latest-tag`; verified alias-tag lookup (longest tag, lexicographic tie-break), selected platform digest preserved, provenance recorded in hints/local overlay and covered by archive integrity
 
 ## Other dev notes
 

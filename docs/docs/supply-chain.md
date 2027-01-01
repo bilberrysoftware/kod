@@ -142,17 +142,17 @@ package is not standalone verifiable or deployable under the fail-closed
 policy; use the `.kodoci` or re-sign the inner package from a trusted source.
 
 `kod package-tools` and `kod package-zot` now also write `kod-sumfile.json`,
-outer `<archive>.sha256` and the archive signature using the same S07 formats.
+outer `<archive>.sha256` and the archive signature using the same signed-archive formats.
 `unpack-tools`, `deploy-tools`, `unpack-zot` and `deploy-zot` verify all
 artefacts before extraction or `install.sh` execution; `kod verify -p` supports
 Kod-generated tools/Zot archives. Zot always requires Kod metadata and fails
 closed if missing. Generic external tools archives containing `install.sh` with
-no Kod metadata (the S02 compatibility case) warn and continue with safe
+no Kod metadata (generic external tools archives) warn and continue with safe
 extraction only, are never treated as Kod-signed, and are reported as not
 Kod-signed by `kod verify -p` (non-zero). An entirely unmarked `install.sh`
 archive could be a stripped Kod archive and is only warned about, not verified.
 Any Kod manifest/prefix/sumfile/SBOM/sidecar marker forces the strict Kod path
-with no downgrade. Packaging still supports the existing S02/S03 `--format`
+with no downgrade. Packaging still supports the existing `--format`
 values; every Kod-generated tools/Zot archive carries the same metadata and
 verifies, with `.tar.xz` as the standard output.
 
