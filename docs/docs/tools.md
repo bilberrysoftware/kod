@@ -57,7 +57,7 @@ kod-tools-<kod-version>-<os>-<arch>/
 ```
 
 Beside the archive Kod writes `<archive>.sha256`, `<archive>.sig.json` and
-`<archive>.sbom.sig.json`; see [Supply-chain integrity and signing](supply-chain.md).
+`<archive>.sbom.sig.json`; see [Supply-chain integrity and signing](reference/supply-chain.md).
 Kod-generated archives in any existing `--format` (`tar.xz` default, `tar.gz`,
 `tgz`) carry the same metadata and verify as Kod-signed; `.tar.xz` remains the
 standard output.

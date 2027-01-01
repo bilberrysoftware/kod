@@ -74,7 +74,7 @@ offline. PR CI does not download external binaries or source archives: when the
 GitHub runner lacks OpenSSL 3.5.5+ support, OpenSSL-dependent signing tests skip
 while the hermetic non-signing suite still runs. Run the signing tests locally
 or in an environment with OpenSSL 3.5.5+ before release. See
-[Supply-chain integrity and signing](../supply-chain.md) for the FIPS caveat,
+[Supply-chain integrity and signing](../reference/supply-chain.md) for the FIPS caveat,
 key environment variables, trust-anchor schema and the supported signature
 algorithms.
 

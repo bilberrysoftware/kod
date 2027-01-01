@@ -2,7 +2,7 @@
 site_name = "The Kubernetes Offline Deployment (kod) tool documentation"
 site_url = "https://oss.bilberrysoftware.com/kod"
 site_description = "Documentation for the Kubernetes Offline Deployment (kod) tool"
-copyright = "Copyright &copy; 2026 kod Project Contributors"
+copyright = "Copyright &copy; 2026-2027 kod Project Contributors"
 repo_url = "https://github.com/bilberrysoftware/kod"
 repo_name = "bilberrysoftware/kod"
 docs_dir = "docs"
@@ -14,19 +14,19 @@ nav = [
     { "About" = "about.md" },
     { "Installation" = "install.md" },
     { "Quick Start" = "quickstart.md" },
-    { "Shell completion" = "completion.md" },
-    { "Non-interactive CI mode" = "ci-mode.md" },
-    { "Output mutating commands only" = "output-commands.md" },
-    { "Supply-chain integrity and signing" = "supply-chain.md" },
+    { "helmfile Support" = "helmfile.md" },
     { "Offline tools bundle" = "tools.md" },
     { "Offline Zot registry package" = "zot-package.md" },
-    { "helmfile Support" = "helmfile.md" },
   ] },
   { "Reference" = [
     { "Reference" = "reference/index.md" },
     { "Command Examples" = "reference/examples.md" },
     { "Validated Charts" = "reference/validated.md" },
     { "Zot Commands" = "reference/zot.md" },
+    { "Shell completion" = "reference/completion.md" },
+    { "Non-interactive CI mode" = "reference/ci-mode.md" },
+    { "Output mutating commands only" = "reference/output-commands.md" },
+    { "Supply-chain integrity and signing" = "reference/supply-chain.md" },
   ] },
   { "Developer's Guide" = [
     { "Overview" = "devguide/index.md" },

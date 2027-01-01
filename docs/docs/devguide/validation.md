@@ -82,7 +82,7 @@ verification with zero subprocesses. `unpack-tools`/`deploy-tools` warn and
 continue only for completely unmarked generic external `install.sh` archives;
 `unpack-zot`/`deploy-zot` always require Kod metadata. There is no
 `--allow-legacy`, `KOD_ALLOW_LEGACY` or `--require-signatures` flag; see
-[Supply-chain integrity and signing](../supply-chain.md).
+[Supply-chain integrity and signing](../reference/supply-chain.md).
 
 `deploy` and `populate` do not have `--json`; the only current `--json` option is
 `oci inspect --json`. The `oci` parent command has subcommands only.

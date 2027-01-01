@@ -23,4 +23,4 @@ You can see our documentation in one of two places:-
 
 This repository and all of its content are licensed under the Apache-2.0 License, all rights reserved.
 
-Copyright 2026 Kod Project Contributors. The authors have asserted their moral rights.
+Copyright 2026-2027 Kod Project Contributors. The authors have asserted their moral rights.

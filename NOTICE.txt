@@ -1,5 +1,5 @@
 kod
-Copyright 2026 Kod Project Contributors. The authors have asserted their moral rights.
+Copyright 2026-2027 Kod Project Contributors. The authors have asserted their moral rights.
 
 This product is licensed to you under the Apache-2.0 license (the "License").  You may not use this product except in compliance with the Apache-2.0 License.  
 

@@ -36,7 +36,7 @@ kod-zot-<kod-version>-linux-amd64/
 ```
 
 Beside the archive Kod writes `<archive>.sha256`, `<archive>.sig.json` and
-`<archive>.sbom.sig.json`; see [Supply-chain integrity and signing](supply-chain.md).
+`<archive>.sbom.sig.json`; see [Supply-chain integrity and signing](reference/supply-chain.md).
 Kod-generated Zot archives in any existing `--format` carry the same metadata
 and verify as Kod-signed; `.tar.xz` remains the standard output.
 

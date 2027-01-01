@@ -27,13 +27,13 @@ For an offline Zot registry package on Ubuntu amd64, see the
 [Offline Zot registry package](zot-package.md) guide.
 
 For interactive command and flag completion, see the
-[Shell completion](completion.md) guide.
+[Shell completion](reference/completion.md) guide.
 
 For automation with preconfigured credentials and no prompts, see the
-[Non-interactive CI mode](ci-mode.md) guide.
+[Non-interactive CI mode](reference/ci-mode.md) guide.
 
 For a reviewable list of the mutating commands Kod would run, see the
-[Output mutating commands only](output-commands.md) guide.
+[Output mutating commands only](reference/output-commands.md) guide.
 
 ## Creating a package from a single helm chart
 

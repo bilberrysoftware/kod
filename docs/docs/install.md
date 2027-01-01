@@ -19,16 +19,16 @@ systemd service and ECDSA P-521 certificate lifecycle, see the
 [Offline Zot registry package](zot-package.md) guide.
 
 To enable shell completion for bash, zsh, fish or PowerShell, see the
-[Shell completion](completion.md) guide.
+[Shell completion](reference/completion.md) guide.
 
 For automation and non-interactive use, see the
-[Non-interactive CI mode](ci-mode.md) guide.
+[Non-interactive CI mode](reference/ci-mode.md) guide.
 
 To inspect the mutating commands Kod would run without executing them, see the
-[Output mutating commands only](output-commands.md) guide.
+[Output mutating commands only](reference/output-commands.md) guide.
 
 For package signing, SBOMs, sumfiles, trust anchors and `kod verify`, see the
-[Supply-chain integrity and signing](supply-chain.md) guide.
+[Supply-chain integrity and signing](reference/supply-chain.md) guide.
 
 ## Archive tool prerequisites
 
