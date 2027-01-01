@@ -172,3 +172,29 @@ exit 0
 		t.Fatalf("shell injection created marker file: %v", err)
 	}
 }
+
+func TestWaitForNamespaceToExistPollsUntilNamespaceAppears(t *testing.T) {
+	binDir := t.TempDir()
+	statePath := filepath.Join(t.TempDir(), "count")
+	script := `#!/bin/sh
+count=0
+[ -f "$STATE" ] && count=$(cat "$STATE")
+count=$((count+1))
+printf '%s' "$count" > "$STATE"
+if [ "$count" -lt 2 ]; then
+  printf 'Error from server (NotFound): namespaces "demo" not found\n' >&2
+  exit 1
+fi
+printf 'metadata:\n  creationTimestamp: "2026-01-01T00:00:00Z"\nstatus:\n  phase: Active\n'
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(binDir, "kubectl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	t.Setenv("STATE", statePath)
+	exists, err := WaitForNamespaceToExist("demo", 0, 3)
+	if err != nil || !exists {
+		t.Fatalf("expected namespace wait to poll until present, exists=%v err=%v", exists, err)
+	}
+}

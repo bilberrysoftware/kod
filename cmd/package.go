@@ -368,7 +368,7 @@ Examples:
 				}
 
 				// Now find the first (and only) subfolder within this folder, as that's the source chart name
-				subfolder, err := internal.GetFirstSubfolder(context.Background(), chartFolder)
+				subfolder, err := internal.GetFirstSubfolder(context.Background(), tmpFolder)
 				if err != nil {
 					fmt.Println("Error getting subfolder of unpackaged Chart tgz", err, "Malformed tgz file?")
 					os.Exit(1)

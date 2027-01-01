@@ -82,15 +82,20 @@ func NamespaceExists(namespace string) (bool, error) {
 	//fmt.Println("Executing", kubectlExec.String())
 	var kubectlOutput SaveOutput
 	kubectlOutput.NoEchoToStdOut = true
+	var kubectlErr bytes.Buffer
 	kubectlExec.Stdin = os.Stdin
 	kubectlExec.Stdout = &kubectlOutput
-	kubectlExec.Stderr = os.Stderr
+	kubectlExec.Stderr = &kubectlErr
 	ConfigureCommand(kubectlExec)
 	// Execute
 	err := kubectlExec.Run()
 	// Report any errors
 	if err != nil {
-		fmt.Println("Error executing kubectl get ns. Details:", kubectlOutput.String())
+		detail := strings.TrimSpace(kubectlErr.String())
+		if strings.Contains(detail, "NotFound") || strings.Contains(strings.ToLower(detail), "not found") {
+			return false, nil
+		}
+		fmt.Println("Error executing kubectl get ns. Details:", kubectlOutput.String(), detail)
 		return false, err
 	}
 

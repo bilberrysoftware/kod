@@ -90,6 +90,17 @@ func TestConfigsSemanticallyEqualRaw(t *testing.T) {
 	if err != nil || !equal {
 		t.Fatalf("expected omitted Docker Healthcheck to be tolerated, equal=%v err=%v", equal, err)
 	}
+	dockerV1 := []byte(`{"architecture":"amd64","os":"linux","container":"abc","container_config":{"Hostname":"abc","Image":"sha256:parent"},"docker_version":"20.10.12","created":"2022-12-22T19:33:52Z","config":{"AttachStderr":false,"AttachStdin":false,"AttachStdout":false,"Cmd":["sh"],"Domainname":"","Entrypoint":null,"Env":["PATH=/bin"],"Hostname":"","Image":"sha256:parent","Labels":null,"OnBuild":null,"OpenStdin":false,"StdinOnce":false,"Tty":false,"User":"","Volumes":null,"WorkingDir":""},"history":[{"created":"2022-12-22T19:33:52Z","created_by":"CMD [\"sh\"]","empty_layer":true}],"rootfs":{"type":"layers","diff_ids":["sha256:aaaa"]}}`)
+	ociNormalised := []byte(`{"architecture":"amd64","os":"linux","created":"2022-12-22T19:33:52Z","config":{"Cmd":["sh"],"Env":["PATH=/bin"]},"history":[{"created":"2022-12-22T19:33:52Z","created_by":"CMD [\"sh\"]","empty_layer":true}],"rootfs":{"type":"layers","diff_ids":["sha256:aaaa"]}}`)
+	equal, err = ConfigsSemanticallyEqualRaw(dockerV1, ociNormalised)
+	if err != nil || !equal {
+		t.Fatalf("expected Docker-v1-to-OCI config normalisation to compare equal, equal=%v err=%v", equal, err)
+	}
+	changedUser := []byte(`{"architecture":"amd64","os":"linux","created":"2022-12-22T19:33:52Z","config":{"Cmd":["sh"],"Env":["PATH=/bin"],"User":"nobody"},"history":[{"created":"2022-12-22T19:33:52Z","created_by":"CMD [\"sh\"]","empty_layer":true}],"rootfs":{"type":"layers","diff_ids":["sha256:aaaa"]}}`)
+	equal, err = ConfigsSemanticallyEqualRaw(dockerV1, changedUser)
+	if err != nil || equal {
+		t.Fatalf("expected changed runtime user to differ, equal=%v err=%v", equal, err)
+	}
 	if _, err := ConfigsSemanticallyEqualRaw([]byte(`{"Digest":"sha256:bbbb"}`), source); err == nil {
 		t.Fatal("expected non-config JSON to be rejected")
 	}

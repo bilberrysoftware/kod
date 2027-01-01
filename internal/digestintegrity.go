@@ -473,6 +473,10 @@ func configsSemanticallyEqual(sourceRaw, targetRaw []byte) (bool, error) {
 	sourceMap, sourceOK := sourceValue.(map[string]interface{})
 	targetMap, targetOK := targetValue.(map[string]interface{})
 	if sourceOK && targetOK {
+		normaliseDockerV1Config(sourceMap)
+		normaliseDockerV1Config(targetMap)
+	}
+	if sourceOK && targetOK {
 		sourceConfig, sourceConfigOK := sourceMap["config"].(map[string]interface{})
 		targetConfig, targetConfigOK := targetMap["config"].(map[string]interface{})
 		if sourceConfigOK && targetConfigOK {
@@ -492,6 +496,52 @@ func configsSemanticallyEqual(sourceRaw, targetRaw []byte) (bool, error) {
 		return false, err
 	}
 	return bytes.Equal(sourceCanonical, targetCanonical), nil
+}
+
+// normaliseDockerV1Config removes Docker-v1-only image/container metadata and
+// empty default config fields that registry conversions to OCI image configs
+// omit. Runtime image configuration (Cmd, Entrypoint, Env, User, WorkingDir,
+// Labels, ExposedPorts, Volumes, StopSignal, Healthcheck, etc.) is retained.
+func normaliseDockerV1Config(doc map[string]interface{}) {
+	for _, key := range []string{"container", "container_config", "docker_version"} {
+		delete(doc, key)
+	}
+	config, ok := doc["config"].(map[string]interface{})
+	if !ok {
+		return
+	}
+	for _, key := range []string{
+		"AttachStderr", "AttachStdin", "AttachStdout", "Domainname",
+		"Hostname", "Image", "OnBuild", "OpenStdin", "StdinOnce",
+		"StopTimeout", "Tty",
+	} {
+		delete(config, key)
+	}
+	for key, value := range config {
+		if isEmptyConfigValue(value) {
+			delete(config, key)
+		}
+	}
+	if len(config) == 0 {
+		delete(doc, "config")
+	}
+}
+
+func isEmptyConfigValue(value interface{}) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return typed == ""
+	case bool:
+		return !typed
+	case []interface{}:
+		return len(typed) == 0
+	case map[string]interface{}:
+		return len(typed) == 0
+	default:
+		return false
+	}
 }
 
 // ConfigsSemanticallyEqualRaw compares two raw image config blobs while
