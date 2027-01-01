@@ -186,6 +186,11 @@ class Runner:
         self.kubectl = str(self.tools_dir / "kubectl")
         self.docker_config = args.docker_config.resolve()
         self.kubeconfig = args.kubeconfig.resolve()
+        self.priority_prefix: list[str] = []
+        if shutil.which("nice"):
+            self.priority_prefix += ["nice", "-n", "10"]
+        if shutil.which("ionice"):
+            self.priority_prefix += ["ionice", "-c", "2", "-n", "7"]
         self.signing_env = self._load_signing_env(args.signing_env.resolve())
         self.case_tmpdir: Path | None = None
         self.progress_path = self.evidence_dir / "progress.ndjson"
@@ -296,7 +301,7 @@ class Runner:
             return 127, str(exc)
 
     def kod_prefix(self) -> list[str]:
-        return [self.kod, "--ci", "--trust-anchor", str(self.anchor)]
+        return self.priority_prefix + [self.kod, "--ci", "--trust-anchor", str(self.anchor)]
 
     def prepare_case(self, entry: dict, case_dir: Path) -> tuple[bool, str, float]:
         prep_dir = case_dir / "prepare"
@@ -317,8 +322,15 @@ class Runner:
                     continue
                 rc, out = self.capture([self.kubectl, "delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=180s"], timeout=200)
                 note(f"clean namespace {ns}: rc={rc}")
-                if rc not in (0,):
-                    note(f"clean output: {out.strip()}")
+                gone = False
+                for _ in range(30):
+                    rc_get, _ = self.capture([self.kubectl, "get", "namespace", ns], timeout=30)
+                    if rc_get != 0:
+                        gone = True
+                        break
+                    time.sleep(2)
+                if not gone:
+                    return False, f"namespace {ns} remained after delete (stale Terminating namespace)", round(time.monotonic() - start, 3)
             # Capture CRDs before this case mutates the cluster.
             rc, out = self.capture([self.kubectl, "get", "crd", "-o", "name"], timeout=60)
             (prep_dir / "crds-before.txt").write_text(out, encoding="utf-8")
@@ -335,7 +347,7 @@ class Runner:
                 # The namespace controller creates the default ServiceAccount
                 # asynchronously; wait for it before applying the pull secret.
                 sa_ready = False
-                for _ in range(60):
+                for _ in range(120):
                     rc, _ = self.capture([self.kubectl, "-n", ns, "get", "serviceaccount", "default"], timeout=30)
                     if rc == 0:
                         sa_ready = True
