@@ -25,3 +25,6 @@ logcollector:
 replsets:
   rs0:
     size: 1
+# The operator refuses a single-member replica set unless this safety flag is set.
+unsafeFlags:
+  replsetSize: true

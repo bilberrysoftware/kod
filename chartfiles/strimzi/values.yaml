@@ -9,7 +9,6 @@ defaultImageRegistry: quay.io
 defaultImageRepository: strimzi
 defaultImageTag: "1.4.0"
 image:
-  registry: quay.io
   name: operator
   tag: "1.4.0"
   imagePullSecrets:
