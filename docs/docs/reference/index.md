@@ -5,6 +5,7 @@ This section describes the available reference material:-
 - [Command Examples](examples.md) for kod
 - [Validated Charts](validated.md) that are known to work with kod
 - [kodinfo files](kodinfo.md) for vendor-published packaging recipes
+- [OCI artefact targets](oci-artefacts.md) for target layouts, chart storage, `.kodinfo` OCI artefacts and OCI-first packaging
 - [Zot Commands](zot.md) Zot container registry useful commands
 - [Auto Completion](completion.md) for shell auto completion support
 - [Output Commands](output-commands.md) to print only the mutating commands kod will run

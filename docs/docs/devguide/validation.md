@@ -21,7 +21,9 @@ unchanged.
 | `package` | `-f/--values` | no, repeatable | none | Every entry must be an existing regular file |
 | `package` | `--namespaces` | no | none | Existing regular file; parsed and validated strictly as `kod-namespaces` before packaging; original bytes are embedded unchanged |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
-| `package` | `--oci` | no | `false` | Bool; additionally requires `oras` >= 1.5.0 in preflight before any package side effect |
+| `package` | `--oci` | no | `true` | Bool; creates `.kodoci` beside the canonical `.kodpkg` when `oras` >= 1.5.0 is available; if ORAS is unavailable the default warns and falls back to `.kodpkg`-only unless `--no-docker-fallback` is set; `--oci=false` explicitly requests legacy `.kodpkg`-only output and cannot be combined with `--no-docker-fallback` |
+| `package` | `--no-docker-fallback` | no | `false` | Bool; refuses the ORAS-unavailable legacy `.kodpkg`-only fallback and fails before output; other validation/digest/signing errors never fall back |
+| `package` | `--registry-config` | no | none | Existing regular ORAS/Docker-style auth config for `oci://` `.kodinfo` inputs; no insecure/plain-HTTP flags are added to `package` |
 | `package` | `--allow-latest-tag` | no | `false` | Bool; allows explicit `latest` or absent-tag-resolving-to-latest images, keeping the tag as latest while resolving/using the selected platform manifest digest where the chart supports it; combinable with `--resolve-latest-tag`; not renamed or removed |
 | `package` | `--resolve-latest-tag` | no | `true` | Bool; enabled by default; resolves each latest/absent/fallback latest image to a verified non-latest alias tag with the same selected platform manifest digest (longest tag, then lexicographic ascending) and warns when resolved; combinable with `--allow-latest-tag`; fails if no alias exists unless `--allow-latest-tag` is also set |
 | `package` | `--no-resolve-latest-tag` | no | `false` | Bool; disables the default resolution and restores rejection of latest-tag images unless `--allow-latest-tag` is also set; conflicts with an explicit `--resolve-latest-tag` |
@@ -49,12 +51,19 @@ unchanged.
 | `oci pull` | `--insecure`, `--plain-http` | no | `false` | Booleans passed to ORAS |
 | `oci inspect` | `-p/--package` | yes | none | Existing regular `.kodoci` file; offline |
 | `oci inspect` | `--json` | no | `false` | Boolean output selector |
+| `oci pack-kodinfo` | `-f/--file` | yes | none | Existing regular `.kodinfo` file; local bundle pack only, no network |
+| `oci pack-kodinfo` | `-o/--output` | no | `kod-kodinfo-<root>.kodinfo.oci` | If provided must end in `.kodinfo.oci` and not be a directory |
+| `oci inspect-kodinfo` | `-p/--package`, `--json` | yes / no | none / `false` | Existing regular `.kodinfo.oci`; validates layout, artifact type, annotations, digests/sizes, safe bundle entries and root `.kodinfo` offline |
+| `oci push-kodinfo` | `-p/--package`, destination argument | yes, exactly one | none | Existing regular `.kodinfo` or `.kodinfo.oci`; destination `registry/repo:tag` validated by shared push validator; ORAS flags and registry config as for `oci push` |
+| `oci pull-kodinfo` | source argument, `-o/--output` | yes, exactly one | none / `kod-kodinfo-<root>.kodinfo.oci` | Source tag or digest via shared pull validator; output must end `.kodinfo.oci` and not already exist; explicit ORAS flags as for `oci pull` |
+| `oci push-kodinfo` / `pull-kodinfo` | `--registry-config`, `--insecure`, `--plain-http` | no | none / `false` | Explicit ORAS options matching the existing `kod oci` commands; credentials never in refs |
 | `populate` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected as already populated |
 | `populate` | `-r/--registry` | yes | none | Host or `http://`/`https://` URL with optional port; no credentials, query, fragment or path |
 | `populate` | `-j/--project` | no | `kod/containers` | If provided must have valid non-empty path segments (no `.`/`..`), no whitespace/control characters or `\\?#@:` |
 | `populate` | `-o/--output` | no | beside input as `kod-<name>-<version>-<os>-<arch>.kodapp` | If provided must end in `.kodapp` and must not be a directory; `-<os>-<arch>` is appended before the extension using the input filename platform (or local CLI OS) and package `arch` |
 | `populate` | `--no-digests` | no | `false` | Boolean recorded as `values.noDigests`; also disables digest-pinned exemption for latest tags |
 | `populate` | `--allow-latest-tag` | no | `false` | Bool; allows container tags that are `latest` or absent; default rejects them |
+| `populate` | `--no-docker-fallback` | no | `false` | Bool; refuses legacy bundled-chart fallback when OCI Helm chart storage is unavailable and fails before copying images; rejected with `--output-commands-only`; auth/network/digest/validation errors never fall back |
 | `populate` | `--signature-algorithm` | no | `p521+ml-dsa87` | Allowed set as for `package`; recorded in `kod-app.yaml`, SBOM and signed statement |
 | `deploy` | `-p/--package` | yes | none | Existing regular `.kodpkg`, `.kodoci` or `.kodapp` file |
 | `deploy` | `-d/--deployment` | yes | none | Valid Helm release name (lowercase DNS-1123 subdomain, maximum 53 characters) |

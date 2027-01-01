@@ -27,9 +27,11 @@ supported.
   for container image packaging and copying into the target registry.
 - `kubectl` with a working kubeconfig is required for deploy-time namespace setup,
   namespace permission checks, pull-secret creation and `kod destroy`.
-- The optional `.kodoci` OCI wrapper requires the external
+- The `.kodoci` OCI wrapper requires the external
   [ORAS CLI](https://oras.land/docs/installation) v1.5.0 or later on `PATH`; it is
-  not needed for `.kodpkg` or `.kodapp` workflows.
+  needed by default for `package` wrapper output but not for `.kodpkg`-only
+  output (`--oci=false`) or `.kodapp` workflows (`--no-docker-fallback` refuses
+  the legacy fallback when ORAS is unavailable).
 - Deploying a `.kodpkg` or `.kodoci` requires a target container registry and a
   `skopeo login` to that registry. A populated `.kodapp` does not require registry
   write credentials or `skopeo`.
@@ -75,8 +77,8 @@ kod package -c ./helmfile.yaml
 ```
 
 Optional packaging flags include `--namespaces FILE` to embed a validated
-[`kod-namespaces.yaml`](reference/examples.md#namespace-configuration), `--oci` to also
-create a `.kodoci` wrapper, `-f state-values.yaml` for Helmfile state values,
+[`kod-namespaces.yaml`](reference/examples.md#namespace-configuration), `--oci=false`
+to omit the default `.kodoci` wrapper, `-f state-values.yaml` for Helmfile state values,
 `--os`/`--arch` for one target platform, and `--hide-registries` for registry
 name hiding.
 
@@ -127,14 +129,29 @@ kod populate -p /tmp/kod-my-helmfile-<version>-linux-amd64.kodpkg \
 `.kodapp` archive containing the packaged charts, hints, preserved Helmfile
 assets, release values, per-chart image values, the optional namespace
 configuration file, `kod-package.yaml`, `kod-package-local.yaml` and
-`kod-app.yaml`. Deploy the resulting `.kodapp` without `-r` or registry write
-access:
+`kod-app.yaml`. When the target registry supports OCI Helm chart artefacts,
+populate also uploads each unique packaged chart to `kod/charts/<chart-name>:<chart-version>`
+and records the optional `kod-oci-charts.yaml` in the `.kodapp`; bundled charts
+remain in the `.kodapp` for compatibility and fallback. If OCI chart storage is
+unavailable, populate warns and uses the bundled charts unless
+`--no-docker-fallback` is set (which fails before copying images). See
+[OCI artefact targets](reference/oci-artefacts.md).
+
+Deploy the resulting `.kodapp` without `-r` or registry write access:
 
 ```sh
 kod deploy -p ./my-helmfile-linux-amd64.kodapp -s kod-zot-pull --create-secret
 ```
 
-`.kodoci` wrappers created with `kod package --oci` or `kod oci pack` contain the
+If `kod-oci-charts.yaml` is present, deploy rewrites matching Helmfile release
+charts to the stored `oci://` references and exact versions. The deploy host
+then needs read access to the target registry and standard Helm registry
+authentication (for example `helm registry login`) so Helmfile can pull the
+charts; release order, namespaces, values precedence, `needs` and conditions are
+unchanged. There is no source internet access requirement.
+
+`.kodoci` wrappers created by default with `kod package` (or explicitly with
+`kod package --oci`, `--oci=false` omits them) or `kod oci pack` contain the
 exact inner `.kodpkg` including its namespace configuration and can be passed
 directly to `kod deploy -p`.
 

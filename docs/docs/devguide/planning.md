@@ -27,13 +27,13 @@ first.
     - [X] Done on Mon 06 Apr 2026 - Add support for `oci://` URLs for helm chart archives via `package -c`
     - Note: Skopeo doesn't support remote OCI registries, so use ORAS instead. See https://oras.land/
     - See https://zotregistry.dev/v2.0.0/articles/workflow/ for an example OCI artefact workflow
-    - [ ] Ensure the populate command (which is basically deploy with --no-install) targets OCI repositories not just dockerv1
-    - [ ] Store deployed/populated helm charts in a target OCI repository, if the registry supports OCI artefacts and/or helm chart storage. Note that helmfile chart refs do support oci:// style URLs, so we can rewrite these in a helmfiles state values override in our kodapp package on populate/deploy.
+    - [X] Done 1 Jan 2027 — Ensure the populate command (which is basically deploy with --no-install) targets OCI repositories not just dockerv1 (target contract/audit in S03 WP1; populated images continue to use OCI Distribution v2, and populated Helm charts are stored as OCI chart artefacts)
+    - [X] Done 1 Jan 2027 — Store deployed/populated helm charts in a target OCI repository, if the registry supports OCI artefacts and/or helm chart storage. Note that helmfile chart refs do support oci:// style URLs, so we can rewrite these in a helmfiles state values override in our kodapp package on populate/deploy.
         - Note that this will reduce the size of a kodapp file, as we can refer to the helm charts in the deployed OCI repository as well as the container images as is currently supported
     - [X] Done on 29 Dec 2026 - Store a kodpkg in the target OCI registry directly (I.e. `populate --no-unpack`)
-    - [ ] Ensure `package -c` supports a https or OCI URL to a kodinfo OCI artefact archive
+    - [X] Done 1 Jan 2027 — Ensure `package -c` supports a https or OCI URL to a kodinfo OCI artefact archive
         - Implies that we first add support for storing a kodinfo file as an OCI artefact
-    - [ ] Switch `kod package --oci` to the default instead of legacy docker container use - use docker as fallback only, and warn when doing so. Introduce a --no-docker-fallback flag too to prevent this legacy support. (Helms users enforce OCI compliance in their workflows)
+    - [X] Done 1 Jan 2027 — Switch `kod package --oci` to the default instead of legacy docker container use - use docker as fallback only, and warn when doing so. Introduce a --no-docker-fallback flag too to prevent this legacy support. (Helms users enforce OCI compliance in their workflows)
 - [ ] Helm enhancements
     - [ ] Check to see if helm needs to be logged in when fetching packages, or errors due to this on `kod package`
     - [ ] Consider adding -o option on populate/deploy to specify where in the container/artefact registry to save helm artefacts to (implies adding support for storing helm files in an OCI artefact store and deploying from there, simplifying our .kodapp container)

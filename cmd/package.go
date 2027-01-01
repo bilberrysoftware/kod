@@ -30,6 +30,8 @@ var chartVersion string
 var hideRegistries []string
 var packageNamespacesFile string
 var packageOCI bool
+var packageNoDockerFallback bool
+var packageRegistryConfig string
 var packageAllowLatestTag bool
 var packageResolveLatestTag bool
 var packageNoResolveLatestTag bool
@@ -39,6 +41,22 @@ var packageTargetOS string
 var packageTargetArch string
 var packageWrongArchWarnOnly bool
 var packageSignatureAlgorithm string
+
+func resolvePackageOCIMode(ociRequested, noDockerFallback bool, orasErr error) (bool, string, error) {
+	if noDockerFallback && !ociRequested {
+		return false, "", fmt.Errorf("--no-docker-fallback cannot be combined with --oci=false")
+	}
+	if !ociRequested {
+		return false, "", nil
+	}
+	if orasErr != nil {
+		if noDockerFallback {
+			return false, "", fmt.Errorf("OCI wrapper creation requires ORAS v1.5.0+ and --no-docker-fallback forbids legacy output: %w", orasErr)
+		}
+		return false, "WARNING: ORAS v1.5.0+ is unavailable (" + orasErr.Error() + "); falling back to legacy Docker-archive .kodpkg output without .kodoci (install ORAS v1.5.0+ or pass --oci=false; pass --no-docker-fallback to fail instead)", nil
+	}
+	return true, "", nil
+}
 
 // packageCmd represents the package command
 var packageCmd = &cobra.Command{
@@ -85,12 +103,24 @@ hostnames in packaged chart text, hints, archive paths, metadata and SBOM with
 Kod-generated placeholder names before signing; it cannot be combined with
 -H/--hide-registries.
 
+OCI-first packaging: the canonical .kodpkg is produced as before and, by default,
+a .kodoci OCI wrapper is also written beside it when the external ORAS CLI v1.5.0+
+is available. If ORAS is missing or too old, Kod warns and falls back to legacy
+Docker-archive .kodpkg-only output unless --no-docker-fallback is set (which fails
+before output). --oci=false explicitly requests legacy .kodpkg-only output and
+cannot be combined with --no-docker-fallback. Auth, validation, digest and signing
+errors never fall back. Container payload tars remain Docker-archive format; this
+flag controls the OCI wrapper artefact, not the .kodpkg container archive format.
+--registry-config sets an ORAS/Docker-style auth config for oci:// .kodinfo inputs.
+
 Examples:
   kod package -c ./charts/my-local-chart-folder                                     # Packages from a local unzipped Helm chart folder
   kod package -c ./charts/my-local-chart.tgz                                        # Packages from a local Helm chart archive tgz file
   kod package -r https://ot-container-kit.github.io/helm-charts/ -c redis-operator  # Packages from a remote HTTPS based Helm chart repository
   kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop                   # Packages from a remote OCI based registry
-  kod package -c ./charts/my-local-chart --oci                                      # Also writes a local OCI wrapper (.kodoci)
+  kod package -c ./charts/my-local-chart                                            # Writes .kodpkg and (default) .kodoci when ORAS is available
+  kod package -c ./charts/my-local-chart --oci=false                                # Legacy .kodpkg-only output
+  kod package -c oci://registry.example/kod/kodinfo/kyverno:3.10.0                  # Package from a .kodinfo OCI artefact
   kod package -c ./charts/my-local-chart -H 'myinternalregistry.local'              # Hide matching registry hostname in packaged output
   kod package -c ./charts/my-local-chart -H 'internal.local' -H '.*'                 # Repeatable regex entries; .* hides all registries
   kod package -r oci://ghcr.io/prometheus-community/charts/prometheus --chart-version 29.4.0  # Pin a chart version from an OCI repository
@@ -111,6 +141,22 @@ Examples:
 			internal.Errorln("Error:", sanitiseErr)
 			os.Exit(1)
 		}
+		if registryConfigErr := internal.ValidateRegistryConfigPath(packageRegistryConfig); registryConfigErr != nil {
+			internal.Errorln("Error:", registryConfigErr)
+			os.Exit(1)
+		}
+		var orasCheckErr error
+		if packageOCI {
+			orasCheckErr = internal.CheckOrasVersion()
+		}
+		effectivePackageOCI, ociWarning, ociModeErr := resolvePackageOCIMode(packageOCI, packageNoDockerFallback, orasCheckErr)
+		if ociModeErr != nil {
+			internal.Errorln("Error:", ociModeErr)
+			os.Exit(1)
+		}
+		if ociWarning != "" {
+			internal.Warnln(ociWarning)
+		}
 		var helmfileChartKodinfos []resolvedChartKodinfo
 		var extraChartHintFiles []string
 		var kodinfoChartDigest string
@@ -124,7 +170,7 @@ Examples:
 				internal.Errorln("Error: --chart-version is not used with a .kodinfo input; the chart version comes from the .kodinfo")
 				os.Exit(1)
 			}
-			resolved, kodErr := resolveKodinfoPackageInput(chartPath, valuesFiles)
+			resolved, kodErr := resolveKodinfoPackageInputWithRegistryConfig(chartPath, valuesFiles, packageRegistryConfig)
 			if kodErr != nil {
 				internal.Errorln("Error:", kodErr)
 				os.Exit(1)
@@ -205,13 +251,6 @@ Examples:
 			fmt.Println("helm not installed. Cannot proceed. Exiting.")
 			os.Exit(1)
 		}
-		if packageOCI {
-			if err := internal.CheckOrasVersion(); err != nil {
-				internal.Errorln("Error: --oci requires the ORAS CLI:", err)
-				os.Exit(1)
-			}
-		}
-
 		registryRegexp, hideRegistryErrors := compileHideRegistryRegexps(hideRegistries)
 		for _, msg := range hideRegistryErrors {
 			fmt.Println(msg)
@@ -221,7 +260,7 @@ Examples:
 		}
 
 		if isHelmfileInput {
-			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, packageOCI, signingKeys.Scheme, signingKeys, helmfileChartKodinfos)
+			result, err := packageHelmfileWithSigning(chartPath, valuesFiles, namespacesBytes, targetOS, targetArch, registryRegexp, effectivePackageOCI, signingKeys.Scheme, signingKeys, helmfileChartKodinfos)
 			if err != nil {
 				internal.Errorln("Error:", err)
 				os.Exit(1)
@@ -997,7 +1036,7 @@ Examples:
 		}
 
 		internal.Successln("Package written to", packagePath)
-		if packageOCI {
+		if effectivePackageOCI {
 			fmt.Println("Creating OCI wrapper (.kodoci) ...")
 			ociResult, ociErr := createSignedOCIWrapper(packagePath, strings.TrimSuffix(packagePath, ".kodpkg")+".kodoci", targetArch, signingKeys, sbomPath, sbomBytes)
 			if ociErr != nil {
@@ -1032,7 +1071,9 @@ func init() {
 	packageCmd.Flags().StringArrayVarP(&valuesFiles, "values", "f", []string{}, "Helm values file(s) for chart packages, or Helmfile state-values override file(s) for Helmfile packages")
 	packageCmd.Flags().StringVar(&packageNamespacesFile, "namespaces", "", "Path to a kod-namespaces.yaml namespace configuration file to validate and embed unchanged in the package")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
-	packageCmd.Flags().BoolVar(&packageOCI, "oci", false, "Also create an OCI wrapper (.kodoci) beside the .kodpkg")
+	packageCmd.Flags().BoolVar(&packageOCI, "oci", true, "Create an OCI wrapper (.kodoci) beside the .kodpkg when ORAS v1.5.0+ is available (default true; use --oci=false for legacy .kodpkg-only output)")
+	packageCmd.Flags().BoolVar(&packageNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy Docker-archive .kodpkg output when ORAS is unavailable")
+	packageCmd.Flags().StringVar(&packageRegistryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file for oci:// .kodinfo inputs")
 	packageCmd.Flags().BoolVar(&packageAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest), keeping the tag as latest while resolving and using the digest where supported instead of rejecting them when no verified non-latest alias is available; combinable with --resolve-latest-tag")
 	packageCmd.Flags().BoolVar(&packageResolveLatestTag, "resolve-latest-tag", true, "Resolve latest-tag images to a verified non-latest alias tag pointing at the same selected manifest digest (longest tag, then lexicographic tie-break); enabled by default; combinable with --allow-latest-tag")
 	packageCmd.Flags().BoolVar(&packageNoResolveLatestTag, "no-resolve-latest-tag", false, "Disable the default resolution of latest-tag images to verified non-latest alias tags; latest tags are rejected unless --allow-latest-tag is also set")

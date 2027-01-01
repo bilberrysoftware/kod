@@ -23,6 +23,7 @@ nav = [
     { "Command Examples" = "reference/examples.md" },
     { "Validated Charts" = "reference/validated.md" },
     { "kodinfo files" = "reference/kodinfo.md" },
+    { "OCI artefact targets" = "reference/oci-artefacts.md" },
     { "Zot Commands" = "reference/zot.md" },
     { "Shell completion" = "reference/completion.md" },
     { "Non-interactive CI mode" = "reference/ci-mode.md" },

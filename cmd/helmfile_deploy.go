@@ -8,19 +8,20 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"kod/internal"
 	"kod/types"
 )
 
-func executeHelmfileDeployment(tmpFolder string, kodPackage types.Package, chartHints []helmfileChartHints, generatedValues map[string]string, deployValuesFiles []string, additionalImagePullSecrets []string, createSecret bool, skipInstall bool, cleanup bool, namespaceChanged bool, deploymentName string) error {
+func executeHelmfileDeployment(tmpFolder string, kodPackage types.Package, chartHints []helmfileChartHints, generatedValues map[string]string, deployValuesFiles []string, additionalImagePullSecrets []string, createSecret bool, skipInstall bool, cleanup bool, namespaceChanged bool, deploymentName string, chartRefs map[string]types.KodOCiChart) error {
 	if err := validateHelmfileDeployFlags(namespaceChanged, deploymentName); err != nil {
 		return err
 	}
 	if err := internal.CheckHelmfileVersion(); err != nil {
 		return err
 	}
-	statePath, err := writeOfflineHelmfile(tmpFolder, kodPackage, generatedValues)
+	statePath, err := writeOfflineHelmfileWithChartRefs(tmpFolder, kodPackage, generatedValues, chartRefs)
 	if err != nil {
 		return err
 	}
@@ -64,7 +65,11 @@ func deployHelmfileFromKodapp(tmpFolder string, kodPackage types.Package, values
 	if err != nil {
 		return err
 	}
-	return executeHelmfileDeployment(tmpFolder, kodPackage, chartHints, generatedValues, deployValuesFiles, additionalImagePullSecrets, createSecret, skipInstall, cleanup, namespaceChanged, deploymentName)
+	chartRefs, err := internal.ParseKodOCiChartsMap(filepath.Join(tmpFolder, types.KodOCiChartsFileName), &kodPackage)
+	if err != nil {
+		return err
+	}
+	return executeHelmfileDeployment(tmpFolder, kodPackage, chartHints, generatedValues, deployValuesFiles, additionalImagePullSecrets, createSecret, skipInstall, cleanup, namespaceChanged, deploymentName, chartRefs)
 }
 
 func deployHelmfileFromPackage(tmpFolder string, kodPackage types.Package, combinedHints types.HintsFile, containerFileMap, fallbackTagPaths map[string]string, additionalImagePullSecrets []string, deployValuesFiles []string, noDigests bool, createSecret bool, skipInstall bool, cleanup bool, namespaceChanged bool, deploymentName string) error {
@@ -76,5 +81,5 @@ func deployHelmfileFromPackage(tmpFolder string, kodPackage types.Package, combi
 	if err != nil {
 		return err
 	}
-	return executeHelmfileDeployment(tmpFolder, kodPackage, chartHints, generatedValues, deployValuesFiles, additionalImagePullSecrets, createSecret, skipInstall, cleanup, namespaceChanged, deploymentName)
+	return executeHelmfileDeployment(tmpFolder, kodPackage, chartHints, generatedValues, deployValuesFiles, additionalImagePullSecrets, createSecret, skipInstall, cleanup, namespaceChanged, deploymentName, nil)
 }

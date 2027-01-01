@@ -38,6 +38,10 @@ archives of an OCI image layout wrapping the exact .kodpkg bytes. Pack and unpac
 are local and offline; push and pull use the external ORAS CLI (minimum v1.5.0)
 and authenticate through ORAS login or a Docker-style registry config.
 
+The pack-kodinfo, inspect-kodinfo, push-kodinfo and pull-kodinfo subcommands
+provide the same local/registry lifecycle for .kodinfo bundle OCI artefacts
+(artifact type application/vnd.bilberrysoftware.kod.kodinfo.v1).
+
 Typical workflow:
   kod package -c ./charts/demo --oci
   kod oci inspect -p /tmp/kod-demo-1.0.0.kodoci                   # validate offline

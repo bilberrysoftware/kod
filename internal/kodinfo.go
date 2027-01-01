@@ -111,6 +111,9 @@ func IsKodinfoInput(input string) bool {
 	if trimmed == "" {
 		return false
 	}
+	if isKodinfoOCIRef(trimmed) || isKodinfoBundleURL(trimmed) {
+		return true
+	}
 	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "github.com/") {
 		return strings.HasSuffix(lower, ".kodinfo")
 	}
@@ -472,6 +475,19 @@ type kodinfoLoader struct {
 // LoadKodinfoInput loads and validates a local, HTTPS or GitHub .kodinfo
 // document and resolves all referenced files into local absolute paths.
 func LoadKodinfoInput(input string) (*KodinfoLoaded, error) {
+	return LoadKodinfoInputWithOptions(input, KodinfoLoadOptions{})
+}
+
+// LoadKodinfoInputWithOptions is LoadKodinfoInput with optional registry
+// authentication configuration for oci:// .kodinfo artefact inputs.
+func LoadKodinfoInputWithOptions(input string, options KodinfoLoadOptions) (*KodinfoLoaded, error) {
+	trimmedInput := strings.TrimSpace(input)
+	if isKodinfoOCIRef(trimmedInput) {
+		return loadKodinfoFromOCIRef(trimmedInput, options)
+	}
+	if isKodinfoBundleURL(trimmedInput) {
+		return loadKodinfoFromHTTPSBundle(trimmedInput)
+	}
 	kind, err := ClassifyKodinfoReference(input)
 	if err != nil {
 		return nil, err

@@ -215,6 +215,7 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 	}
 
 	var generatedValuesPath, statePath string
+	var singleChartOCI *types.KodOCiChart
 	if !opts.SkipInstall {
 		generatedValuesPath = filepath.Join(stagingRoot, "charts", pkg.Name+"-"+pkg.Version+"-values.yaml")
 		if pkg.Type == "helmfile" {
@@ -231,7 +232,11 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 				if mapErr != nil {
 					return mapErr
 				}
-				statePath, err = writeOfflineHelmfile(stagingRoot, pkg, generatedValues)
+				chartRefs, refsErr := internal.ParseKodOCiChartsMap(filepath.Join(stagingRoot, types.KodOCiChartsFileName), &pkg)
+				if refsErr != nil {
+					return refsErr
+				}
+				statePath, err = writeOfflineHelmfileWithChartRefs(stagingRoot, pkg, generatedValues, chartRefs)
 				if err != nil {
 					return err
 				}
@@ -257,6 +262,14 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 			applyPullSecretOverridesTo(valuesFile, unpacked.hints, in.AdditionalImagePullSecrets, os.Stderr)
 			if writeErr := writeValuesFile(generatedValuesPath, valuesFile); writeErr != nil {
 				return fmt.Errorf("error writing .kodapp deployment values file: %w", writeErr)
+			}
+			chartRefs, refsErr := internal.ParseKodOCiChartsMap(filepath.Join(stagingRoot, types.KodOCiChartsFileName), &pkg)
+			if refsErr != nil {
+				return refsErr
+			}
+			if ref, ok := chartRefs[internal.SingleChartKey(&pkg)]; ok {
+				refCopy := ref
+				singleChartOCI = &refCopy
 			}
 		} else {
 			valuesFile := generateDeploymentValuesTo(updatedHints, containerFileMap, fallbackTagPaths, in.AdditionalImagePullSecrets, opts.NoDigests, os.Stderr)
@@ -326,7 +339,13 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 		plan.Add(args...)
 	} else {
 		chartPath := filepath.Join(stagingRoot, "charts", pkg.Name+"-"+pkg.Version)
-		args := []string{"helm", "upgrade", "--install", in.DeploymentName, chartPath, "-n", in.Namespace, "--create-namespace"}
+		args := []string{"helm", "upgrade", "--install", in.DeploymentName}
+		if singleChartOCI != nil {
+			args = append(args, singleChartOCI.Ref, "--version", singleChartOCI.Version)
+		} else {
+			args = append(args, chartPath)
+		}
+		args = append(args, "-n", in.Namespace, "--create-namespace")
 		count := 1
 		for {
 			vfName := filepath.Join(stagingRoot, "charts", fmt.Sprintf("%s-%s-values-%03d.yaml", pkg.Name, pkg.Version, count))

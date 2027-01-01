@@ -181,6 +181,7 @@ Examples:
 		var kodPackage types.Package
 		var hints types.HintsFile
 		var valuesPath string
+		var singleChartOCI *types.KodOCiChart
 		var appInputCleanup func()
 		defer func() {
 			if appInputCleanup != nil {
@@ -279,6 +280,15 @@ Examples:
 				os.Exit(1)
 			}
 			fmt.Println("Using .kodapp deployment values for", kodPackage.Name, kodPackage.Version)
+			chartRefs, chartRefsErr := internal.ParseKodOCiChartsMap(filepath.Join(tmpFolder, types.KodOCiChartsFileName), &kodPackage)
+			if chartRefsErr != nil {
+				internal.Errorln("Error reading .kodapp OCI chart references:", chartRefsErr)
+				os.Exit(1)
+			}
+			if ref, ok := chartRefs[internal.SingleChartKey(&kodPackage)]; ok {
+				refCopy := ref
+				singleChartOCI = &refCopy
+			}
 		} else {
 			// unpack archive to a temporary folder (accepting .kodpkg or optional .kodoci)
 			fmt.Println("Unpacking kod package...")
@@ -393,7 +403,13 @@ Examples:
 			defer wg.Done()
 			chartPath := filepath.Join(tmpFolder, "charts", kodPackage.Name+"-"+kodPackage.Version)
 
-			cmdArgs := []string{"upgrade", "--install", deploymentName, chartPath, "-n", targetNamespace, "--create-namespace"}
+			cmdArgs := []string{"upgrade", "--install", deploymentName}
+			if singleChartOCI != nil {
+				cmdArgs = append(cmdArgs, singleChartOCI.Ref, "--version", singleChartOCI.Version)
+			} else {
+				cmdArgs = append(cmdArgs, chartPath)
+			}
+			cmdArgs = append(cmdArgs, "-n", targetNamespace, "--create-namespace")
 			// Package-time CHARTNAME-CHARTVER-values-00x.yaml files are applied first so
 			// the generated image-location values always override their image references.
 			count := 1

@@ -28,7 +28,15 @@ var populateOutputPath string
 var populateNoDigests bool
 var populateAllowLatestTag bool
 var populateOutputCommandsOnly bool
+var populateNoDockerFallback bool
 var populateSignatureAlgorithm string
+
+func validatePopulateOutputMode(outputCommandsOnly, noDockerFallback bool) error {
+	if outputCommandsOnly && noDockerFallback {
+		return fmt.Errorf("--no-docker-fallback cannot be used with --output-commands-only on populate")
+	}
+	return nil
+}
 
 var populateCmd = &cobra.Command{
 	Use:   "populate",
@@ -46,15 +54,22 @@ destination tag that already exists with a different digest. Generated .kodapp
 filenames include the package target platform as -<os>-<arch> before the extension.
 
 Kod checks skopeo login before copying and verifies all required package container
-archives exist before any copy. The populate role needs skopeo and registry write
-credentials only; it does not require Helm, kubectl or cluster access. The resulting .kodapp can be passed to
-a deploy-only role using 'kod deploy -p <file.kodapp>' without registry write
-credentials.
+archives exist before any copy. Packaged Helm charts are stored in the target OCI
+registry as Helm chart artefacts (default project kod/charts) using the helm CLI
+and recorded in the optional kod-oci-charts.yaml inside the .kodapp, while the
+bundled charts remain in the .kodapp for compatibility. If helm or the target
+registry lacks OCI Helm chart support, Kod warns and falls back to legacy
+bundled-chart output unless --no-docker-fallback is set; authentication, network
+and digest errors fail. The populate role needs skopeo, helm and registry write
+credentials; it does not require kubectl or cluster access. The resulting .kodapp
+can be passed to a deploy-only role using 'kod deploy -p <file.kodapp>' (stored
+chart references require Helm registry read access from the deploy host).
 
 With --output-commands-only, stdout contains only the mutating skopeo copy
 command lines in package order; no .kodapp is written and no registry calls are
 made. A local ./.kod-commands/<package>-<version>-<os>-<arch>/ staging tree is
-created for the archive paths.
+created for the archive paths. --output-commands-only emits no chart push
+commands and cannot be combined with --no-docker-fallback.
 
 Examples:
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080
@@ -62,6 +77,10 @@ Examples:
   kod populate -p /tmp/kod-cloudnative-pg-0.28.0.kodpkg -r https://myregistry:8080 --no-digests
 `,
 	Run: func(cmd *cobra.Command, args []string) {
+		if err := validatePopulateOutputMode(populateOutputCommandsOnly, populateNoDockerFallback); err != nil {
+			internal.Errorln("Error:", err)
+			os.Exit(1)
+		}
 		if populateOutputCommandsOnly {
 			if err := runPopulateEmit(populateInputs{
 				PackagePath:   populatePackagePath,
@@ -177,6 +196,26 @@ Examples:
 			}
 			targetOS = suffixOS
 		}
+		registryHost := normaliseRegistryHost(populateRegistryUrl)
+		projectPath := normaliseProjectPath(populateProjectFolder)
+		var ociCharts *types.KodOCiCharts
+		if kodPackage.Type == "helm" || kodPackage.Helmfile != nil {
+			chartsDoc, chartErr := uploadPackageChartsToOCI(tmpFolder, &kodPackage, registryHost, internal.DefaultHelmChartProject)
+			if chartErr != nil {
+				if IsChartOCIUnsupported(chartErr) {
+					if populateNoDockerFallback {
+						internal.Errorln("Error: OCI Helm chart storage is unavailable:", chartErr)
+						os.Exit(1)
+					}
+					internal.Warnln("WARNING: OCI Helm chart storage is unavailable (" + chartErr.Error() + "); falling back to legacy bundled charts in the .kodapp (pass --no-docker-fallback to fail instead)")
+				} else {
+					internal.Errorln("Error storing Helm charts in the OCI target registry:", chartErr)
+					os.Exit(1)
+				}
+			} else {
+				ociCharts = chartsDoc
+			}
+		}
 		populateResult, err := populateContainersIntoRegistryDetailed(tmpFolder, kodPackage, &hints, populateRegistryUrl, populateProjectFolder, true)
 		if err != nil {
 			fmt.Println("Error populating containers:", err)
@@ -268,9 +307,22 @@ Examples:
 			fmt.Println("Error writing kod-values.yaml into .kodapp:", err)
 			os.Exit(1)
 		}
+		if ociCharts != nil {
+			ociChartsBytes, marshalErr := yaml.Marshal(ociCharts)
+			if marshalErr != nil {
+				fmt.Println("Error marshalling kod-oci-charts.yaml:", marshalErr)
+				os.Exit(1)
+			}
+			if err := os.WriteFile(filepath.Join(appRoot, types.KodOCiChartsFileName), ociChartsBytes, 0o644); err != nil {
+				fmt.Println("Error writing kod-oci-charts.yaml into .kodapp:", err)
+				os.Exit(1)
+			}
+			if _, validateErr := internal.ParseKodOCiCharts(filepath.Join(appRoot, types.KodOCiChartsFileName), &kodPackage); validateErr != nil {
+				fmt.Println("Error validating generated kod-oci-charts.yaml:", validateErr)
+				os.Exit(1)
+			}
+		}
 
-		registryHost := normaliseRegistryHost(populateRegistryUrl)
-		projectPath := normaliseProjectPath(populateProjectFolder)
 		localOverlay := types.KodPackageLocal{
 			Format:        types.KodPackageLocalFormat,
 			FormatVersion: types.KodPackageLocalFormatVersion,
@@ -410,5 +462,6 @@ func init() {
 	populateCmd.Flags().BoolVar(&populateOutputCommandsOnly, "output-commands-only", false, "Print only the mutating shell commands Kod would execute; do not execute them or write .kodapp")
 	populateCmd.Flags().BoolVar(&populateNoDigests, "no-digests", false, "Generate kod-values.yaml without container digest overrides")
 	populateCmd.Flags().BoolVar(&populateAllowLatestTag, "allow-latest-tag", false, "Allow container images using the 'latest' tag (or an absent tag resolving to latest) instead of rejecting them by default")
+	populateCmd.Flags().BoolVar(&populateNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy bundled charts when OCI Helm chart storage is unavailable")
 	populateCmd.Flags().StringVar(&populateSignatureAlgorithm, "signature-algorithm", supplychain.DefaultSignatureAlgorithm, "Package signature algorithm: p521+ml-dsa87 (default), p521, p384 or p384+ml-dsa87")
 }

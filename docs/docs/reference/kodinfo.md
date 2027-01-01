@@ -15,12 +15,27 @@ values files, so users do not have to re-create the same chartfiles and hints in
 - a GitHub repository reference:
   `github.com/<owner>/<repo>@<ref>/<path>/FILE.kodinfo` (the ref defaults to `main`), for example
   `kod package -c github.com/example/charts@main/kodinfo/example.kodinfo`.
+- an HTTPS URL to a `.kodinfo` bundle archive ending `.kodinfo.tar.gz` or `.kodinfo.tgz`, for
+  example `kod package -c https://charts.example.org/kodinfo/example.kodinfo.tar.gz`;
+- an OCI `.kodinfo` artefact reference, for example
+  `kod package -c oci://registry.example.com/kod/kodinfo/kyverno:3.10.0` or a digest-pinned
+  reference such as
+  `kod package -c oci://registry.example.com/kod/kodinfo/kyverno@sha256:<64 hex>`.
 
 HTTP URLs, URLs with embedded credentials, queries or fragments are rejected. Relative paths inside
 a `.kodinfo` resolve relative to the `.kodinfo` file (or the remote bundle directory) and may not
 escape that bundle directory; `..` segments, absolute paths and symlink escapes are rejected.
 Remote metadata is fetched only during packaging, with bounded sizes, HTTPS-only redirects and a
 30-second request timeout. No network access happens at `deploy` or `populate`.
+
+The HTTPS bundle and `oci://` forms carry a `.kodinfo` bundle: a gzip-compressed tar containing the
+root `.kodinfo` and its referenced local relative files (values, hints, Helmfile, local child chart
+`.kodinfo` files and local chart archives/folders). Explicit HTTPS/GitHub references inside the
+document remain external references. The bundle and its OCI artefact use the same `.kodinfo` v1
+syntax and validation rules as local files; no new `.kodinfo` fields are introduced. For an
+`oci://` input, preconfigure `oras login`/Docker credential discovery or pass
+`--registry-config <file>` to `kod package`; credentials are never embedded in the URL.
+`helmfile.chartKodinfos` inside a bundle keeps its relative/HTTPS-direct/GitHub reference grammar.
 
 Existing local chart folders, local `.tgz` chart archives, local Helmfiles and `-r` remote charts
 continue to work unchanged. With a `.kodinfo`, `-r/--registry` and `--chart-version` are rejected
@@ -177,7 +192,8 @@ Rules:
 - All `path` values are relative, use `/` separators, must not contain `.` or `..` path segments
   (a leading `./` is accepted) and must stay inside the `.kodinfo` bundle directory after symlink
   resolution.
-- Size limits: `.kodinfo` ≤ 256 KiB; each values/hints file ≤ 4 MiB; total fetched metadata ≤ 16 MiB.
+- Size limits: `.kodinfo` ≤ 256 KiB; each values/hints file ≤ 4 MiB; total fetched metadata ≤ 16 MiB;
+  a `.kodinfo` OCI bundle layer/archive ≤ 512 MiB.
 - Values, hints and Helmfile references must be regular files.
 
 ## Trust and security
@@ -188,3 +204,35 @@ and which deployment values are generated. Kod still resolves and verifies every
 digest and signs the resulting package under the normal fail-closed policy; verify packages with
 your trust anchor as usual. Referenced files can only affect packaging inputs and cannot escape the
 package workspace or execute commands.
+
+## `.kodinfo` OCI artefacts
+
+`.kodinfo` files can be stored as OCI artefacts and consumed by `kod package -c`:
+
+```sh
+# Pack locally (no network): bundles the root .kodinfo and its local relative files
+kod oci pack-kodinfo -f ./chartfiles/kyverno/kyverno.kodinfo -o ./kyverno.kodinfo.oci
+
+# Validate and inspect the local .kodinfo.oci archive (text or --json)
+kod oci inspect-kodinfo -p ./kyverno.kodinfo.oci --json
+
+# Push to an OCI registry (ORAS v1.5.0+ required; uses ORAS login or --registry-config)
+kod oci push-kodinfo -p ./chartfiles/kyverno/kyverno.kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0
+
+# Pull to a local .kodinfo.oci file (tag or @sha256 digest)
+kod oci pull-kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0 -o ./kyverno.kodinfo.oci
+```
+
+The OCI artefact uses manifest artifact type
+`application/vnd.bilberrysoftware.kod.kodinfo.v1`, the OCI empty config descriptor, and one
+`application/vnd.bilberrysoftware.kod.kodinfo.v1.tar+gzip` layer. Manifest annotations record the
+bundle root (`com.bilberrysoftware.kod.kodinfo.root`), format version
+(`com.bilberrysoftware.kod.kodinfo.formatVersion: "1"`) and layer title
+(`org.opencontainers.image.title: <root>.tar.gz`). Local `pack-kodinfo` and `inspect-kodinfo` work
+offline; `push-kodinfo` and `pull-kodinfo` use the external ORAS CLI and verify manifest digests.
+
+Failure modes include missing or too-old ORAS, registry authentication/authorisation failure,
+unsupported artifact/layer media types, manifest or layer digest/size mismatch, missing or
+duplicate bundle entries, unsafe paths or symbolic links, oversize bundles, HTTP (non-HTTPS)
+bundle URLs, credentials/query/fragment in URLs, and malformed or invalid `.kodinfo` YAML. Pulled
+and extracted temporary bundles are cleaned up on every error path.

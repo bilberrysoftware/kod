@@ -126,6 +126,10 @@ func writeHelmfileChartValuesFromMapping(tmpFolder string, charts []helmfileChar
 }
 
 func writeOfflineHelmfile(tmpFolder string, kodPackage types.Package, generatedValues map[string]string) (string, error) {
+	return writeOfflineHelmfileWithChartRefs(tmpFolder, kodPackage, generatedValues, nil)
+}
+
+func writeOfflineHelmfileWithChartRefs(tmpFolder string, kodPackage types.Package, generatedValues map[string]string, chartRefs map[string]types.KodOCiChart) (string, error) {
 	if kodPackage.Helmfile == nil {
 		return "", fmt.Errorf("helmfile package is missing helmfile metadata")
 	}
@@ -165,11 +169,19 @@ func writeOfflineHelmfile(tmpFolder string, kodPackage types.Package, generatedV
 		if metaRelease.Name != entry.Name || metaRelease.ChartKey != entry.Chart || metaRelease.ChartVersion != entry.Version || metaRelease.Namespace != entry.Namespace {
 			return "", fmt.Errorf("deploy.list entry %q does not match preserved Helmfile release record", entry.Name)
 		}
-		chartPath := filepath.Join(tmpFolder, "charts", entry.Chart)
-		if _, err := os.Stat(filepath.Join(chartPath, "Chart.yaml")); err != nil {
-			return "", fmt.Errorf("packaged chart %q for release %q is missing: %w", entry.Chart, entry.Name, err)
+		if chartRef, ok := chartRefs[entry.Chart]; ok {
+			if strings.TrimSpace(chartRef.Ref) == "" || strings.TrimSpace(chartRef.Version) == "" {
+				return "", fmt.Errorf("stored OCI chart reference for chart %q is incomplete", entry.Chart)
+			}
+			releaseMap["chart"] = chartRef.Ref
+			releaseMap["version"] = chartRef.Version
+		} else {
+			chartPath := filepath.Join(tmpFolder, "charts", entry.Chart)
+			if _, err := os.Stat(filepath.Join(chartPath, "Chart.yaml")); err != nil {
+				return "", fmt.Errorf("packaged chart %q for release %q is missing: %w", entry.Chart, entry.Name, err)
+			}
+			releaseMap["chart"] = chartPath
 		}
-		releaseMap["chart"] = chartPath
 		values := make([]string, 0, len(metaRelease.Values)+1)
 		for _, relValue := range metaRelease.Values {
 			values = append(values, filepath.Join(tmpFolder, filepath.FromSlash(relValue)))

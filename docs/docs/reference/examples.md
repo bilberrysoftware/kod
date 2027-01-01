@@ -378,8 +378,11 @@ See [Populate and deploy roles](../devguide/kodapp.md) for the `.kodapp` schema,
 The optional OCI wrapper is local-first: create it, inspect it, move it through an air gap, then push or pull explicitly. Use `kod oci pack --arch <arch>` for existing archives whose architecture cannot be inferred.
 
 ```sh
-# Package with an optional OCI wrapper
-kod package -c ./charts/demo --oci
+# Package with the default OCI wrapper (.kodoci when ORAS v1.5.0+ is available)
+kod package -c ./charts/demo
+# Explicit legacy .kodpkg-only output, or fail when OCI wrapper tooling is unavailable
+kod package -c ./charts/demo --oci=false
+kod package -c ./charts/demo --no-docker-fallback
 
 # Wrap an existing .kodpkg locally (output receives -<os>-<arch> before the extension)
 kod oci pack -p /tmp/kod-demo-1.0.0-linux-amd64.kodpkg --arch amd64
@@ -403,6 +406,9 @@ kod oci pull registry.example.com/kod/demo:1.0.0
 # -o base paths also receive -<os>-<arch>, producing ./demo-linux-amd64.kodoci
 kod oci pull registry.example.com/kod/demo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -o ./demo.kodoci
 ```
+
+Target OCI chart storage, `.kodinfo` OCI artefacts and package fallback details are documented in
+[OCI artefact targets](oci-artefacts.md) and [`kodinfo` files](kodinfo.md).
 
 ## Hiding internal registry hostnames when packaging
 

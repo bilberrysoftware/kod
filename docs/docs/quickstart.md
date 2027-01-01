@@ -8,7 +8,7 @@ This tutorial shows you how to package the CloudNativePG (CloudNative Postgres o
 - For all operations:-
     - You have [Installed kod](install.md)
     - You have [skopeo installed](https://github.com/containers/skopeo/blob/main/install.md)
-    - You have [ORAS CLI v1.5.0 or later installed](https://oras.land/docs/installation) and available on `PATH`; this is needed only for optional `.kodoci` OCI wrapper and registry operations, not for `.kodpkg`-only or `.kodapp`-only workflows
+    - You have [ORAS CLI v1.5.0 or later installed](https://oras.land/docs/installation) and available on `PATH`; this is needed for the default `.kodoci` OCI wrapper output and OCI registry/artefact operations, not for `.kodpkg`-only output (`--oci=false` or warned fallback) or `.kodapp`-only workflows
     - You have [helm installed](https://helm.sh/docs/intro/install/)
     - For Helmfile packages, you have [helmfile](https://helmfile.readthedocs.io/en/latest/#installation) 1.0.0 or later installed on `PATH`
     - For namespace configuration and teardown, you have `kubectl` available with a working kubeconfig
@@ -132,11 +132,13 @@ For all command line flags, execute `kod deploy --help`
 
 ## Optional OCI wrapper for registries and air-gap inspection
 
-Kod can also wrap the `.kodpkg` in a portable `.kodoci` file: an uncompressed tar archive of an OCI image layout containing the exact `.kodpkg` bytes, an OCI 1.1 manifest with an explicit `artifactType`, and metadata annotations including architecture. This is optional; `.kodpkg` remains the canonical format. Registry operations require the external [ORAS CLI](https://oras.land/) v1.5.0 or later on your PATH.
+Kod also wraps the `.kodpkg` in a portable `.kodoci` file: an uncompressed tar archive of an OCI image layout containing the exact `.kodpkg` bytes, an OCI 1.1 manifest with an explicit `artifactType`, and metadata annotations including architecture. `.kodpkg` remains the canonical format; `.kodoci` is produced by default beside it when the external [ORAS CLI](https://oras.land/) v1.5.0 or later is on your PATH. If ORAS is unavailable, Kod warns and falls back to legacy `.kodpkg`-only output unless `--no-docker-fallback` is set; use `--oci=false` for explicit legacy output. See [OCI artefact targets](reference/oci-artefacts.md).
 
 ```shell
-# Create both .kodpkg and .kodoci locally (no network access)
-kod package -c ./cloudnative-pg --oci
+# Create both .kodpkg and .kodoci locally by default (no network access)
+kod package -c ./cloudnative-pg
+# Explicit legacy .kodpkg-only output (no wrapper)
+kod package -c ./cloudnative-pg --oci=false
 
 # Validate and inspect locally before pushing or transferring
 kod oci inspect -p /tmp/kod-cloudnative-pg-0.28.0-linux-amd64.kodoci

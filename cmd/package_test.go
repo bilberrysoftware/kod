@@ -48,8 +48,8 @@ func TestOCIFlagRegistered(t *testing.T) {
 	if flag == nil {
 		t.Fatal("expected --oci flag to be registered on the package command")
 	}
-	if flag.DefValue != "false" {
-		t.Fatalf("expected --oci default false, got %q", flag.DefValue)
+	if flag.DefValue != "true" {
+		t.Fatalf("expected --oci default true, got %q", flag.DefValue)
 	}
 }
 

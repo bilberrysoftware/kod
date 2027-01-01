@@ -260,6 +260,9 @@ func ExtractKodApp(kodappPath, targetDir string) (ExtractedKodApp, error) {
 	if err := ValidatePackageMetadata(&pkg); err != nil {
 		return result, err
 	}
+	if _, err := ParseKodOCiCharts(filepath.Join(stageDir, topName, types.KodOCiChartsFileName), &pkg); err != nil {
+		return result, fmt.Errorf("invalid .kodapp OCI chart metadata: %w", err)
+	}
 	expectedTop := KodAppTopFolderFor(pkg.Name, pkg.Version)
 	if topName != expectedTop {
 		return result, fmt.Errorf(".kodapp must contain a single top-level folder %q", expectedTop)

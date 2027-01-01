@@ -47,7 +47,11 @@ func isKodinfoPackageInput(input string) bool {
 // used by the existing package chart and Helmfile flows. CLI -f values are
 // appended after kodinfo values so they take precedence.
 func resolveKodinfoPackageInput(input string, cliValues []string) (*kodinfoPackageOptions, error) {
-	loaded, err := internal.LoadKodinfoInput(input)
+	return resolveKodinfoPackageInputWithRegistryConfig(input, cliValues, "")
+}
+
+func resolveKodinfoPackageInputWithRegistryConfig(input string, cliValues []string, registryConfig string) (*kodinfoPackageOptions, error) {
+	loaded, err := internal.LoadKodinfoInputWithOptions(input, internal.KodinfoLoadOptions{RegistryConfig: registryConfig})
 	if err != nil {
 		return nil, err
 	}
