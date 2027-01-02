@@ -192,6 +192,7 @@ class Runner:
         if shutil.which("ionice"):
             self.priority_prefix += ["ionice", "-c", "2", "-n", "7"]
         self.signing_env = self._load_signing_env(args.signing_env.resolve())
+        self.preserve_namespaces = set(getattr(args, "preserve_namespace", None) or [])
         self.case_tmpdir: Path | None = None
         self.progress_path = self.evidence_dir / "progress.ndjson"
         self.summary_json = self.evidence_dir / "summary.json"
@@ -318,7 +319,8 @@ class Runner:
             namespaces = entry["namespaces"]
             # Clean prior namespaces, never touching the default namespace.
             for ns in namespaces:
-                if ns == "default":
+                if ns == "default" or ns in self.preserve_namespaces:
+                    note(f"preserve namespace {ns} (no pre-case delete)")
                     continue
                 rc, out = self.capture([self.kubectl, "delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=180s"], timeout=200)
                 note(f"clean namespace {ns}: rc={rc}")
@@ -700,8 +702,10 @@ class Runner:
         cleanup_log = destroy_dir / "namespace-cleanup.log"
         with cleanup_log.open("w", encoding="utf-8") as clog:
             for ns in entry["namespaces"]:
-                if ns == "default":
+                if ns == "default" or ns in self.preserve_namespaces:
                     clog.write(f"skip default namespace {ns}\n")
+                    if ns in self.preserve_namespaces:
+                        clog.write(f"preserve namespace {ns} (requested)\n")
                     continue
                 rc_del, out = self.capture([self.kubectl, "delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=180s"], timeout=200)
                 clog.write(f"delete namespace {ns}: rc={rc_del}\n{out}\n")
@@ -786,7 +790,7 @@ class Runner:
     def run_case(self, entry: dict) -> dict:
         cid = entry["id"]
         case_dir = self.evidence_dir / "cases" / cid
-        if case_dir.exists():
+        if case_dir.exists() and not getattr(self.args, "reuse_app", False):
             shutil.rmtree(case_dir)
         case_dir.mkdir(parents=True, exist_ok=True)
         self.case_tmpdir = case_dir / "work" / "tmp"
@@ -809,16 +813,24 @@ class Runner:
             result["stages"]["prepare"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
             if not ok:
                 raise RuntimeError(f"prepare failed: {message}")
-            ok, message, duration, pkg_info = self.package_case(entry, case_dir)
-            result["stages"]["package"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
-            if not ok:
-                raise RuntimeError(f"package failed: {message}")
-            ok, message, duration, pop_info = self.populate_case(entry, case_dir, pkg_info)
-            result["stages"]["populate"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
-            if not ok:
-                raise RuntimeError(f"populate failed: {message}")
-            app_path = pop_info.get("kodapp", "")
-            app_info = pop_info
+            if getattr(self.args, "reuse_app", False):
+                existing = sorted((case_dir / "work").glob("*.kodapp"), key=lambda p: p.stat().st_mtime)
+                if not existing:
+                    raise RuntimeError("--reuse-app requested but no .kodapp exists in the case work directory")
+                app_path = str(existing[-1])
+                result["stages"]["package"] = {"status": "passed", "durationSeconds": 0.0, "message": "reused existing .kodpkg/.kodoci (not rerun)"}
+                result["stages"]["populate"] = {"status": "passed", "durationSeconds": 0.0, "message": "reused existing .kodapp (not rerun)"}
+            else:
+                ok, message, duration, pkg_info = self.package_case(entry, case_dir)
+                result["stages"]["package"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
+                if not ok:
+                    raise RuntimeError(f"package failed: {message}")
+                ok, message, duration, pop_info = self.populate_case(entry, case_dir, pkg_info)
+                result["stages"]["populate"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
+                if not ok:
+                    raise RuntimeError(f"populate failed: {message}")
+                app_path = pop_info.get("kodapp", "")
+                app_info = pop_info
             if not app_path:
                 raise RuntimeError("populate did not return a .kodapp path")
             ok, message, duration = self.deploy_case(entry, case_dir, app_path)
@@ -829,12 +841,17 @@ class Runner:
             result["stages"]["verify"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
             if not ok:
                 raise RuntimeError(f"verify failed: {message}")
-            ok, message, duration = self.destroy_case(entry, case_dir, app_path, keep_failed=keep_failed)
-            result["stages"]["destroy"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
-            if not ok:
-                raise RuntimeError(f"destroy failed: {message}")
-            result["status"] = "passed"
-            result["message"] = "all stages passed"
+            if getattr(self.args, "skip_destroy", False):
+                result["stages"]["destroy"] = {"status": "skipped", "durationSeconds": 0.0, "message": "destroy skipped by --skip-destroy (dependency retained)"}
+                result["status"] = "passed"
+                result["message"] = "package/populate/deploy/verify passed; destroy skipped by request"
+            else:
+                ok, message, duration = self.destroy_case(entry, case_dir, app_path, keep_failed=keep_failed)
+                result["stages"]["destroy"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": message}
+                if not ok:
+                    raise RuntimeError(f"destroy failed: {message}")
+                result["status"] = "passed"
+                result["message"] = "all stages passed"
         except RuntimeError as exc:
             error_message = str(exc)
             result["message"] = error_message
@@ -843,7 +860,7 @@ class Runner:
             else:
                 result["status"] = "failed"
             # Best-effort teardown if deploy may have partially installed resources.
-            if app_path and not result["stages"].get("destroy"):
+            if app_path and not getattr(self.args, "skip_destroy", False) and not result["stages"].get("destroy"):
                 ok, message, duration = self.destroy_case(entry, case_dir, app_path, keep_failed=keep_failed)
                 result["stages"]["destroy"] = {"status": "passed" if ok else "failed", "durationSeconds": duration, "message": "best-effort cleanup: " + message}
             # Reset namespaces unless the caller asked to keep failed state.
@@ -851,8 +868,10 @@ class Runner:
                 cleanup_log = case_dir / "failure-namespace-cleanup.log"
                 with cleanup_log.open("w", encoding="utf-8") as clog:
                     for ns in entry["namespaces"]:
-                        if ns == "default":
+                        if ns == "default" or ns in self.preserve_namespaces:
                             clog.write("skip default namespace\n")
+                            if ns in self.preserve_namespaces:
+                                clog.write(f"preserve namespace {ns} (requested)\n")
                             continue
                         rc_del, out = self.capture([self.kubectl, "delete", "namespace", ns, "--ignore-not-found", "--wait=true", "--timeout=180s"], timeout=200)
                         clog.write(f"delete namespace {ns}: rc={rc_del}\n{out}\n")
@@ -862,7 +881,7 @@ class Runner:
             # Large package/.kodapp working archives are only needed during the
             # case; retain them only when explicitly requested or when a failed
             # case must be preserved with --keep-failed.
-            keep_artifacts = getattr(self.args, "keep_artifacts", False) or (
+            keep_artifacts = getattr(self.args, "keep_artifacts", False) or getattr(self.args, "reuse_app", False) or (
                 keep_failed and result["status"] in ("failed", "blocked")
             )
             if not keep_artifacts:
@@ -921,6 +940,9 @@ def main() -> int:
     parser.add_argument("--fail-fast", action="store_true")
     parser.add_argument("--keep-failed", action="store_true")
     parser.add_argument("--keep-artifacts", action="store_true", help="Retain package/.kodapp working archives in the evidence directory")
+    parser.add_argument("--skip-destroy", action="store_true", help="Stop after verify and retain deployed resources (dependency prerequisite runs)")
+    parser.add_argument("--preserve-namespace", action="append", help="Do not reset the named namespace during prepare or cleanup (repeatable)")
+    parser.add_argument("--reuse-app", action="store_true", help="Reuse an existing .kodapp in the case work directory instead of re-running package/populate")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
