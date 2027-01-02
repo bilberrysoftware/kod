@@ -24,6 +24,9 @@ Use a chart values file with `kod package -f`:
 | keycloakx | `chartfiles/keycloakx/values.yaml` | Minimal offline Keycloak start command and dev-file database configuration |
 | istio | `chartfiles/istio/base-values.yaml`, `istiod-values.yaml`, `egress-gateway-values.yaml`, `admin-ingress-gateway-values.yaml`, `app-ingress-gateway-values.yaml` | CRD installation, pinned Istio 1.32.2 hub/tag/proxy image and distinct gateway selectors/service types for `examples/istio-kiali/helmfile.yaml` |
 | kiali | `chartfiles/kiali/values.yaml` | Kiali 2.36.1 image pin and `deployment.image_pull_secrets` field for offline packaging in the Istio example |
+| grafana | `chartfiles/grafana/values.yaml` | Grafana 15.9.0 (Grafana 13.4.1): pins the Grafana image to `13.4.1-distroless` and the disabled image-renderer image tag to `v5.12.15` so packaging needs no `latest` tag |
+| metrics-server | `chartfiles/metrics-server/values.yaml` | metrics-server 3.14.0: enables `--kubelet-insecure-tls` so the collector can scrape self-signed MicroK8s kubelets |
+| opentelemetry-collector | `chartfiles/opentelemetry-collector/values.yaml` | OpenTelemetry Collector 0.185.2: selects deployment mode and the `otel/opentelemetry-collector-contrib:0.167.0` image with `otelcol-contrib` command |
 
 Example:
 

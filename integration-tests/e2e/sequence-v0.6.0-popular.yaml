@@ -1,0 +1,74 @@
+format: kod-e2e-sequence
+formatVersion: "1"
+release: v0.6.0
+candidateBranch: feature/22-ease-of-use-oci
+candidateCommit: 1808fa2
+frozenAt: "2027-01-02T13:30:00Z"
+registry: "https://172.16.46.71:5000"
+description: >-
+  Supplemental v0.6.0 validation for previously untested popular Artifact Hub
+  charts assessed as viable on the three-node MicroK8s/Zot cluster.
+
+entries:
+  - id: metrics-server
+    kind: chart
+    namespaces: [metrics-server]
+    package:
+      args:
+        - "-r"
+        - "https://kubernetes-sigs.github.io/metrics-server/"
+        - "-c"
+        - "metrics-server"
+        - "--chart-version"
+        - "3.14.0"
+        - "-f"
+        - "chartfiles/metrics-server/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: metrics-server, namespace: metrics-server, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: metrics-server, namespace: metrics-server}
+    notes: >-
+      Popular Artifact Hub row; chart 3.14.0 (metrics-server 0.9.0) with a
+      recipe enabling kubelet TLS scraping for MicroK8s.
+
+  - id: grafana
+    kind: chart
+    namespaces: [grafana]
+    package:
+      args:
+        - "-r"
+        - "https://grafana-community.github.io/helm-charts"
+        - "-c"
+        - "grafana"
+        - "--chart-version"
+        - "15.9.0"
+        - "-f"
+        - "chartfiles/grafana/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: grafana, namespace: grafana, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: grafana, namespace: grafana}
+    notes: >-
+      Popular Artifact Hub row; Grafana-community chart 15.9.0 (Grafana 13.4.1)
+      with a recipe pinning the optional image-renderer image tag.
+
+  - id: opentelemetry-collector
+    kind: chart
+    namespaces: [opentelemetry-collector]
+    package:
+      args:
+        - "-r"
+        - "https://open-telemetry.github.io/opentelemetry-helm-charts"
+        - "-c"
+        - "opentelemetry-collector"
+        - "--chart-version"
+        - "0.185.2"
+        - "-f"
+        - "chartfiles/opentelemetry-collector/values.yaml"
+    populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
+    deploy: {release: opentelemetry-collector, namespace: opentelemetry-collector, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
+    destroy: {release: opentelemetry-collector, namespace: opentelemetry-collector}
+    notes: >-
+      Popular Artifact Hub row; chart 0.185.2 with an explicit deployment mode
+      and OpenTelemetry Collector contrib image recipe.

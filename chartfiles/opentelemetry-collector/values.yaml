@@ -1,0 +1,9 @@
+# OpenTelemetry Collector 0.185.2 recipe.
+# The chart requires an explicit deployment mode and collector image; use the
+# contrib distribution matching the chart appVersion.
+mode: deployment
+image:
+  repository: otel/opentelemetry-collector-contrib
+  tag: "0.167.0"
+command:
+  name: otelcol-contrib

@@ -1,0 +1,5 @@
+# metrics-server 3.14.0 recipe.
+# MicroK8s kubelets use self-signed serving certificates, so allow the
+# metrics-server to scrape them for the acceptance deployment.
+args:
+  - --kubelet-insecure-tls

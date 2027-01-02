@@ -1,0 +1,12 @@
+# Grafana 15.9.0 (Grafana 13.4.1) recipe.
+# The optional image-renderer component is disabled by default, but Kod scans
+# chart defaults; pin its image tag to a fixed release so packaging never asks
+# for the chart's 'latest' default.
+image:
+  registry: docker.io
+  repository: grafana/grafana
+  tag: "13.4.1-distroless"
+imageRenderer:
+  enabled: false
+  image:
+    tag: "v5.12.15"
