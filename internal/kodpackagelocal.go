@@ -45,7 +45,11 @@ func ValidateKodPackageLocal(local *types.KodPackageLocal) error {
 		if strings.TrimSpace(original.Repository) == "" || strings.TrimSpace(original.Tag) == "" {
 			return fmt.Errorf("kod-package-local container %d has incomplete original reference", idx+1)
 		}
-		if strings.Contains(original.Registry, "://") || strings.ContainsAny(original.Registry, "@/\\") {
+		// Some charts put a registry plus namespace prefix in a single values
+		// field (for example public.ecr.aws/docker/library); the archive and
+		// local target repository preserve that path as nested components.
+		if strings.Contains(original.Registry, "://") || strings.ContainsAny(original.Registry, "@\\") ||
+			strings.HasPrefix(original.Registry, "/") || strings.HasSuffix(original.Registry, "/") {
 			return fmt.Errorf("kod-package-local container %d has invalid original registry %q", idx+1, original.Registry)
 		}
 		if strings.TrimSpace(container.Local.Registry) == "" || strings.TrimSpace(container.Local.Repository) == "" || strings.TrimSpace(container.Local.Tag) == "" {

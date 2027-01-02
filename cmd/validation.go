@@ -452,7 +452,11 @@ func validatePackageInputs(in packageInputs) error {
 		return err
 	}
 	registry := strings.TrimSpace(in.ChartRegistry)
-	if registry == "" {
+	if isRemoteChartArchiveURL(chartPath) {
+		if registry != "" {
+			return errors.New("-r/--registry cannot be combined with an HTTPS chart archive -c/--chart URL")
+		}
+	} else if registry == "" {
 		stat, err := os.Stat(chartPath)
 		if err != nil {
 			if os.IsNotExist(err) {

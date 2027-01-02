@@ -470,3 +470,20 @@ func TestKodAppMetadataAgainstPackageRejectsArchMismatch(t *testing.T) {
 		t.Fatal("expected arch mismatch error")
 	}
 }
+
+func TestKodPackageLocalValidationAllowsRegistryNamespace(t *testing.T) {
+	local := loadSampleKodPackageLocal(t)
+	local.Containers[0].Registry = "public.ecr.aws/docker/library"
+	local.Containers[0].Repository = "redis"
+	local.Containers[0].Local.Repository = "kod/containers/public.ecr.aws/docker/library/redis"
+	if err := ValidateKodPackageLocal(&local); err != nil {
+		t.Fatalf("registry plus namespace prefix must be accepted: %v", err)
+	}
+	for _, bad := range []string{"/registry.example", "registry.example/"} {
+		local = loadSampleKodPackageLocal(t)
+		local.Containers[0].Registry = bad
+		if err := ValidateKodPackageLocal(&local); err == nil {
+			t.Fatalf("registry %q should be rejected", bad)
+		}
+	}
+}

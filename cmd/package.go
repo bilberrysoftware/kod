@@ -223,6 +223,16 @@ Examples:
 			internal.Errorln("Error:", targetErr)
 			os.Exit(1)
 		}
+		if isRemoteChartArchiveURL(chartPath) {
+			fmt.Println("Downloading remote chart archive:", chartPath)
+			downloaded, downloadErr := downloadRemoteChartArchive(context.Background(), chartPath)
+			if downloadErr != nil {
+				internal.Errorln("Error:", downloadErr)
+				os.Exit(1)
+			}
+			kodinfoCleanupPaths = append(kodinfoCleanupPaths, downloaded)
+			chartPath = downloaded
+		}
 		signingKeys, signingErr := supplychain.PrepareSigning(packageSignatureAlgorithm)
 		if signingErr != nil {
 			internal.Errorln("Error:", signingErr)
@@ -446,14 +456,11 @@ Examples:
 				if strings.HasPrefix(chartRegistry, "oci://") {
 					// We have an OCI registry url, which INCLUDES the -c path. So if -c is included, warn but append to URL
 					if "" != chartPath && "." != chartPath {
-						newOciUrl := chartRegistry
-						if !strings.HasSuffix(newOciUrl, "/") {
-							newOciUrl += "/"
+						if newOciUrl, rewritten := ociChartReferenceWithPath(chartRegistry, chartPath); rewritten {
+							fmt.Println(fmt.Sprintf("WARNING: You are using an OCI Registry (-r) URL with a chart path (-c). Normally, you just use the full OCI URL with the -r option. We've rewritten your OCI URL to: %s", newOciUrl))
+							chartPath = ""
+							chartRegistry = newOciUrl
 						}
-						newOciUrl += chartPath
-						fmt.Println(fmt.Sprintf("WARNING: You are using an OCI Registry (-r) URL with a chart path (-c). Normally, you just use the full OCI URL with the -r option. We've rewritten your OCI URL to: %s", newOciUrl))
-						chartPath = ""
-						chartRegistry = newOciUrl
 					}
 
 					// Try direct download using helm pull with OCI format URL
@@ -751,14 +758,16 @@ Examples:
 				// If this fails, give up
 				var inspectWorked = true
 				if err != nil {
-					if internal.IsWrongArchitectureMessage(skopeoInspectOutput.String()) {
-						imageRef := sourceRegistry + "/" + ctr.Repository
-						if ctr.Tag != "" {
-							imageRef += ":" + ctr.Tag
-						}
-						archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
-						internal.Warnln("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
+					if packageInspectFailureIsFatal(skopeoInspectOutput.String()) {
+						internal.Errorln("Error: unable to inspect container image", imagePath, ":", err, strings.TrimSpace(skopeoInspectOutput.String()))
+						os.Exit(1)
 					}
+					imageRef := sourceRegistry + "/" + ctr.Repository
+					if ctr.Tag != "" {
+						imageRef += ":" + ctr.Tag
+					}
+					archErr := fmt.Sprintf("container image %q does not support target platform %s/%s", imageRef, targetOS, targetArch)
+					internal.Warnln("WARNING:", archErr, "(deferring platform decision to workload scheduling constraints / --wrong-arch-warn-only)")
 					fmt.Println("Error inspecting skopeo image:", ctrFile, "at url:", imagePath, "error:", err, "details:", skopeoInspectOutput.String())
 					warnings = append(warnings, types.ComplianceWarning{
 						Type:      types.ReferencedTypeHelmChart,
@@ -766,8 +775,7 @@ Examples:
 						Message: fmt.Sprintf("You are incorrectly using a container tag version for '%s' of '%s' when it should be '%s'. Please fix this.",
 							ctr.Repository, ctr.Tag, "master"),
 					})
-					internal.Warnln("WARNING: We are continuing package creation without this container. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
-					//os.Exit(1)
+					internal.Warnln("WARNING: We are continuing package creation without this container because it does not support the target platform. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
 					inspectWorked = false
 				}
 				if inspectWorked {
@@ -906,8 +914,8 @@ Examples:
 										ctr.Repository, ctr.Tag),
 									Detail: skopeoOutput.String(),
 								})
-								internal.Warnln("WARNING: We are continuing package creation without this container. Your deployments may fail as a result, depending upon the helm chart's internal logic.")
-								//os.Exit(1)
+								internal.Errorln("Error: container image", srcPath, "could not be copied:", err, strings.TrimSpace(skopeoOutput.String()))
+								os.Exit(1)
 							} else {
 								warnings = append(warnings, types.ComplianceWarning{
 									Type:      types.ReferencedTypeContainerImage,
@@ -1129,6 +1137,29 @@ func chartDownloadKey(registry, chartPath, version string) string {
 		key += "@" + version
 	}
 	return key
+}
+
+// packageInspectFailureIsFatal reports whether a failed Skopeo inspection
+// must abort package creation. Only a documented wrong-architecture mismatch
+// is allowed to continue without the container.
+func packageInspectFailureIsFatal(output string) bool {
+	return !internal.IsWrongArchitectureMessage(output)
+}
+
+// ociChartReferenceWithPath appends a chart path to an OCI registry URL when
+// the URL does not already end with that chart path. A .kodinfo chart
+// repository is documented as the full OCI chart URL, while CLI -r values are
+// often repository bases requiring -c to complete the reference.
+func ociChartReferenceWithPath(registry, chartPath string) (string, bool) {
+	chartPath = strings.TrimSpace(chartPath)
+	if chartPath == "" || chartPath == "." {
+		return registry, false
+	}
+	trimmed := strings.TrimSuffix(strings.TrimSpace(registry), "/")
+	if strings.HasSuffix(trimmed, "/"+chartPath) {
+		return registry, false
+	}
+	return trimmed + "/" + chartPath, true
 }
 
 // effectiveResolveLatestTag resolves the --resolve-latest-tag / --no-resolve-latest-tag

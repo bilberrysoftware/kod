@@ -126,12 +126,13 @@ entries:
         - "-f"
         - "chartfiles/traefik/values.yaml"
     populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
-    deploy: {release: traefik, namespace: ingress, wait: true, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
+    deploy: {release: traefik, namespace: ingress, wait: false, timeoutSeconds: 1800, pullSecret: kod-zot-pull}
     verify: {requireAllPodsReady: true, timeoutSeconds: 1800, expectImagesFromRegistry: true}
     destroy: {release: traefik, namespace: ingress}
     notes: >-
       validated.md 0.3.0 row. LoadBalancer external IP remains pending on
-      MicroK8s without MetalLB; the release and pod readiness are the gate.
+      MicroK8s without MetalLB, so Helm --wait cannot succeed; deploy without
+      Helm wait and enforce pod readiness in the verify stage instead.
 
   - id: redis-operator
     kind: chart
@@ -457,13 +458,13 @@ entries:
         - "-c"
         - "examples/istio-kiali/helmfile.yaml"
     populate: {input: kodpkg, helmProject: kod/charts, noDockerFallback: true}
-    deploy: {wait: true, timeoutSeconds: 2400, pullSecret: kod-zot-pull}
+    deploy: {wait: false, timeoutSeconds: 2400, pullSecret: kod-zot-pull}
     verify: {requireAllPodsReady: true, timeoutSeconds: 2400, expectImagesFromRegistry: true}
     destroy: {}
     notes: >-
       validated.md 0.4.0 Istio/Kiali example (Istio 1.32.2, Kiali 2.36.1).
-      LoadBalancer external IPs remain pending without MetalLB; releases and
-      pod readiness are the gate.
+      LoadBalancer external IPs remain pending without MetalLB, so deploy
+      without Helm wait; releases and pod readiness are enforced in verify.
 
   - id: helmfile-multifile
     kind: helmfile

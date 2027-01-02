@@ -10,6 +10,7 @@ import (
 	"kod/types"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -199,6 +200,32 @@ func FindContainerImagesByImageChildValues(chartDef types.HelmChart, parentPath 
 					TagPath:        "release",
 					PackagedImage:  crdCtr,
 				})
+			}
+		}
+	}
+
+	// Some charts use an image block containing per-component child maps, for
+	// example Keda's image.{keda,metricsApiServer,webhooks}.{registry,repository,tag}.
+	// If the image block itself has no repository, treat nested component maps
+	// as image blocks and discover them deterministically.
+	if vImageRepository == nil || imageValueAsString(vImageRepository) == "" {
+		keys := make([]string, 0, len(vImage))
+		for key := range vImage {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			childMap, ok := vImage[key].(map[string]interface{})
+			if !ok || imageValueAsString(childMap["repository"]) == "" {
+				continue
+			}
+			child := childMap
+			childPath := key
+			if parentPath != "" {
+				childPath = parentPath + "." + key
+			}
+			if err := FindContainerImagesByImageChildValues(chartDef, childPath, &child, containers, hints); err != nil {
+				return err
 			}
 		}
 	}
