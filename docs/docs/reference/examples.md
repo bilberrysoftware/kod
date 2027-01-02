@@ -311,8 +311,8 @@ namespaces are created with `kubectl` and receive the user's labels and
 annotations followed by Kod ownership metadata:
 
 - labels `app.kubernetes.io/managed-by: kod`,
-  `app.kubernetes.io/name: <package name>` and
-  `app.kubernetes.io/instance: <deployment identity>`;
+    `app.kubernetes.io/name: <package name>` and
+    `app.kubernetes.io/instance: <deployment identity>`;
 - annotation `kod.bilberrysoftware.com/package-version: <package version>`.
 
 Deployment identity is `-d/--deployment` for chart packages and the package name

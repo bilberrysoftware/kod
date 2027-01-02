@@ -33,37 +33,37 @@ rebuilds the Kod docs subsite; Kod does not run a second docs build workflow.
 ## Release sequence
 
 1. **Merge the approved release PR** from `develop` to `main`. Ensure `ci` passes
-   on the PR and on the resulting push to `main`. The `build-main` job produces
-   the diagnostic artefact; it does not create a tag or release.
+    on the PR and on the resulting push to `main`. The `build-main` job produces
+    the diagnostic artefact; it does not create a tag or release.
 2. **Review `main`** and confirm the application version and release content.
-   The release workflow runs only from `main`.
+    The release workflow runs only from `main`.
 3. **Run the draft release workflow:** GitHub → Actions →
-   **Draft release** (`draft-release`) → **Run workflow** → choose branch `main`
-   and enter `version` (for example `v0.5.0`).
+    **Draft release** (`draft-release`) → **Run workflow** → choose branch `main`
+    and enter `version` (for example `v0.5.0`).
 4. The workflow validates the version, rejects an existing tag or release, builds
-   `dist/kod` with `-X kod/cmd.version=<version>`, verifies `kod version` reports
-   the exact version, writes `kod.sha256` using standard `sha256sum kod` format,
-   verifies the checksum, and creates a draft release with `kod` and `kod.sha256`
-   attached. The final step checks `isDraft: true` and both asset names and prints
-   the draft release URL.
+    `dist/kod` with `-X kod/cmd.version=<version>`, verifies `kod version` reports
+    the exact version, writes `kod.sha256` using standard `sha256sum kod` format,
+    verifies the checksum, and creates a draft release with `kod` and `kod.sha256`
+    attached. The final step checks `isDraft: true` and both asset names and prints
+    the draft release URL.
 5. **Adam reviews and publishes the draft.** Check the target commit/tag, notes,
-   and assets (`kod` executable and `kod.sha256`). Verify the checksum matches:
+    and assets (`kod` executable and `kod.sha256`). Verify the checksum matches:
 
-   ```sh
-   sha256sum -c kod.sha256
-   ```
+    ```sh
+    sha256sum -c kod.sha256
+    ```
 
-   Then click **Publish release**. Do not create a separate tag or upload assets
-   after publication: the published release is immutable.
+    Then click **Publish release**. Do not create a separate tag or upload assets
+    after publication: the published release is immutable.
 6. **Automatic site refresh:** publishing a non-prerelease release triggers
-   `notify-website`, which dispatches `kod-release` to the website repository.
-   The website workflow resolves Kod's latest release tag, rebuilds the docs
-   subsite from that tag and deploys to `gh-pages`.
+    `notify-website`, which dispatches `kod-release` to the website repository.
+    The website workflow resolves Kod's latest release tag, rebuilds the docs
+    subsite from that tag and deploys to `gh-pages`.
 7. **Verify:** confirm `notify-website` is green (the dispatch returns HTTP 204),
-   the website repository has a `repository_dispatch` workflow run that deploys
-   to `gh-pages`, and the live `https://oss.bilberrysoftware.com/kod/` subsite
-   shows the new release version and documentation. Confirm workflow logs do not
-   contain tokens or private keys.
+    the website repository has a `repository_dispatch` workflow run that deploys
+    to `gh-pages`, and the live `https://oss.bilberrysoftware.com/kod/` subsite
+    shows the new release version and documentation. Confirm workflow logs do not
+    contain tokens or private keys.
 
 ## Build and signing prerequisites
 
@@ -88,14 +88,14 @@ The Kod → website notification uses the dedicated
 `bilberry-kod-release-notifier` GitHub App (not a personal access token):
 
 - Repository permissions: **Metadata: read-only** and **Contents: read/write**
-  only; no webhook is required.
+    only; no webhook is required.
 - Installation: restricted to `bilberrysoftware/bilberrysoftware.github.io` only.
 - Kod repository secrets: `OSS_SITE_APP_ID` and `OSS_SITE_APP_PRIVATE_KEY`.
-  Store the private key only in repository secrets; never commit it, paste it
-  into issues, or print it in logs.
+    Store the private key only in repository secrets; never commit it, paste it
+    into issues, or print it in logs.
 - The website repository receiver owns the workflow that accepts
-  `repository_dispatch: types: [kod-release]` and deploys only on push to `main`
-  or that dispatch event.
+    `repository_dispatch: types: [kod-release]` and deploys only on push to `main`
+    or that dispatch event.
 
 To rotate the key, create a new private key on the App, update
 `OSS_SITE_APP_PRIVATE_KEY`, then revoke the old key. To revoke access, uninstall

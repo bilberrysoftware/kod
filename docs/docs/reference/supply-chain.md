@@ -6,7 +6,7 @@ Kod 0.5.0 adds fail-closed supply-chain integrity to package creation and use:
 - an internal `kod-sumfile.json` covering every archive file except itself;
 - an outer `<archive>.sha256` sidecar for `.kodpkg`, `.kodoci` and `.kodapp`;
 - signed archive and SBOM statements using detached `<archive>.sig.json` and
-  `<archive>.sbom.sig.json` sidecars.
+    `<archive>.sbom.sig.json` sidecars.
 
 There is no legacy or unsigned acceptance mode. Packages missing the sumfile,
 sidecars, signatures, SBOM or recorded signature algorithm fail verification.

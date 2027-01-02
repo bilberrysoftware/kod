@@ -37,20 +37,20 @@ kod populate -p ./demo-linux-amd64.kodpkg -r https://registry.example.com:5000 -
 ```
 
 - Charts are uploaded to `kod/charts/<chart-name>:<chart-version>` by default (the
-  `--helm-project PATH` flag allows a different project path; it is long-only and defaults to
-  `kod/charts`. For example `kod populate ... --helm-project team/charts` stores charts at
-  `<registry>/team/charts/<chart-name>:<chart-version>` and records that path in
-  `kod-oci-charts.yaml`. Empty or invalid project paths are rejected.
+    `--helm-project PATH` flag allows a different project path; it is long-only and defaults to
+    `kod/charts`. For example `kod populate ... --helm-project team/charts` stores charts at
+    `<registry>/team/charts/<chart-name>:<chart-version>` and records that path in
+    `kod-oci-charts.yaml`. Empty or invalid project paths are rejected.
 - Populate requires the `helm` CLI when OCI chart storage is available. Successful uploads are
-  recorded in the optional `kod-oci-charts.yaml` inside the generated `.kodapp` (key, name,
-  version, `oci://` reference, manifest digest and chart archive SHA-256). Bundled charts remain in
-  the `.kodapp` for compatibility with older Kod versions and as a local fallback.
+    recorded in the optional `kod-oci-charts.yaml` inside the generated `.kodapp` (key, name,
+    version, `oci://` reference, manifest digest and chart archive SHA-256). Bundled charts remain in
+    the `.kodapp` for compatibility with older Kod versions and as a local fallback.
 - If the target registry or tooling cannot store OCI Helm chart artefacts, populate warns and
-  falls back to legacy bundled-chart `.kodapp` output without `kod-oci-charts.yaml`.
-  `--no-docker-fallback` makes populate fail before copying images instead. Authentication,
-  network, digest and validation errors always fail; they never trigger fallback.
+    falls back to legacy bundled-chart `.kodapp` output without `kod-oci-charts.yaml`.
+    `--no-docker-fallback` makes populate fail before copying images instead. Authentication,
+    network, digest and validation errors always fail; they never trigger fallback.
 - `--output-commands-only` keeps its v0.5 contract: only skopeo container copy commands are emitted,
-  no chart push commands are emitted, and it cannot be combined with `--no-docker-fallback`.
+    no chart push commands are emitted, and it cannot be combined with `--no-docker-fallback`.
 
 ## Deploying from target OCI chart references
 
@@ -65,19 +65,19 @@ again. Supplying the flag for a `.kodapp` without chart OCI metadata, or for a d
 `.kodpkg`/`.kodoci` deploy, is rejected.
 
 - Helmfile packages rewrite each matching release chart to the stored `oci://` reference; releases
-  without a stored reference keep their bundled local chart path.
+    without a stored reference keep their bundled local chart path.
 - Single-chart `.kodapp` packages pass the stored `oci://` reference and `--version` to
-  `helm upgrade --install` instead of a local chart directory.
+    `helm upgrade --install` instead of a local chart directory.
 - Release values, package-time values, generated image values and deploy-time `-f` precedence are
-  unchanged. The preserved Helmfile remains authoritative for order, namespaces, `needs` and
-  conditions.
+    unchanged. The preserved Helmfile remains authoritative for order, namespaces, `needs` and
+    conditions.
 - The deploy host needs read access to the target registry for stored chart pulls; configure Helm
-  registry authentication (`helm registry login` or the registry config) as for any OCI chart.
-  No source internet access is required. If the registry pull fails, Helm/Helmfile reports the error
-  and deploy fails; Kod does not silently claim the chart came from OCI or silently switch to the
-  bundled chart.
+    registry authentication (`helm registry login` or the registry config) as for any OCI chart.
+    No source internet access is required. If the registry pull fails, Helm/Helmfile reports the error
+    and deploy fails; Kod does not silently claim the chart came from OCI or silently switch to the
+    bundled chart.
 - Direct `.kodpkg`/`.kodoci` deploy continues to use the packaged local charts. `kod populate`
-  stores charts only; it does not rewrite container image behaviour.
+    stores charts only; it does not rewrite container image behaviour.
 
 ## OCI-first `package --oci` and legacy fallback
 
@@ -91,15 +91,15 @@ kod package -c ./charts/demo --no-docker-fallback  # fail if ORAS is unavailable
 ```
 
 - If ORAS is missing or older than v1.5.0, the default path warns and falls back to legacy
-  `.kodpkg`-only output without `.kodoci`.
+    `.kodpkg`-only output without `.kodoci`.
 - `--no-docker-fallback` refuses that tooling fallback and fails before producing output.
 - `--oci=false` explicitly requests `.kodpkg`-only output and cannot be combined with
-  `--no-docker-fallback`.
+    `--no-docker-fallback`.
 - Validation, digest, signing and other wrapper errors never fall back to legacy output.
 - `.kodpkg` remains the canonical package format; the default `.kodoci` output adds only the OCI
-  artefact wrapper around the exact `.kodpkg` bytes. Current Kod package, populate and deploy
-  paths inspect and copy Docker-archive container tars (`docker-archive:`); OCI-format container
-  archives inside `.kodpkg` are not yet supported by those paths.
+    artefact wrapper around the exact `.kodpkg` bytes. Current Kod package, populate and deploy
+    paths inspect and copy Docker-archive container tars (`docker-archive:`); OCI-format container
+    archives inside `.kodpkg` are not yet supported by those paths.
 
 ## `.kodinfo` artefacts
 

@@ -91,7 +91,7 @@ The following values files are used when running `kod deploy`:-
 
 - First, we apply any package-time overrides you provided via `kod package -f`, if any. These are named `MYPACKAGEFOLDER/charts/MYCHART-values-00x.yaml`
 - Next, we apply the kod generated `MYPACKAGEFOLDER/charts/CHART-values.yaml` file, which is generated when the containers are copied to your local registry by `kod deploy`
-  - This must be second in case you overrode the source container image reference values using `kod package -f`, E.g. to point to an internal approved source container registry
+    - This must be second in case you overrode the source container image reference values using `kod package -f`, E.g. to point to an internal approved source container registry
 - Next, we apply any overrides you just provided to `kod deploy -f`, if any.
 
 The above behaviour allows you to differentiate your deployments with different runtime settings so you don't need
@@ -128,24 +128,24 @@ hints.
 We search for container images in the following ways:-
 
 - Look for defaults from `helm create`:-
-  - i.e. a top level element in `values.yaml` called `image`
-    - Only if it has a required `repository` field and optional registry, tag, and digest fields
+    - i.e. a top level element in `values.yaml` called `image`
+        - Only if it has a required `repository` field and optional registry, tag, and digest fields
 - Multiple-container patterns based on `helm create`:-
-  - i.e. search for any property in `values.yaml` at all depths that matches a regular expression of `.*[iImage$`
-    - Only if it has a required `repository` field and optional registry, tag, and digest fields
+    - i.e. search for any property in `values.yaml` at all depths that matches a regular expression of `.*[iImage$`
+        - Only if it has a required `repository` field and optional registry, tag, and digest fields
 - Global registry and component-name patterns:-
-  - A top-level `imageRegistry` plus `imageRepository` or `imageNamespace`, with component `image.name`, `image.tag` and `image.digest` values (for example cert-manager)
-  - The Strimzi convention of top-level `defaultImageRegistry`, `defaultImageRepository` and `defaultImageTag`, with component `image.name` values
-  - A non-empty `global.imageRegistry` is applied as an override to the discovered component registries
+    - A top-level `imageRegistry` plus `imageRepository` or `imageNamespace`, with component `image.name`, `image.tag` and `image.digest` values (for example cert-manager)
+    - The Strimzi convention of top-level `defaultImageRegistry`, `defaultImageRepository` and `defaultImageTag`, with component `image.name` values
+    - A non-empty `global.imageRegistry` is applied as an override to the discovered component registries
 - Short image names composed with `hub`/`tag` values (including `global.hub`/`global.tag` and
-  `global.proxy.image`/`global.proxy_init.image`); `_internal_defaults_do_not_set` defaults
-  wrappers are flattened before detection so generated overrides target the normal values tree
+    `global.proxy.image`/`global.proxy_init.image`); `_internal_defaults_do_not_set` defaults
+    wrappers are flattened before detection so generated overrides target the normal values tree
 - Legacy `imageName`/`imageTag` component sections:-
-  - A values map containing `imageName` is treated as a container image reference
-  - `imageTag` overrides the tag, defaulting to the chart `appVersion` when empty
-  - An optional `initContainerImageTag` adds a second hint using the same `imageName`, defaulting to `imageTag` then `appVersion`
+    - A values map containing `imageName` is treated as a container image reference
+    - `imageTag` overrides the tag, defaulting to the chart `appVersion` when empty
+    - An optional `initContainerImageTag` adds a second hint using the same `imageName`, defaulting to `imageTag` then `appVersion`
 - Snake_case `image_name`/`image_version` (or `image_tag`) component sections and
-  `image_pull_secrets` arrays (for example Kiali)
+    `image_pull_secrets` arrays (for example Kiali)
 - We then continue to package with a warning, rather than failing outright, so you can fix yourself later with a values.yaml file
 
 Image pull secret hints are discovered at top-level `imagePullSecrets`, `global.imagePullSecrets`, `deployment.imagePullSecrets`, inside image component sections, and in `imageName` component sections such as `redisOperator.imagePullSecrets`.
@@ -219,10 +219,10 @@ An optional `digests` block on a packaged container records:
 
 - `sourceIndexDigest` (provenance only, when the source was an index/list)
 - `sourceManifestDigest`, `sourceConfigDigest`, `sourceLayerDigests` and
-  `sourceDiffIDs`
+    `sourceDiffIDs`
 - `packagedManifestDigest` (the docker-archive manifest digest)
 - after populate, `targetManifestDigest`, `targetConfigDigest` and
-  `targetDiffIDs`
+    `targetDiffIDs`
 
 At package time Kod resolves the selected platform manifest and raw config,
 copies it to a docker archive, and verifies the archive manifest, config and
@@ -260,14 +260,14 @@ The existing detection routines in `internal/imagesearch.go` are called by
 `internal/importhelm.go` in this order:
 
 - **Option 1** — `FindContainerImagesByImageChildValues` for the top-level `image:` block's
-  `registry`, `repository`, `tag` and `digest` children.
+    `registry`, `repository`, `tag` and `digest` children.
 - **Option 2** — `FindContainerImagesByImageTagSearch` recursively searches for values keys
-  matching `.*[iI]mage$` (for example `image`, `grafana.image`, `server.image`, component
-  `image` blocks and nested `imagePullSecrets`).
+    matching `.*[iI]mage$` (for example `image`, `grafana.image`, `server.image`, component
+    `image` blocks and nested `imagePullSecrets`).
 - **Option 3** — `FindContainerImagesByGlobalRegistryAndComponentName` and
-  `FindContainerImageByComponentNameSearchGivenPath` for a top-level `imageRegistry` plus
-  `imageRepository` or `imageNamespace`, and component `image.name`, `image.tag` and
-  `image.digest` values.
+    `FindContainerImageByComponentNameSearchGivenPath` for a top-level `imageRegistry` plus
+    `imageRepository` or `imageNamespace`, and component `image.name`, `image.tag` and
+    `image.digest` values.
 
 Bundled subcharts are processed with the same Option 1/Option 2 pipeline and their hints are
 flattened into the root hints file.

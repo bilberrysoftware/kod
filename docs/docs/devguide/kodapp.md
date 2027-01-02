@@ -29,16 +29,16 @@ the populated image references, and writes the `.kodapp` atomically. The source
 `.kodpkg` or `.kodoci` is never modified or repackaged.
 
 - `-p/--package`: `.kodpkg` or `.kodoci` input (`.kodapp` is rejected because it is
-  already populated).
+    already populated).
 - `-r/--registry`: required target registry URL or host; credentials come from
-  `skopeo login`, never from a URL.
+    `skopeo login`, never from a URL.
 - `-j/--project`: project path, default `kod/containers`.
 - `-o/--output`: output `.kodapp` path ending in `.kodapp`; `-<os>-<arch>` is
-  appended before the extension using the input filename platform (or local CLI OS)
-  and package `arch`; default is `kod-<name>-<version>-<os>-<arch>.kodapp` beside the
-  input.
+    appended before the extension using the input filename platform (or local CLI OS)
+    and package `arch`; default is `kod-<name>-<version>-<os>-<arch>.kodapp` beside the
+    input.
 - `--no-digests`: generate `kod-values.yaml` without digest overrides and record
-  `values.noDigests: true`.
+    `values.noDigests: true`.
 
 `populate` needs `skopeo` and registry write credentials only. It does not need
 Helm, kubectl, a kubeconfig or cluster permissions.
@@ -48,21 +48,21 @@ Helm, kubectl, a kubeconfig or cluster permissions.
 `kod deploy -p <file>` accepts three input types:
 
 1. **`.kodapp`** — deploy-only path. No `-r`, `-j`, `skopeo` login or registry write
-   credentials are required. The recorded registry host and project are read from
-   the minimal `.kodapp` metadata (`kod-app.yaml`), and the embedded `kod-values.yaml`
-   supplies the populated image references. Before deploying, Kod validates the
-   minimal `kod-app.yaml` against the preserved `kod-package.yaml` (including `arch`,
-   package format version and checksums) and validates `kod-package-local.yaml`
-   against the package container list. If `-r` or `-j` is supplied it must match the
-   `.kodapp` metadata. `-s` and `--create-secret` remain deploy-time options and
-   produce a temporary pull-secret overlay without modifying the `.kodapp`.
-   `--no-digests` conflicts with a values file generated with digests unless the app
-   was populated with `--no-digests`.
+    credentials are required. The recorded registry host and project are read from
+    the minimal `.kodapp` metadata (`kod-app.yaml`), and the embedded `kod-values.yaml`
+    supplies the populated image references. Before deploying, Kod validates the
+    minimal `kod-app.yaml` against the preserved `kod-package.yaml` (including `arch`,
+    package format version and checksums) and validates `kod-package-local.yaml`
+    against the package container list. If `-r` or `-j` is supplied it must match the
+    `.kodapp` metadata. `-s` and `--create-secret` remain deploy-time options and
+    produce a temporary pull-secret overlay without modifying the `.kodapp`.
+    `--no-digests` conflicts with a values file generated with digests unless the app
+    was populated with `--no-digests`.
 2. **`.kodoci`** — the validated inner `.kodpkg` is extracted temporarily and the
-   existing auto-populate deploy path runs. This needs `skopeo` and registry write
-   credentials.
+    existing auto-populate deploy path runs. This needs `skopeo` and registry write
+    credentials.
 3. **`.kodpkg`** — the existing single-command auto-populate workflow is unchanged.
-   It needs `skopeo`, registry write credentials and Helm.
+    It needs `skopeo`, registry write credentials and Helm.
 
 Package-time values files, preserved hints, custom hints and deploy-time `-f`
 overrides are applied in the existing order after the generated app values file.

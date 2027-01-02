@@ -19,14 +19,14 @@ In particular, this means that we intend to:-
 
 - Not have any 'runtime' components installed in a Kubernetes environment to support deployment or upgrades
 - Make your CI/CD runs simpler, not change them to suit our tool
-  - I.e. if you today manually fetch helm charts and the required containers, you can simplify that by using kod, rather than change your whole packaging philosophy away from pure Helm and helmfiles
-  - We may provide a container image distribution of zot with tools to make CI steps easier, but I doubt we'll add specific support to specific CI/CD tools
+    - I.e. if you today manually fetch helm charts and the required containers, you can simplify that by using kod, rather than change your whole packaging philosophy away from pure Helm and helmfiles
+    - We may provide a container image distribution of zot with tools to make CI steps easier, but I doubt we'll add specific support to specific CI/CD tools
 - We will only wrap other tools, not try to borg them into our binary, with all the version and security issues that brings with it
 - If something makes consuming kod difficult, then we may provide a command to ease that
-  - Like installing a container registry in an airgap, by providing a package-zot and deploy-zot command
-  - Like provide a way to package kod and the tools it wraps, by providing a package-tools and deploy-tools command
-  - But ONLY when they are direct pre-requisites to getting up and running
-    - We won't support setting up every container registry, just an example one: zot
+    - Like installing a container registry in an airgap, by providing a package-zot and deploy-zot command
+    - Like provide a way to package kod and the tools it wraps, by providing a package-tools and deploy-tools command
+    - But ONLY when they are direct pre-requisites to getting up and running
+        - We won't support setting up every container registry, just an example one: zot
 
 ## We build around Helm
 
@@ -41,16 +41,16 @@ Helmfile addresses the limitations of using Helm on its own.
 Note also that this implies we don't support the following scenarios:-
 
 - Packaging multiple independent Helm charts directly in the same kod package (use one Helmfile in a Helmfile package instead)
-  - helmfile already handles the myriad of multi-chart configuration, so why would kod re-implement this?
-  - Just create a helmfile and package this for offline use with kod
+    - helmfile already handles the myriad of multi-chart configuration, so why would kod re-implement this?
+    - Just create a helmfile and package this for offline use with kod
 - Packaging multiple helmfiles in the same kod package 
-  - You should generate a single kodpackage per helmfile for simplicity
+    - You should generate a single kodpackage per helmfile for simplicity
 - Having an Uber-Package format that tries to wrap multiple kod packages
-  - Other tools that do this tend to tie themselves in knots, and have poor install/uninstall repeatability
-  - They tend to also introduce massive complexity in mapping variables from those formats, to lower helm charts, and across them
-    - This makes them restrictive in the amount of settings overrides you can have in lower level packages, removing the original Helm author's flexibility and options from the end user
+    - Other tools that do this tend to tie themselves in knots, and have poor install/uninstall repeatability
+    - They tend to also introduce massive complexity in mapping variables from those formats, to lower helm charts, and across them
+        - This makes them restrictive in the amount of settings overrides you can have in lower level packages, removing the original Helm author's flexibility and options from the end user
 - We don't support directly using Kustomize or raw kubectl YAML files
-  - Seriously, helm is a much better way of handling this, and has the benefit of ensuring your app is *versioned* properly, allowing repeatable builds
+    - Seriously, helm is a much better way of handling this, and has the benefit of ensuring your app is *versioned* properly, allowing repeatable builds
 
 ## We don't get in the way of Helm
 
@@ -65,7 +65,7 @@ For chart packages, kod provides pass-through support for these flags on deploy:
 - `-n MYNAMESPACE` to specify the installation K8s namespace
 - `-d MYDEPLOYMENTNAME` to specify the helm deployment name
 - `-f VALUES1.yaml -f VALUES2.yaml ...` to specify additional override helm values files
-  - Note that kod prepends its own to this list, to specify the new private registry location of the copied container images it has deployed for you
+    - Note that kod prepends its own to this list, to specify the new private registry location of the copied container images it has deployed for you
 - `--wait` to instruct Helm to wait for the installation to complete and become healthy before succeeding
 
 For Helmfile packages, release names and namespaces come from the Helmfile, so `-d` and explicit `-n` are rejected.
@@ -84,7 +84,7 @@ The above two commands will:-
 - Unpack the chart kod package to a temporary folder (This command is actually optional, as deploy will unpack it anyway)
 - Install the container images in the local airgapped container registry
 - Generate the /tmp/kod-mychart-myversion/charts/mychart-myversion-values.yaml file(s) that you should add to the helm commands
-  - These container the pointer to the local container registry container image URLs and tags
+    - These container the pointer to the local container registry container image URLs and tags
 - Output the full list of helm upgrade --install commands with pointers to our own values files and options
 
 You can then add any additional options you wish and execute them yourself. This
@@ -111,21 +111,21 @@ airgapped installation projects, achieving great results.
 The current OCI capabilities are:
 
 - **Helm charts over OCI:** `kod package` fetches charts from `oci://` chart repository URLs via
-  the Helm CLI, alongside HTTPS chart repositories and local charts. `kod populate` stores each
-  packaged chart in the target OCI registry under `--helm-project` (default `kod/charts`) and
-  records the `oci://` references and digests in `kod-oci-charts.yaml` inside the generated
-  `.kodapp`. `kod deploy -p <file.kodapp>` consumes those recorded `oci://` chart references;
-  direct `.kodpkg`/`.kodoci` deploy continues to use the packaged local charts.
+    the Helm CLI, alongside HTTPS chart repositories and local charts. `kod populate` stores each
+    packaged chart in the target OCI registry under `--helm-project` (default `kod/charts`) and
+    records the `oci://` references and digests in `kod-oci-charts.yaml` inside the generated
+    `.kodapp`. `kod deploy -p <file.kodapp>` consumes those recorded `oci://` chart references;
+    direct `.kodpkg`/`.kodoci` deploy continues to use the packaged local charts.
 - **`.kodoci` wrapper:** `kod package` writes a `.kodoci` OCI artefact beside the canonical `.kodpkg`
-  by default when ORAS v1.5.0+ is available. `.kodoci` is an OCI image manifest with an empty
-  config, a vendor `artifactType` and one layer containing the exact `.kodpkg` bytes; it is a
-  wrapper only and says nothing about the container image formats inside the package. `kod oci
-  pack`, `unpack`, `push`, `pull` and `inspect` provide the local and registry lifecycle.
+    by default when ORAS v1.5.0+ is available. `.kodoci` is an OCI image manifest with an empty
+    config, a vendor `artifactType` and one layer containing the exact `.kodpkg` bytes; it is a
+    wrapper only and says nothing about the container image formats inside the package. `kod oci
+    pack`, `unpack`, `push`, `pull` and `inspect` provide the local and registry lifecycle.
 - **`.kodinfo` OCI artefacts:** `kod oci pack-kodinfo`, `inspect-kodinfo`, `push-kodinfo` and
-  `pull-kodinfo` store `.kodinfo` recipes and their referenced local files as OCI artefacts
-  (local archive extension `.kodinfooci`), and `kod package -c oci://...` consumes them.
+    `pull-kodinfo` store `.kodinfo` recipes and their referenced local files as OCI artefacts
+    (local archive extension `.kodinfooci`), and `kod package -c oci://...` consumes them.
 - **Zot packaging:** `kod package-zot` and `kod deploy-zot` package and deploy the example Zot
-  registry as a signed archive; deploy installs it off-cluster on Ubuntu as a systemd service.
+    registry as a signed archive; deploy installs it off-cluster on Ubuntu as a systemd service.
 
 We use the external `oras` CLI (ORAS, minimum v1.5.0) for `.kodoci` and `.kodinfo` OCI artefact
 packing, inspection and registry push/pull, and the Helm CLI for Helm OCI chart push/pull. We use
@@ -165,16 +165,16 @@ is not bypassing the CIS benchmark checks on the registry's own container image.
 A few reasons:-
 
 - A smaller binary is a smaller surface area for security issues
-  - We don't wrap and hide the other tools' binaries - you can inspect them and their sha256 hash
-  - You're not limited by our version or flag support of these tools either, allowing you to adopt the latest and most secure versions immediately
+    - We don't wrap and hide the other tools' binaries - you can inspect them and their sha256 hash
+    - You're not limited by our version or flag support of these tools either, allowing you to adopt the latest and most secure versions immediately
 - You don't have to rework security scans, build pipelines, how you handle helm config, just to use kod
-  - This reduces training time
-  - It reduces the likelihood of mistakes through learning yet another tool's different way of doing the same thing
-  - This increases security through avoiding mistakes or misinterpretations
+    - This reduces training time
+    - It reduces the likelihood of mistakes through learning yet another tool's different way of doing the same thing
+    - This increases security through avoiding mistakes or misinterpretations
 - You don't have to break your K8s cluster or security posture just to support our tool
-  - No need to re-write every Pod description via a webhook to use an internal container registry, breaking hybrid helm support on that cluster
-  - No need to introduce permanent additional components into your cluster that you'd have to patch and keep updated, and which eat resources
-  - We don't introduce any services that are outside your cluster's mesh, that don't support mTLS, and don't implement best practice around container non-root, unprivileged pod policies
+    - No need to re-write every Pod description via a webhook to use an internal container registry, breaking hybrid helm support on that cluster
+    - No need to introduce permanent additional components into your cluster that you'd have to patch and keep updated, and which eat resources
+    - We don't introduce any services that are outside your cluster's mesh, that don't support mTLS, and don't implement best practice around container non-root, unprivileged pod policies
 
 ## Isn't supporting container image overrides in helm properties waaaaay harder than overriding K8s pod image pointers?
 

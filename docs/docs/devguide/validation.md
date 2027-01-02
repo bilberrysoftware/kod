@@ -188,17 +188,17 @@ rewritten for offline use and never scans `charts/` for installable releases.
 error. `--allow-latest-tag` remains separate and combinable:
 
 - Default (`--resolve-latest-tag` enabled, no `--allow-latest-tag`): resolve each
-  latest/absent/fallback latest image to a verified non-latest alias tag with the
-  same selected platform manifest digest, warn when resolved, and fail with
-  advice if no alias exists.
+    latest/absent/fallback latest image to a verified non-latest alias tag with the
+    same selected platform manifest digest, warn when resolved, and fail with
+    advice if no alias exists.
 - `--allow-latest-tag` alone: keep `latest`, always resolve the selected platform
-  manifest digest and use it where a digest path exists; do not search aliases.
+    manifest digest and use it where a digest path exists; do not search aliases.
 - `--allow-latest-tag` with resolution enabled: use aliases where present and
-  leave images without aliases as `latest` under allow.
+    leave images without aliases as `latest` under allow.
 - `--no-resolve-latest-tag` without `--allow-latest-tag`: previous strict
-  behaviour; latest/absent/fallback latest images are rejected.
+    behaviour; latest/absent/fallback latest images are rejected.
 - `--no-resolve-latest-tag` with `--allow-latest-tag`: keep `latest` with its
-  resolved digest; no alias search.
+    resolved digest; no alias search.
 
 All modes resolve the digest; only populate/deploy `--no-digests` suppresses
 digest rendering, and alias tags still render.
@@ -342,24 +342,24 @@ Beyond input validation, Kod checks runtime preconditions before copying images 
 installing a chart:
 
 - **Registry login:** `populate` and `.kodpkg`/`.kodoci` `deploy` run
-  `skopeo login --get-login <registry>` before unpacking or copying. A missing or
-  expired login fails with the registry and a `skopeo login` hint; no image copy
-  is attempted.
+    `skopeo login --get-login <registry>` before unpacking or copying. A missing or
+    expired login fails with the registry and a `skopeo login` hint; no image copy
+    is attempted.
 - **Missing package images:** before any copy, every container listed in
-  `kod-package.yaml` must have its packaged archive under `containers/`. A missing
-  archive fails with the image reference and expected path; `populate` and
-  `.kodpkg`/`.kodoci` `deploy` do not partially copy or invoke Helm. `.kodapp`
-  local overlay and metadata references are validated during extraction.
+    `kod-package.yaml` must have its packaged archive under `containers/`. A missing
+    archive fails with the image reference and expected path; `populate` and
+    `.kodpkg`/`.kodoci` `deploy` do not partially copy or invoke Helm. `.kodapp`
+    local overlay and metadata references are validated during extraction.
 - **Target registry:** `-r/--registry` is required for `populate` and for
-  `.kodpkg`/`.kodoci` `deploy`; preflight validation rejects a missing registry before
-  unpacking or copying. `.kodapp` deploy remains registry-optional because images
-  are already populated.
+    `.kodpkg`/`.kodoci` `deploy`; preflight validation rejects a missing registry before
+    unpacking or copying. `.kodapp` deploy remains registry-optional because images
+    are already populated.
 - **Namespace permission:** when a deploy will install with Helm (not
-  `--no-install`), Kod runs `kubectl get namespace <namespace>` and, if it does not
-  exist, `kubectl auth can-i create namespaces`. If the namespace is missing and
-  the account cannot create it, deploy fails before unpack/copy/Helm with an
-  actionable message. If creation is allowed, Helm's existing `--create-namespace`
-  behaviour creates it. `--no-install` skips this cluster check.
+    `--no-install`), Kod runs `kubectl get namespace <namespace>` and, if it does not
+    exist, `kubectl auth can-i create namespaces`. If the namespace is missing and
+    the account cannot create it, deploy fails before unpack/copy/Helm with an
+    actionable message. If creation is allowed, Helm's existing `--create-namespace`
+    behaviour creates it. `--no-install` skips this cluster check.
 
 These checks fail non-zero without side effects (no partial registry copy or Helm
 attempt). `kod oci push`/`pull` retain their existing ORAS availability and
@@ -372,9 +372,9 @@ The preflight order is:
 
 1. Required value, extension, path, URL/reference, name and option validation.
 2. External tool availability (`skopeo`, `helm`, and `oras` for `--oci` / registry
-   `oci` operations).
+    `oci` operations).
 3. Local archive/wrapper validation and metadata reading (`kod-package.yaml`,
-   `.kodapp` metadata and local overlay).
+    `.kodapp` metadata and local overlay).
 4. Side effects (registry login/copy, archive creation or Helm installation).
 
 A failure in step 1 returns before any `skopeo`, `helm`, ORAS push/pull command or

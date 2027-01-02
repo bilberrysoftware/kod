@@ -60,8 +60,8 @@ A few key principles are at play in kod:-
 - Allow overrides in a helm-friendly way where we need to customise behaviour to a package (E.g. when they use weird value names for container registry, repository, tag and digest)
 - Wrap other tools that do jobs well rather than create our own (E.g. skopeo, ORAS, helm, helmfile, and the zot container registry)
 - Target OCI container image and artefact formats and protocols as much as possible (OCI chart URLs, `.kodoci`
-  wrappers, `.kodinfo` OCI artefacts, OCI chart storage during `populate`, and `package-zot`/`deploy-zot` are
-  available)
+    wrappers, `.kodinfo` OCI artefacts, OCI chart storage during `populate`, and `package-zot`/`deploy-zot` are
+    available)
 - Ensure packages are self-describing, requiring no external information to 'just work'
 - Don't assume our container image sources are always public - allows a helm values override on packaging to target a local container registry (E.g. to fetch pre-scanned, authorised container images)
 

@@ -15,26 +15,26 @@ supported.
 ## Prerequisites
 
 - The external **Helmfile CLI** must be on `PATH`. The tested minimum is
-  **Helmfile 1.10.0** (older 1.0.x–1.9.x versions are rejected). Kod checks the version
-  before packaging or deploying a Helmfile package and fails fast with an
-  installation hint if it is missing or too old. Kod never downloads Helmfile,
-  Helm plugins or charts during packaging or deployment. Follow the
-  [Helmfile installation instructions](https://helmfile.readthedocs.io/en/latest/#installation)
-  and verify the installation with `helmfile --version`.
+    **Helmfile 1.10.0** (older 1.0.x–1.9.x versions are rejected). Kod checks the version
+    before packaging or deploying a Helmfile package and fails fast with an
+    installation hint if it is missing or too old. Kod never downloads Helmfile,
+    Helm plugins or charts during packaging or deployment. Follow the
+    [Helmfile installation instructions](https://helmfile.readthedocs.io/en/latest/#installation)
+    and verify the installation with `helmfile --version`.
 - [Helm](https://helm.sh/docs/intro/install/) is required for chart packaging and
-  Helmfile release execution.
+    Helmfile release execution.
 - [Skopeo](https://github.com/containers/skopeo/blob/main/install.md) is required
-  for container image packaging and copying into the target registry.
+    for container image packaging and copying into the target registry.
 - `kubectl` with a working kubeconfig is required for deploy-time namespace setup,
-  namespace permission checks, pull-secret creation and `kod destroy`.
+    namespace permission checks, pull-secret creation and `kod destroy`.
 - The `.kodoci` OCI wrapper requires the external
-  [ORAS CLI](https://oras.land/docs/installation) v1.5.0 or later on `PATH`; it is
-  needed by default for `package` wrapper output but not for `.kodpkg`-only
-  output (`--oci=false`) or `.kodapp` workflows (`--no-docker-fallback` refuses
-  the legacy fallback when ORAS is unavailable).
+    [ORAS CLI](https://oras.land/docs/installation) v1.5.0 or later on `PATH`; it is
+    needed by default for `package` wrapper output but not for `.kodpkg`-only
+    output (`--oci=false`) or `.kodapp` workflows (`--no-docker-fallback` refuses
+    the legacy fallback when ORAS is unavailable).
 - Deploying a `.kodpkg` or `.kodoci` requires a target container registry and a
-  `skopeo login` to that registry. A populated `.kodapp` does not require registry
-  write credentials or `skopeo`.
+    `skopeo login` to that registry. A populated `.kodapp` does not require registry
+    write credentials or `skopeo`.
 
 ## What a Helmfile package contains
 
@@ -43,36 +43,36 @@ supported.
 and `releases`, or a local root Helmfile with `helmfiles:` entries:
 
 - Chart references can use a repository name declared in the Helmfile
-  `repositories` list, an `oci://` URL, or a local chart folder/archive path
-  relative to the Helmfile.
+    `repositories` list, an `oci://` URL, or a local chart folder/archive path
+    relative to the Helmfile.
 - Release names must be unique; each release requires a chart. Release order,
-  namespaces, `createNamespace`, inline values and local release values files are
-  preserved. `needs` and release conditions remain authoritative in the preserved
-  Helmfile.
+    namespaces, `createNamespace`, inline values and local release values files are
+    preserved. `needs` and release conditions remain authoritative in the preserved
+    Helmfile.
 - Helmfile 1.10 constructs supported in v0.6.0: local relative `bases` files, static
-  or gotmpl `environments` (default `default`; select with `--environment NAME`
-  on `package`), release `templates`/`inherit`/`defaultInherit` and conventional
-  release-template local files, restricted `.yaml.gotmpl` state files, local
-  relative sub-Helmfiles via `helmfiles:`, and repeatable `--selector` filtering
-  on `package`. Advanced Helmfiles are resolved by the external Helmfile 1.10
-  CLI; Kod stores a resolved offline state at `helmfile/resolved-helmfile.yaml`
-  and preserves local source files under `helmfile/source/`.
+    or gotmpl `environments` (default `default`; select with `--environment NAME`
+    on `package`), release `templates`/`inherit`/`defaultInherit` and conventional
+    release-template local files, restricted `.yaml.gotmpl` state files, local
+    relative sub-Helmfiles via `helmfiles:`, and repeatable `--selector` filtering
+    on `package`. Advanced Helmfiles are resolved by the external Helmfile 1.10
+    CLI; Kod stores a resolved offline state at `helmfile/resolved-helmfile.yaml`
+    and preserves local source files under `helmfile/source/`.
 - Top-level `hooks`, remote Helmfile/base/sub-Helmfile sources and unsafe
-  template functions are rejected; see
-  [Unsupported Helmfile features and template functions](#unsupported-helmfile-features-and-template-functions).
+    template functions are rejected; see
+    [Unsupported Helmfile features and template functions](#unsupported-helmfile-features-and-template-functions).
 - Each unique chart is packaged once, with bundled dependency subcharts available
-  to Helm and their container images packaged. Dependency subcharts are not added
-  to `helmfile.charts`, `helmfile.releases` or `deploy.list` unless they are
-  explicitly referenced as Helmfile releases.
+    to Helm and their container images packaged. Dependency subcharts are not added
+    to `helmfile.charts`, `helmfile.releases` or `deploy.list` unless they are
+    explicitly referenced as Helmfile releases.
 - `kod-package.yaml` records `helmfile.charts`, `helmfile.releases` and a nested
-  strict-ordered `deploy.list`. Each `deploy.list` entry contains `name`,
-  `namespace`, `chart` (packaged chart key) and `version`; optional
-  `helmfile.environment` and `helmfile.selectors` record the selected environment
-  and selectors.
+    strict-ordered `deploy.list`. Each `deploy.list` entry contains `name`,
+    `namespace`, `chart` (packaged chart key) and `version`; optional
+    `helmfile.environment` and `helmfile.selectors` record the selected environment
+    and selectors.
 - `-r/--registry` and `--chart-version` are not used with a Helmfile input;
-  repositories and chart versions belong in the Helmfile.
+    repositories and chart versions belong in the Helmfile.
 - `-f/--values` on `package` and `deploy` is a **Helmfile state-values override
-  file**, not a per-chart Helm values file. See [Overrides](#overrides).
+    file**, not a per-chart Helm values file. See [Overrides](#overrides).
 
 Packages may not contain an uber-package of multiple `.kodpkg` archives or remote
 repository access at deploy time. Local sub-Helmfiles within the root Helmfile
@@ -197,33 +197,33 @@ Kod rejects the following Helmfile constructs and template functions explicitly
 (never silently accepting or executing them):
 
 - **Top-level `hooks`** — Helmfile top-level hooks run host commands; rejected
-  for offline/host-execution safety. Normal Helm chart hooks remain Helm chart
-  behaviour.
+    for offline/host-execution safety. Normal Helm chart hooks remain Helm chart
+    behaviour.
 - **Remote or non-local sources** — `bases`, `helmfiles` and release values/
-  secrets references using `https://`, `http://`, `git::`, `s3::`, `gs::`,
-  `azblob::`, `vals::`, absolute paths or paths escaping the Helmfile root are
-  rejected. Only local relative files in the root Helmfile directory tree are
-  bundled.
+    secrets references using `https://`, `http://`, `git::`, `s3::`, `gs::`,
+    `azblob::`, `vals::`, absolute paths or paths escaping the Helmfile root are
+    rejected. Only local relative files in the root Helmfile directory tree are
+    bundled.
 - **Remote secret providers and release `secrets`** — `sops`, `vals`, external
-  secret backends and release `secrets` entries are not supported.
+    secret backends and release `secrets` entries are not supported.
 - **Globs and per-sub-Helmfile selectors** — glob patterns in `helmfiles:`/`bases`
-  and per-sub-Helmfile selector blocks are not supported; selectors are applied
-  on `package` with `--selector`.
+    and per-sub-Helmfile selector blocks are not supported; selectors are applied
+    on `package` with `--selector`.
 - **`--args`/arbitrary Helm argument passthrough** — removed by Helmfile v1 and
-  not supported by Kod; Helmfile experimental features are not enabled.
+    not supported by Kod; Helmfile experimental features are not enabled.
 - **Legacy `charts.yaml`, `helmfile charts` and `helmfile delete`** — not used;
-  Kod requires a local Helmfile path and uses `sync`/`destroy`.
+    Kod requires a local Helmfile path and uses `sync`/`destroy`.
 - **Templated files without `.yaml.gotmpl`** — Helmfile 1.10 forbids implicit
-  template rendering of `.yaml`; use the `.gotmpl` extension (and `---` document
-  separation between `environments` and `releases` where Helmfile requires it).
+    template rendering of `.yaml`; use the `.gotmpl` extension (and `---` document
+    separation between `environments` and `releases` where Helmfile requires it).
 - **Unsafe Go template functions** — `exec`, `env`, `expandenv`, `requiredEnv`, `readFile`,
-  `isFile`, `readDir`, `httpGet`, `httpPost`, `fetchSecretValue`, `secret`-style,
-  `sops`, `vals` and `git` function calls are rejected in Helmfile `.gotmpl`
-  state/bases; Kod runs Helmfile with `HELMFILE_DISABLE_INSECURE_FEATURES=true`
-  and allows only ordinary Helmfile state templating over bundled local inputs.
+    `isFile`, `readDir`, `httpGet`, `httpPost`, `fetchSecretValue`, `secret`-style,
+    `sops`, `vals` and `git` function calls are rejected in Helmfile `.gotmpl`
+    state/bases; Kod runs Helmfile with `HELMFILE_DISABLE_INSECURE_FEATURES=true`
+    and allows only ordinary Helmfile state templating over bundled local inputs.
 - **Multiple Helmfiles outside one root tree** and **remote chart repositories
-  at deploy time** — package one root Helmfile per `.kodpkg`; all chart and image
-  access is packaged and deploy remains offline.
+    at deploy time** — package one root Helmfile per `.kodpkg`; all chart and image
+    access is packaged and deploy remains offline.
 
 Helm 4 mode remains opt-in with `--helm4` (Helm 3 is the default); Helmfile
 `--helm4` passes `--helm-binary <helm4 path>` to `helmfile sync`/`destroy`.
@@ -246,14 +246,14 @@ installable releases and never contacts a remote chart repository or downloads
 Helm plugins during deploy.
 
 - Release names and namespaces come from the Helmfile. **`-d/--deployment` and
-  explicit `-n/--namespace` are rejected** for Helmfile packages.
+    explicit `-n/--namespace` are rejected** for Helmfile packages.
 - `-f/--values` files are passed as `helmfile sync --state-values-file` in
-  command-line order; see [Overrides](#overrides).
+    command-line order; see [Overrides](#overrides).
 - `-r`, `-j`, `-s`, `--create-secret`, `--no-digests`, `--no-install`,
-  `--cleanup`, `--os`/`--arch`, `--allow-latest-tag` and `--resolve-latest-tag` keep their existing
-  roles.
+    `--cleanup`, `--os`/`--arch`, `--allow-latest-tag` and `--resolve-latest-tag` keep their existing
+    roles.
 - The preserved Helmfile remains authoritative for release order, `needs`,
-  conditions, namespaces and release values.
+    conditions, namespaces and release values.
 
 ### Release ordering and multiple namespaces
 
@@ -315,18 +315,18 @@ them in `kod-namespaces.yaml` if you want Kod to create, own and remove them.
 ## Limitations
 
 - One local static Helmfile per package; multiple independent Helmfiles and
-  uber-packages are not supported.
+    uber-packages are not supported.
 - Helmfile 1.10.0 or later must be installed on `PATH`; Kod never downloads
-  Helmfile, Helm plugins or charts during deploy.
+    Helmfile, Helm plugins or charts during deploy.
 - Remote repository access is not used during deploy; chart references must be
-  resolvable and packaged during `kod package`.
+    resolvable and packaged during `kod package`.
 - Bundled chart dependencies are packaged for Helm but are not independent
-  Helmfile releases.
+    Helmfile releases.
 - Chart image overrides are generated once per unique chart and apply to all
-  releases of that chart; per-release configuration belongs in release values.
+    releases of that chart; per-release configuration belongs in release values.
 - Ingress `LoadBalancer` services may remain pending an external IP on clusters
-  without a load-balancer controller such as MetalLB; this affects service
-  exposure rather than release installation.
+    without a load-balancer controller such as MetalLB; this affects service
+    exposure rather than release installation.
 
 ## Istio and Kiali example
 

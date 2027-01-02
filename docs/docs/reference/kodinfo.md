@@ -11,16 +11,16 @@ values files, so users do not have to re-create the same chartfiles and hints in
 
 - a local file path, for example `kod package -c ./chartfiles/kyverno/kyverno.kodinfo`;
 - a direct HTTPS URL ending in `.kodinfo`, for example
-  `kod package -c https://charts.example.org/kodinfo/example.kodinfo`;
+    `kod package -c https://charts.example.org/kodinfo/example.kodinfo`;
 - a GitHub repository reference:
-  `github.com/<owner>/<repo>@<ref>/<path>/FILE.kodinfo` (the ref defaults to `main`), for example
-  `kod package -c github.com/example/charts@main/kodinfo/example.kodinfo`.
+    `github.com/<owner>/<repo>@<ref>/<path>/FILE.kodinfo` (the ref defaults to `main`), for example
+    `kod package -c github.com/example/charts@main/kodinfo/example.kodinfo`.
 - an HTTPS URL to a `.kodinfo` bundle archive ending `.kodinfo.tar.xz`, for
-  example `kod package -c https://charts.example.org/kodinfo/example.kodinfo.tar.xz`;
+    example `kod package -c https://charts.example.org/kodinfo/example.kodinfo.tar.xz`;
 - an OCI `.kodinfo` artefact reference, for example
-  `kod package -c oci://registry.example.com/kod/kodinfo/kyverno:3.10.0` or a digest-pinned
-  reference such as
-  `kod package -c oci://registry.example.com/kod/kodinfo/kyverno@sha256:<64 hex>`.
+    `kod package -c oci://registry.example.com/kod/kodinfo/kyverno:3.10.0` or a digest-pinned
+    reference such as
+    `kod package -c oci://registry.example.com/kod/kodinfo/kyverno@sha256:<64 hex>`.
 
 HTTP URLs, URLs with embedded credentials, queries or fragments are rejected. Relative paths inside
 a `.kodinfo` resolve relative to the `.kodinfo` file (or the remote bundle directory) and may not
@@ -170,31 +170,31 @@ values:
 Rules:
 
 - Each referenced file must be a chart-type `.kodinfo` (`chart` present, `helmfile` absent) with
-  explicit `chart.name` and `chart.version`.
+    explicit `chart.name` and `chart.version`.
 - References match the Helmfile's packaged charts by exact chart name and version and apply to every
-  release of that chart. Unmatched references, duplicate references to the same chart name/version
-  and chart-type files containing `chartKodinfos` fail packaging.
+    release of that chart. Unmatched references, duplicate references to the same chart name/version
+    and chart-type files containing `chartKodinfos` fail packaging.
 - Referenced `hints` merge as custom hints in listed order before the chart's own
-  `kod-hints*.yaml` (same additive images and `ignoreImages` union); `ignoreImages` is honoured
-  before image fetching. Top-level `hints` remains rejected for Helmfile `.kodinfo` files.
+    `kod-hints*.yaml` (same additive images and `ignoreImages` union); `ignoreImages` is honoured
+    before image fetching. Top-level `hints` remains rejected for Helmfile `.kodinfo` files.
 - Referenced `values` are Helm chart value defaults for every release using that chart: they are
-  materialised in the package and prepended to each release's values list, so Helmfile
-  release-specific values override them. The Helmfile `.kodinfo` top-level `values` stay Helmfile
-  state-values overrides only.
+    materialised in the package and prepended to each release's values list, so Helmfile
+    release-specific values override them. The Helmfile `.kodinfo` top-level `values` stay Helmfile
+    state-values overrides only.
 - The Helmfile remains authoritative for chart source and version; referenced `chart.repository` and
-  `chart.path` are validated but not used to fetch charts. `chart.digest` on a Helmfile
-  `chartKodinfos` reference is verified only for a local chart archive; it is rejected for
-  remote/repository Helmfile chart references and for unpacked local chart folders.
+    `chart.path` are validated but not used to fetch charts. `chart.digest` on a Helmfile
+    `chartKodinfos` reference is verified only for a local chart archive; it is rejected for
+    remote/repository Helmfile chart references and for unpacked local chart folders.
 
 ## Validation and paths
 
 - Unknown fields and wrong types are rejected (fail-closed).
 - Exactly one of `chart` or `helmfile` must be present.
 - All `path` values are relative, use `/` separators, must not contain `.` or `..` path segments
-  (a leading `./` is accepted) and must stay inside the `.kodinfo` bundle directory after symlink
-  resolution.
+    (a leading `./` is accepted) and must stay inside the `.kodinfo` bundle directory after symlink
+    resolution.
 - Size limits: `.kodinfo` ≤ 256 KiB; each values/hints file ≤ 4 MiB; total fetched metadata ≤ 16 MiB;
-  a `.kodinfo` OCI bundle layer/archive ≤ 512 MiB.
+    a `.kodinfo` OCI bundle layer/archive ≤ 512 MiB.
 - Values, hints and Helmfile references must be regular files.
 
 ## Trust and security
