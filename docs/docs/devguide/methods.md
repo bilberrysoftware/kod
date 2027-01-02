@@ -220,13 +220,13 @@ An optional `digests` block on a packaged container records:
 - `sourceIndexDigest` (provenance only, when the source was an index/list)
 - `sourceManifestDigest`, `sourceConfigDigest`, `sourceLayerDigests` and
     `sourceDiffIDs`
-- `packagedManifestDigest` (the docker-archive manifest digest)
+- `packagedManifestDigest` (the packaged container archive manifest digest)
 - after populate, `targetManifestDigest`, `targetConfigDigest` and
     `targetDiffIDs`
 
 At package time Kod resolves the selected platform manifest and raw config,
-copies it to a docker archive, and verifies the archive manifest, config and
-layer bytes against the source manifest/config and uncompressed rootfs diff IDs
+copies it to the selected Docker-archive or OCI-archive format, and verifies the
+archive manifest, config and layer bytes against the source manifest/config and uncompressed rootfs diff IDs
 before writing the package. At populate time Kod verifies the archive before
 upload, then inspects the actual destination manifest/config and verifies the
 target rootfs diff IDs and platform and semantic config (ignoring JSON key order

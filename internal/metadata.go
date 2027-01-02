@@ -47,6 +47,11 @@ func ValidatePackageMetadata(pkg *types.Package) error {
 	if _, err := normalizeArchitecture(pkg.Arch); err != nil {
 		return fmt.Errorf("invalid kod-package arch %q: %w", pkg.Arch, err)
 	}
+	for idx, container := range pkg.Containers {
+		if _, err := NormalizeContainerImageFormat(container.ImageFormat); err != nil {
+			return fmt.Errorf("invalid kod-package container %d imageFormat %q: %w", idx+1, container.ImageFormat, err)
+		}
+	}
 	if pkg.Type == "helmfile" {
 		if pkg.Deploy == nil {
 			return fmt.Errorf("helmfile package is missing deploy.list")

@@ -11,6 +11,7 @@ type KodPackageLocalContainer struct {
 	Repository       string         `yaml:"repository"`
 	Tag              string         `yaml:"tag"`
 	Digest           string         `yaml:"digest"`
+	ImageFormat      string         `yaml:"imageFormat,omitempty"`
 	RequestedTag     string         `yaml:"requestedTag,omitempty"`
 	AliasTag         string         `yaml:"aliasTag,omitempty"`
 	AliasCandidates  []string       `yaml:"aliasCandidates,omitempty"`

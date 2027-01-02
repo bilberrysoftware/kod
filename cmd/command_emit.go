@@ -100,7 +100,9 @@ func runPopulateEmit(in populateInputs, noDigests, allowLatestTag bool) error {
 		ctrPath := containerArchivePath(stagingRoot, ctr)
 		repoPath := populatedRepositoryPath(ctr, in.ProjectFolder)
 		finalPath := regPath + "/" + repoPath + ":" + ctr.Tag
-		plan.Add("skopeo", "copy", "docker-archive:"+ctrPath, "docker://"+finalPath, "--retry-times", "5")
+		if err := appendContainerArchiveCopyCommand(plan, ctr, ctrPath, finalPath); err != nil {
+			return err
+		}
 	}
 	if err := plan.Err(); err != nil {
 		return err
@@ -291,7 +293,9 @@ func runDeployEmit(in deployInputs, opts deployEmitOptions) error {
 			ctrPath := containerArchivePath(stagingRoot, ctr)
 			repoPath := populatedRepositoryPath(ctr, projectFolder)
 			finalPath := regPath + "/" + repoPath + ":" + ctr.Tag
-			plan.Add("skopeo", "copy", "docker-archive:"+ctrPath, "docker://"+finalPath, "--retry-times", "5")
+			if err := appendContainerArchiveCopyCommand(plan, ctr, ctrPath, finalPath); err != nil {
+				return err
+			}
 		}
 	}
 	if opts.SkipInstall {

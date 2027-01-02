@@ -119,8 +119,10 @@ The current OCI capabilities are:
 - **`.kodoci` wrapper:** `kod package` writes a `.kodoci` OCI artefact beside the canonical `.kodpkg`
     by default when ORAS v1.5.0+ is available. `.kodoci` is an OCI image manifest with an empty
     config, a vendor `artifactType` and one layer containing the exact `.kodpkg` bytes; it is a
-    wrapper only and says nothing about the container image formats inside the package. `kod oci
-    pack`, `unpack`, `push`, `pull` and `inspect` provide the local and registry lifecycle.
+    wrapper only and says nothing about the container image formats inside the package. `.kodpkg`
+    can contain Docker-archive tars (Skopeo, `--image-format docker-archive`) or OCI image layout
+    tar archives (ORAS, `--image-format oci-archive`). `kod oci pack`, `unpack`, `push`, `pull`
+    and `inspect` provide the local and registry lifecycle.
 - **`.kodinfo` OCI artefacts:** `kod oci pack-kodinfo`, `inspect-kodinfo`, `push-kodinfo` and
     `pull-kodinfo` store `.kodinfo` recipes and their referenced local files as OCI artefacts
     (local archive extension `.kodinfooci`), and `kod package -c oci://...` consumes them.
@@ -128,10 +130,12 @@ The current OCI capabilities are:
     registry as a signed archive; deploy installs it off-cluster on Ubuntu as a systemd service.
 
 We use the external `oras` CLI (ORAS, minimum v1.5.0) for `.kodoci` and `.kodinfo` OCI artefact
-packing, inspection and registry push/pull, and the Helm CLI for Helm OCI chart push/pull. We use
-`skopeo` for container image inspection and copying between registries (`docker://`) and packaged
-container archives. ORAS is invoked as an external process rather than linked into Kod. Direct
-deployment from an OCI reference without a local package or `.kodapp` input remains future work.
+packing, inspection and registry push/pull, and for copying OCI image layout archives between
+`.kodpkg` packages and registries. The Helm CLI handles Helm OCI chart push/pull. We use `skopeo`
+for container image inspection, Docker-archive container copying between registries (`docker://`)
+and packaged Docker-archive files. ORAS is invoked as an external process rather than linked into
+Kod. Direct deployment from an OCI reference without a local package or `.kodapp` input remains
+future work.
 
 ### If you need an online container registry are you really an offline deployment tool?
 

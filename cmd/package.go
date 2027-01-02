@@ -32,6 +32,7 @@ var packageNamespacesFile string
 var packageOCI bool
 var packageNoDockerFallback bool
 var packageRegistryConfig string
+var packageImageFormat string
 var packageHelmfileSelector []string
 var packageHelmfileEnvironment string
 var packageAllowLatestTag bool
@@ -116,9 +117,11 @@ is available. If ORAS is missing or too old, Kod warns and falls back to legacy
 .kodpkg-only output unless --no-docker-fallback is set (which fails before output).
 --oci=false explicitly requests legacy .kodpkg-only output and cannot be combined
 with --no-docker-fallback. Auth, validation, digest and signing errors never fall
-back. .kodoci is only an OCI wrapper around the exact .kodpkg bytes and places no
-restriction on the container image formats inside the package; current Kod package,
-populate and deploy paths use Docker-archive container tars.
+back. --image-format selects the container image archive stored inside .kodpkg:
+docker-archive (default, Skopeo) or oci-archive (ORAS OCI image layout tar archive).
+Per-container imageFormat metadata records the format and mixed packages are
+supported. .kodoci is only an OCI wrapper around the exact .kodpkg bytes and
+places no restriction on the container image formats inside the package.
 --registry-config sets an ORAS/Docker-style auth config for oci:// .kodinfo inputs.
 
 Examples:
@@ -128,6 +131,7 @@ Examples:
   kod package -r oci://ghcr.io/konpyutaika/helm-charts -c nifikop                   # Packages from a remote OCI based registry
   kod package -c ./charts/my-local-chart                                            # Writes .kodpkg and (default) .kodoci when ORAS is available
   kod package -c ./charts/my-local-chart --oci=false                                # Legacy .kodpkg-only output
+  kod package -c ./charts/my-local-chart --image-format oci-archive                  # Store container images as ORAS OCI layout archives
   kod package -c oci://registry.example/kod/kodinfo/kyverno:3.10.0                  # Package from a .kodinfo OCI artefact
   kod package -c ./charts/my-local-chart -H 'myinternalregistry.local'              # Hide matching registry hostname in packaged output
   kod package -c ./charts/my-local-chart -H 'internal.local' -H '.*'                 # Repeatable regex entries; .* hides all registries
@@ -153,13 +157,23 @@ Examples:
 			internal.Errorln("Error:", registryConfigErr)
 			os.Exit(1)
 		}
+		normalisedImageFormat, imageFormatErr := internal.NormalizeContainerImageFormat(packageImageFormat)
+		if imageFormatErr != nil {
+			internal.Errorln("Error:", imageFormatErr)
+			os.Exit(1)
+		}
+		packageImageFormat = normalisedImageFormat
 		if helmModeErr := configureHelmMode(packageHelm4); helmModeErr != nil {
 			internal.Errorln("Error:", helmModeErr)
 			os.Exit(1)
 		}
 		var orasCheckErr error
-		if packageOCI {
+		if packageOCI || packageImageFormat == types.ContainerImageFormatOCIArchive {
 			orasCheckErr = internal.CheckOrasVersion()
+		}
+		if packageImageFormat == types.ContainerImageFormatOCIArchive && orasCheckErr != nil {
+			internal.Errorln("Error: --image-format oci-archive requires ORAS v1.5.0+:", orasCheckErr)
+			os.Exit(1)
 		}
 		effectivePackageOCI, ociWarning, ociModeErr := resolvePackageOCIMode(packageOCI, packageNoDockerFallback, orasCheckErr)
 		if ociModeErr != nil {
@@ -623,6 +637,7 @@ Examples:
 
 			sourceRegistry := ctr.Registry
 			sourceRegistries[ctrIdx] = sourceRegistry
+			ctr.ImageFormat = packageImageFormat
 			if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
 				ctr.Registry = "" // hide registry hostname from package YAML and archive path
 			}
@@ -639,11 +654,17 @@ Examples:
 					internal.Errorln("Error:", policyErr)
 					os.Exit(1)
 				}
-				if conflictErr := checkExistingImageDigestConflict("docker-archive:"+ctrFile, "", ctrFile, containerImageReference(types.ContainerImage{Registry: sourceRegistry, Repository: ctr.Repository, Tag: ctr.Tag}), declaredDigest); conflictErr != nil {
+				conflictRef := containerImageReference(types.ContainerImage{Registry: sourceRegistry, Repository: ctr.Repository, Tag: ctr.Tag})
+				if ctr.ImageFormat == types.ContainerImageFormatOCIArchive {
+					if conflictErr := checkExistingOCIArchiveDigestConflict(ctrFile, ctrFile, conflictRef, declaredDigest); conflictErr != nil {
+						internal.Errorln("Error:", conflictErr)
+						os.Exit(1)
+					}
+				} else if conflictErr := checkExistingImageDigestConflict("docker-archive:"+ctrFile, "", ctrFile, conflictRef, declaredDigest); conflictErr != nil {
 					internal.Errorln("Error:", conflictErr)
 					os.Exit(1)
 				}
-				fmt.Println("Container file exists, skipping skopeo copy to", ctrFile)
+				fmt.Println("Container file exists, skipping copy to", ctrFile)
 			} else {
 				parent := filepath.Dir(ctrFile)
 				err = os.MkdirAll(parent, os.ModePerm)
@@ -855,25 +876,16 @@ Examples:
 					ctrFile = filepath.Join(cf, ctr.Repository, ctr.Tag+".tar") // changed so that last filename is the tag version, incase container name and version both have hyphens!
 					_, err = os.Stat(ctrFile)
 					if err == nil {
-						fmt.Println("Container folder exists, skipping skopeo copy to", ctrFile)
+						fmt.Println("Container folder exists, skipping copy to", ctrFile)
 					} else {
-						// Now invoke skopeo - skopeo copy docker://quay.io/buildah/stable docker-archive:///tmp/kod-redis-1.2.3/containers/docker.io/redis/1.2.3
 						srcPath := "docker://" + sourceRegistry + "/" + ctr.Repository + ":" + ctr.Tag
 						if ctr.Digest != "" {
 							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + "@" + ctr.Digest
 						}
-						skopeoExec := exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
-						var skopeoOutput internal.SaveOutput
-						skopeoOutput.Prefix = internal.DecoratedEmojiPrefix("", "🚢", " ")
-						skopeoExec.Stdin = os.Stdin
-						skopeoExec.Stdout = &skopeoOutput
-						skopeoExec.Stderr = &skopeoOutput
-						internal.ConfigureCommand(skopeoExec)
-						fmt.Println("Executing", skopeoExec.String())
-						err := skopeoExec.Run()
-						if err != nil {
-							fmt.Println("Error running skopeo copy:", err, "details:", skopeoOutput.String())
-							if internal.IsWrongArchitectureMessage(skopeoOutput.String()) {
+						copyOutput, copyErr := copyContainerImageToArchive(srcPath, ctrFile, ctr.ImageFormat, targetOS, targetArch, packageRegistryConfig)
+						if copyErr != nil {
+							fmt.Println("Error running container image copy:", copyErr, "details:", copyOutput)
+							if internal.IsWrongArchitectureMessage(copyOutput) {
 								imageRef := sourceRegistry + "/" + ctr.Repository
 								if ctr.Tag != "" {
 									imageRef += ":" + ctr.Tag
@@ -897,25 +909,17 @@ Examples:
 							}
 							fmt.Println("Trying backup approach of using tag 'latest' (Needed for many Bitnami container images)")
 							srcPath = "docker://" + sourceRegistry + "/" + ctr.Repository + ":latest"
-							skopeoOutput.Clear()
-							skopeoExec = exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
-							skopeoExec.Stdin = os.Stdin
-							skopeoExec.Stdout = &skopeoOutput
-							skopeoExec.Stderr = &skopeoOutput
-							internal.ConfigureCommand(skopeoExec)
-							fmt.Println("Executing", skopeoExec.String())
-
-							err = skopeoExec.Run()
-							if err != nil {
-								fmt.Println("Error running skopeo copy using latest tag:", err, "details:", skopeoOutput.String())
+							copyOutput, copyErr = copyContainerImageToArchive(srcPath, ctrFile, ctr.ImageFormat, targetOS, targetArch, packageRegistryConfig)
+							if copyErr != nil {
+								fmt.Println("Error running container image copy using latest tag:", copyErr, "details:", copyOutput)
 								warnings = append(warnings, types.ComplianceWarning{
 									Type:      types.ReferencedTypeContainerImage,
 									Reference: ctr.Repository + ":" + ctr.Tag + "@" + ctr.Digest,
 									Message: fmt.Sprintf("Your container manifest uses a tag for '%s' of '%s', with no fallback version detected (E.g. latest). Please fix this.",
 										ctr.Repository, ctr.Tag),
-									Detail: skopeoOutput.String(),
+									Detail: copyOutput,
 								})
-								internal.Errorln("Error: container image", srcPath, "could not be copied:", err, strings.TrimSpace(skopeoOutput.String()))
+								internal.Errorln("Error: container image", srcPath, "could not be copied:", copyErr, strings.TrimSpace(copyOutput))
 								os.Exit(1)
 							} else {
 								warnings = append(warnings, types.ComplianceWarning{
@@ -1117,7 +1121,8 @@ func init() {
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", true, "Create an OCI wrapper (.kodoci) beside the .kodpkg when ORAS v1.5.0+ is available (default true; use --oci=false for legacy .kodpkg-only output)")
 	packageCmd.Flags().BoolVar(&packageNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy .kodpkg-only output when ORAS is unavailable")
-	packageCmd.Flags().StringVar(&packageRegistryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file for oci:// .kodinfo inputs")
+	packageCmd.Flags().StringVar(&packageRegistryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file for oci:// .kodinfo inputs and ORAS OCI container image archive copies")
+	packageCmd.Flags().StringVar(&packageImageFormat, "image-format", types.ContainerImageFormatDockerArchive, "Container image archive format stored in the .kodpkg: docker-archive (Skopeo, default) or oci-archive (ORAS OCI layout archive)")
 	packageCmd.Flags().BoolVar(&packageHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
 	packageCmd.Flags().StringArrayVar(&packageHelmfileSelector, "selector", []string{}, "Helmfile release selector (repeatable, Helmfile syntax; Helmfile inputs only)")
 	packageCmd.Flags().StringVar(&packageHelmfileEnvironment, "environment", "default", "Helmfile environment name (Helmfile inputs only)")

@@ -15,7 +15,7 @@ a defined target contract.
 
 | Artefact | Target reference | Notes |
 |----------|------------------|-------|
-| Container image | `<registry>/<project>/<source-registry>/<repository>:<tag>` | `-j/--project` defaults to `kod/containers`. Existing skopeo copy to `docker://` (OCI Distribution v2) is unchanged. |
+| Container image | `<registry>/<project>/<source-registry>/<repository>:<tag>` | `-j/--project` defaults to `kod/containers`. Copies to `docker://` (OCI Distribution v2) come from packaged Docker-archive tars via Skopeo or OCI layout archives via ORAS. |
 | `.kodoci` package wrapper | User-chosen `<registry>/<repo>:<tag>` via `kod oci push` | Existing `.kodoci` contract: artifact type `application/vnd.bilberrysoftware.kod.package.v1`, single `.kodpkg` layer `application/vnd.bilberrysoftware.kod.kodpkg.v1.tar+xz`. Recommended convention: `<registry>/kod/packages/<name>:<version>`. |
 | Helm chart | `<registry>/<helm-project>/<chart-name>:<chart-version>` | `helm-project` defaults to `kod/charts`. Uses standard Helm OCI chart media types (`application/vnd.cncf.helm.config.v1+json` config and `application/vnd.cncf.helm.chart.content.v1.tar+gzip` layer). |
 | `.kodinfo` bundle | User-chosen `<registry>/<repo>:<tag>` or digest via `kod oci push-kodinfo` | Artifact type `application/vnd.bilberrysoftware.kod.kodinfo.v1`, single `.tar+xz` bundle layer (`.kodinfooci` local archive); see [`.kodinfo` files](kodinfo.md). Recommended convention: `<registry>/kod/kodinfo/<bundle-name>:<version>`. |
@@ -97,9 +97,14 @@ kod package -c ./charts/demo --no-docker-fallback  # fail if ORAS is unavailable
     `--no-docker-fallback`.
 - Validation, digest, signing and other wrapper errors never fall back to legacy output.
 - `.kodpkg` remains the canonical package format; the default `.kodoci` output adds only the OCI
-    artefact wrapper around the exact `.kodpkg` bytes. Current Kod package, populate and deploy
-    paths inspect and copy Docker-archive container tars (`docker-archive:`); OCI-format container
-    archives inside `.kodpkg` are not yet supported by those paths.
+    artefact wrapper around the exact `.kodpkg` bytes. `--image-format docker-archive` (default)
+    stores each container image as a Docker-archive tar through Skopeo; `--image-format oci-archive`
+    stores each container image as an OCI image layout tar archive through ORAS.
+- Every container entry in `kod-package.yaml` records `imageFormat` (`docker-archive` or
+    `oci-archive`); legacy packages without the field are treated as `docker-archive`. Populate,
+    deploy, `--output-commands-only` and archive verification dispatch per container, so packages
+    containing a mix of Docker-archive and OCI-archive images are supported.
+    `--image-format oci-archive` requires ORAS v1.5.0+.
 
 ## `.kodinfo` artefacts
 

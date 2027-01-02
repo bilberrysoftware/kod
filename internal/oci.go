@@ -379,7 +379,8 @@ func containerArchiveArchitectures(packagePath, entry string) ([]string, error) 
 			continue
 		}
 		base := strings.ToLower(path.Base(hdr.Name))
-		if base != "manifest.json" && !strings.HasSuffix(base, ".json") {
+		isBlob := strings.HasPrefix(filepath.ToSlash(hdr.Name), "blobs/sha256/")
+		if base != "manifest.json" && !strings.HasSuffix(base, ".json") && !isBlob {
 			continue
 		}
 		data, readErr := io.ReadAll(io.LimitReader(tr, maximumContainerJSONEntrySize))
@@ -411,6 +412,23 @@ func containerArchiveArchitectures(packagePath, entry string) ([]string, error) 
 					if path.Base(name) == path.Base(manifest.Config) {
 						addArchitectureFromJSON(data, archs)
 					}
+				}
+			}
+		}
+	}
+	if indexData, ok := jsonFiles["index.json"]; ok {
+		var index struct {
+			Manifests []struct {
+				Platform struct {
+					Architecture string `json:"architecture"`
+				} `json:"platform"`
+			} `json:"manifests"`
+		}
+		if json.Unmarshal(indexData, &index) == nil {
+			for _, manifest := range index.Manifests {
+				arch := strings.ToLower(strings.TrimSpace(manifest.Platform.Architecture))
+				if arch != "" {
+					archs[arch] = struct{}{}
 				}
 			}
 		}

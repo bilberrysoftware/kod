@@ -22,8 +22,9 @@ unchanged.
 | `package` | `--namespaces` | no | none | Existing regular file; parsed and validated strictly as `kod-namespaces` before packaging; original bytes are embedded unchanged |
 | `package` | `-H/--hide-registries` | no, repeatable | none | Every pattern must be non-empty, must not start with `https://`, `http://` or `oci://`, and must compile as a Go regular expression |
 | `package` | `--oci` | no | `true` | Bool; creates `.kodoci` beside the canonical `.kodpkg` when `oras` >= 1.5.0 is available; if ORAS is unavailable the default warns and falls back to `.kodpkg`-only unless `--no-docker-fallback` is set; `--oci=false` explicitly requests legacy `.kodpkg`-only output and cannot be combined with `--no-docker-fallback` |
+| `package` | `--image-format` | no | `docker-archive` | `docker-archive` stores Docker-archive container image tars via Skopeo; `oci-archive` stores ORAS OCI image layout tar archives and requires ORAS v1.5.0+; recorded per container as `imageFormat`; mixed packages are supported on populate/deploy/verify |
 | `package` | `--no-docker-fallback` | no | `false` | Bool; refuses the ORAS-unavailable legacy `.kodpkg`-only fallback and fails before output; other validation/digest/signing errors never fall back |
-| `package` | `--registry-config` | no | none | Existing regular ORAS/Docker-style auth config for `oci://` `.kodinfo` inputs; no insecure/plain-HTTP flags are added to `package` |
+| `package` | `--registry-config` | no | none | Existing regular ORAS/Docker-style auth config for `oci://` `.kodinfo` inputs and ORAS OCI container image archive copies; no insecure/plain-HTTP flags are added to `package` |
 | `package` | `--helm4` | no | `false` | Bool; use a separate Helm v4 executable (`KOD_HELM4_BIN` or `helm4` on PATH) instead of default Helm 3; fails clearly if unavailable or not v4; never silently replaces Helm 3 |
 | `package` | `--selector` | no, repeatable | none | Helmfile inputs only; Helmfile selector syntax (`key=value`, `key!=value`, comma AND, repeated OR, built-in `name`/`namespace`/`chart`/`dir` labels); non-empty without whitespace/control; selected releases only; filename suffix `-sel-<8 hex>` |
 | `package` | `--environment` | no | `default` | Helmfile inputs only; valid environment name (`[A-Za-z0-9][A-Za-z0-9._-]*`); resolved via Helmfile 1.10 and recorded in package metadata; rejected for non-Helmfile inputs |
@@ -257,7 +258,7 @@ Before copying a packaged container image into the target registry (`populate`
 and the `.kodpkg`/`.kodoci` `deploy` copy path), Kod inspects the destination
 reference (`skopeo inspect docker://<registry>/<project>/<original-registry>/<repo>:<tag>`).
 If the destination already exists with a different digest from the packaged
-source digest, Kod fails before invoking `skopeo copy`, naming both references and
+source digest, Kod fails before invoking the copy command, naming both references and
 both digests; the existing destination image is not overwritten. Identical
 digests proceed normally, and a missing destination or missing digest data leaves
 the copy path unchanged. When both sides expose raw configs, Kod also compares
@@ -265,9 +266,9 @@ the image config semantically (ignoring JSON key order and null-valued optional
 fields) so a destination that rewrote a manifest digest without changing image
 content is allowed.
 
-`kod package` also checks an existing cached `docker-archive` container file when
-a digest is recorded for the image; conflicting archive content is rejected before
-it is reused. This rule is separate from `.kodoci` wrapper manifest/layer digest
+`kod package` also checks an existing cached container archive (Docker-archive or
+OCI-archive) when a digest is recorded for the image; conflicting archive content
+is rejected before it is reused. This rule is separate from `.kodoci` wrapper manifest/layer digest
 validation, which remains owned by the OCI wrapper/ORAS path. Kod does not prune
 registries or delete existing images.
 
@@ -305,9 +306,10 @@ stored only in `digests.sourceIndexDigest`; nested fields are explicitly named
 placed in the top-level `digest` field.
 
 Kod fails before writing a package when source manifest/config metadata is
-missing or mismatched, or when the docker-archive manifest, config or layer
-bytes do not match the selected source image. During populate it verifies the
-archive before upload and verifies the destination manifest/config/diff IDs
+missing or mismatched, or when the packaged Docker-archive or OCI-archive
+manifest, config or layer bytes do not match the selected source image. During
+populate it verifies the archive before upload (with Skopeo for Docker archives or
+ORAS for OCI layout archives) and verifies the destination manifest/config/diff IDs
 after upload; a target config may be reordered or omit null optional fields but
 its ordered rootfs diff IDs and remaining semantics must match. Before Helm or
 Helmfile installation, Kod verifies the target digest still matches the recorded

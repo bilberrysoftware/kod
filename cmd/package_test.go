@@ -53,6 +53,28 @@ func TestOCIFlagRegistered(t *testing.T) {
 	}
 }
 
+func TestImageFormatFlagRegistered(t *testing.T) {
+	flag := packageCmd.Flags().Lookup("image-format")
+	if flag == nil {
+		t.Fatal("expected --image-format flag to be registered on the package command")
+	}
+	if flag.DefValue != "docker-archive" {
+		t.Fatalf("expected --image-format default docker-archive, got %q", flag.DefValue)
+	}
+	original := packageImageFormat
+	defer func() { packageImageFormat = original }()
+	originalChanged := flag.Changed
+	defer func() { flag.Changed = originalChanged }()
+	packageImageFormat = "docker-archive"
+	flag.Changed = false
+	if err := packageCmd.Flags().Parse([]string{"--image-format", "oci-archive"}); err != nil {
+		t.Fatalf("--image-format oci-archive failed to parse: %v", err)
+	}
+	if packageImageFormat != "oci-archive" {
+		t.Fatalf("packageImageFormat = %q, want oci-archive", packageImageFormat)
+	}
+}
+
 func TestHideRegistriesRepeatableFlagParsing(t *testing.T) {
 	flag := packageCmd.Flags().Lookup("hide-registries")
 	if flag == nil {

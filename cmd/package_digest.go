@@ -36,6 +36,11 @@ func finaliseContainerDigestsWithOptions(tempPath string, containers []types.Con
 	var workloadReferences []internal.WorkloadSchedulingReference
 	workloadReferencesLoaded := false
 	for idx, ctr := range containers {
+		imageFormat, formatErr := internal.NormalizeContainerImageFormat(ctr.ImageFormat)
+		if formatErr != nil {
+			return nil, nil, fmt.Errorf("container image %s:%s: %w", ctr.Repository, ctr.Tag, formatErr)
+		}
+		ctr.ImageFormat = imageFormat
 		sourceRegistry := strings.TrimSpace(ctr.Registry)
 		if idx < len(sourceRegistries) && strings.TrimSpace(sourceRegistries[idx]) != "" {
 			sourceRegistry = strings.TrimSpace(sourceRegistries[idx])
@@ -119,7 +124,7 @@ func finaliseContainerDigestsWithOptions(tempPath string, containers []types.Con
 					case oldStatErr == nil && newStatErr == nil:
 						// Another container already created the alias archive. It is
 						// reusable only if it verifies against this S01 digest.
-						if _, verifyErr := internal.VerifyDockerArchive(newPath, sourceInfo); verifyErr != nil {
+						if _, verifyErr := internal.VerifyContainerArchive(newPath, ctr.ImageFormat, sourceInfo); verifyErr != nil {
 							return nil, nil, fmt.Errorf("existing alias archive %q does not match S01 digest for %s: %w", newPath, repoRef, verifyErr)
 						}
 						if err := os.Remove(archivePath); err != nil {
@@ -148,7 +153,7 @@ func finaliseContainerDigestsWithOptions(tempPath string, containers []types.Con
 		} else if opts.AllowLatest && internal.IsLatestContainerTag(ctr.Tag) && ctr.LatestResolution == "" {
 			ctr.LatestResolution = "allow-latest"
 		}
-		archiveInfo, err := internal.VerifyDockerArchive(archivePath, sourceInfo)
+		archiveInfo, err := internal.VerifyContainerArchive(archivePath, ctr.ImageFormat, sourceInfo)
 		if err != nil {
 			return nil, nil, fmt.Errorf("container image %s:%s archive verification failed: %w", repoRef, ctr.Tag, err)
 		}

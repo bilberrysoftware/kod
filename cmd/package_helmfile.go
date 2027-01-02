@@ -299,6 +299,7 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 			}
 		}
 		ctr.Registry = sourceRegistry
+		ctr.ImageFormat = packageImageFormat
 		sourceRegistries[idx] = sourceRegistry
 		if registryMatchesHideRegexps(ctr.Registry, registryRegexp) {
 			ctr.Registry = ""
@@ -405,19 +406,14 @@ func fetchHelmfileContainers(tempPath string, containerList *types.ContainerImag
 		if ctr.Digest != "" {
 			srcPath = "docker://" + srcRef + "@" + ctr.Digest
 		}
-		copyExec := exec.Command("skopeo", skopeoCopyPlatformArgs(srcPath, "docker-archive:"+ctrFile, targetOS, targetArch)...)
-		internal.ConfigureCommand(copyExec)
-		fmt.Println("Executing", copyExec.String())
-		var copyOutput internal.SaveOutput
-		copyExec.Stdout = &copyOutput
-		copyExec.Stderr = &copyOutput
-		if err := copyExec.Run(); err != nil {
-			fmt.Println("Error running skopeo copy:", err, "details:", copyOutput.String())
+		copyOutput, copyErr := copyContainerImageToArchive(srcPath, ctrFile, ctr.ImageFormat, targetOS, targetArch, packageRegistryConfig)
+		if copyErr != nil {
+			fmt.Println("Error running container image copy:", copyErr, "details:", copyOutput)
 			warnings = append(warnings, types.ComplianceWarning{
 				Type:      types.ReferencedTypeContainerImage,
 				Reference: imageRefForArch,
-				Message:   fmt.Sprintf("Container image copy failed for %q: %v", imageRefForArch, err),
-				Detail:    copyOutput.String(),
+				Message:   fmt.Sprintf("Container image copy failed for %q: %v", imageRefForArch, copyErr),
+				Detail:    copyOutput,
 			})
 			internal.Warnln("WARNING: continuing package creation without container", imageRefForArch)
 			continue

@@ -396,6 +396,7 @@ func deriveLegacyKodPackageLocal(pkg types.Package, legacy types.KodAppManifest)
 					Repository:       ctr.Repository,
 					Tag:              ctr.Tag,
 					Digest:           ctr.Digest,
+					ImageFormat:      ctr.ImageFormat,
 					RequestedTag:     ctr.RequestedTag,
 					AliasTag:         ctr.AliasTag,
 					AliasCandidates:  append([]string(nil), ctr.AliasCandidates...),

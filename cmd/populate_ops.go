@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -162,6 +161,11 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 	if !folder.IsDir() {
 		return result, fmt.Errorf("containers folder %s is not a directory", ctrRootFolder)
 	}
+	if containersRequireOCIArchive(kodPackage.Containers) {
+		if err := internal.CheckOrasVersion(); err != nil {
+			return result, fmt.Errorf("OCI container image archives require ORAS v1.5.0+: %w", err)
+		}
+	}
 	fmt.Println("Reading containers within folder", ctrRootFolder)
 
 	regPath := normaliseRegistryHost(registryUrl)
@@ -170,6 +174,10 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 		containerKey := populatedContainerKey(ctr)
 		isVerifiedPackage := ctr.Digests != nil && strings.TrimSpace(ctr.Digests.SourceManifestDigest) != ""
 		var sourceInfo internal.SourceImageDigestInfo
+		imageFormat, formatErr := internal.NormalizeContainerImageFormat(ctr.ImageFormat)
+		if formatErr != nil {
+			return result, formatErr
+		}
 
 		repoPath := populatedRepositoryPath(ctr, projectFolder)
 
@@ -225,7 +233,7 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 				return result, fmt.Errorf("container image %s:%s is missing packagedManifestDigest metadata", ctr.Registry, ctr.Repository+":"+ctr.Tag)
 			}
 			sourceInfo = internal.SourceDigestInfoFromMetadata(ctr.Digests)
-			archiveInfo, verifyErr := internal.VerifyDockerArchive(ctrPath, sourceInfo)
+			archiveInfo, verifyErr := internal.VerifyContainerArchive(ctrPath, imageFormat, sourceInfo)
 			if verifyErr != nil {
 				return result, fmt.Errorf("container archive verification failed before upload for %s:%s: %w", ctr.Repository, ctr.Tag, verifyErr)
 			}
@@ -236,23 +244,24 @@ func populateContainersIntoRegistryDetailed(tmpFolder string, kodPackage types.P
 			sourceInfo.SourceOS = archiveInfo.OS
 			sourceInfo.SourceArchitecture = archiveInfo.Architecture
 		}
-		if err := checkExistingImageDigestConflict("docker://"+finalPath, "docker-archive:"+ctrPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
+		if imageFormat == types.ContainerImageFormatOCIArchive {
+			if err := checkExistingOCIArchiveTargetConflict(ctrPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
+				return result, err
+			}
+		} else if err := checkExistingImageDigestConflict("docker://"+finalPath, "docker-archive:"+ctrPath, finalPath, containerImageReference(ctr), ctr.Digest); err != nil {
 			return result, err
 		}
 		containerFileMap[regPath+"/"+repoPath+":"+ctr.Tag] = ctrPath
 		fallbackTagPaths[regPath+"/"+repoPath] = ctr.Tag
 
-		skopeoExec := exec.Command("skopeo", "copy", "docker-archive:"+ctrPath, "docker://"+finalPath, "--retry-times", "5")
-		fmt.Println("Executing", skopeoExec.String())
-		var skopeoOutput internal.SaveOutput
-		skopeoOutput.Prefix = internal.DecoratedEmojiPrefix("  ", "🚢", " ")
-		skopeoExec.Stdin = os.Stdin
-		skopeoExec.Stdout = &skopeoOutput
-		skopeoExec.Stderr = os.Stderr
-		internal.ConfigureCommand(skopeoExec)
-		if err := skopeoExec.Run(); err != nil {
-			fmt.Println("Error running skopeo copy. Try skopeo login", registryUrl, "first?", err, "details:", skopeoOutput.String())
-			return result, internal.WrapCIError(fmt.Errorf("error running skopeo copy: %w", err), fmt.Sprintf("preconfigure skopeo login or auth file for %s before running with --ci (passwords are never passed on the command line)", registryUrl))
+		copyOutput, copyErr := pushContainerArchiveToRegistry(ctrPath, finalPath, imageFormat)
+		if copyErr != nil {
+			tool := "skopeo"
+			if imageFormat == types.ContainerImageFormatOCIArchive {
+				tool = "oras"
+			}
+			fmt.Println("Error running container image copy with", tool, ". Try", tool, "login", registryUrl, "first?", copyErr, "details:", copyOutput)
+			return result, internal.WrapCIError(fmt.Errorf("error running %s copy: %w", tool, copyErr), fmt.Sprintf("preconfigure %s login or auth file for %s before running with --ci (passwords are never passed on the command line)", tool, registryUrl))
 		}
 		// Registries may rewrite the manifest when accepting a copied archive, so
 		// pin generated values to the digest actually present in the destination.

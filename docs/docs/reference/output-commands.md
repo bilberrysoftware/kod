@@ -20,18 +20,18 @@ Diagnostics, warnings and validation errors go to stderr; stdout is reserved for
 
 ## What is emitted
 
-- **populate:** one `skopeo copy docker-archive:<staging>/containers/... docker://<registry>/<project>/<repo>:<tag> --retry-times 5` per packaged container. No `skopeo inspect`, login check, target verification or `.kodapp` write.
-- **deploy (.kodpkg/.kodoci chart):** `skopeo copy` commands, namespace create/label/annotate/ownership commands, optional pull-secret command, then `helm upgrade --install ... --create-namespace` with package-time values, generated values and deploy-time `-f` values (plus `--wait` when requested).
-- **deploy (Helmfile):** `skopeo copy` commands, namespace/secret setup, then `helmfile sync --file <staging>/helmfile/deploy-helmfile.yaml --skip-deps --skip-refresh --concurrency 1` with any `--state-values-file` overrides.
-- **deploy (.kodapp):** no `skopeo copy`; namespace/secret and Helm or Helmfile install commands only.
+- **populate:** one container copy command per packaged container: `skopeo copy docker-archive:<staging>/containers/... docker://<registry>/<project>/<repo>:<tag> --retry-times 5` for `docker-archive` images or `oras cp --from-oci-layout <staging>/containers/...:<layout-tag> <registry>/<project>/<repo>:<tag>` for `oci-archive` images. No `skopeo inspect`, login check, target verification or `.kodapp` write.
+- **deploy (.kodpkg/.kodoci chart):** per-container `skopeo copy` or `oras cp --from-oci-layout` commands, namespace create/label/annotate/ownership commands, optional pull-secret command, then `helm upgrade --install ... --create-namespace` with package-time values, generated values and deploy-time `-f` values (plus `--wait` when requested).
+- **deploy (Helmfile):** per-container `skopeo copy` or `oras cp --from-oci-layout` commands, namespace/secret setup, then `helmfile sync --file <staging>/helmfile/deploy-helmfile.yaml --skip-deps --skip-refresh --concurrency 1` with any `--state-values-file` overrides.
+- **deploy (.kodapp):** no container copy commands; namespace/secret and Helm or Helmfile install commands only.
 - **destroy:** `helm uninstall <release> --namespace <ns> --ignore-not-found` or `helmfile destroy --file <staging>/helmfile/deploy-helmfile.yaml ...`, followed by one `kubectl delete namespace -l '<full Kod ownership selector>' --wait=true`. The read-only namespace listing is not emitted.
 - `--create-secret` emits `kubectl create secret docker-registry <name> --from-file=.dockerconfigjson=<absolute-docker-config-path> -n <namespace>` using the first `-s` name, matching normal behaviour. The command references the existing Docker config file; credential bytes are never printed. A missing/unreadable Docker config fails clearly before any stdout output.
-- `--no-install` mirrors normal deploy: `.kodpkg`/`.kodoci` emits only the preceding `skopeo copy` lines; `.kodapp` emits nothing.
+- `--no-install` mirrors normal deploy: `.kodpkg`/`.kodoci` emits only the preceding container copy lines; `.kodapp` emits nothing.
 - `--cleanup` emits no cleanup commands and does not remove the staging directory. `--ci` is accepted and has no additional effect; emit mode never prompts.
 
 ## Local staging directory
 
-Some commands need files that are inside the package archive: container `.tar` archives for `skopeo copy`, packaged charts/values, generated image-location values, and Helmfile's generated offline state. After all package and flag validation succeeds, emit mode creates a deterministic local staging directory:
+Some commands need files that are inside the package archive: container `.tar` archives for `skopeo copy` or `oras cp`, packaged charts/values, generated image-location values, and Helmfile's generated offline state. After all package and flag validation succeeds, emit mode creates a deterministic local staging directory:
 
 ```text
 ./.kod-commands/<package-name>-<package-version>-<os>-<arch>/

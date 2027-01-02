@@ -41,7 +41,7 @@ func ValidateKodPackageLocal(local *types.KodPackageLocal) error {
 	}
 	seenOrigins := map[string]struct{}{}
 	for idx, container := range local.Containers {
-		original := types.ContainerImage{Registry: container.Registry, Repository: container.Repository, Tag: container.Tag, Digest: container.Digest}
+		original := types.ContainerImage{Registry: container.Registry, Repository: container.Repository, Tag: container.Tag, Digest: container.Digest, ImageFormat: container.ImageFormat}
 		if strings.TrimSpace(original.Repository) == "" || strings.TrimSpace(original.Tag) == "" {
 			return fmt.Errorf("kod-package-local container %d has incomplete original reference", idx+1)
 		}
@@ -54,6 +54,12 @@ func ValidateKodPackageLocal(local *types.KodPackageLocal) error {
 		}
 		if strings.TrimSpace(container.Local.Registry) == "" || strings.TrimSpace(container.Local.Repository) == "" || strings.TrimSpace(container.Local.Tag) == "" {
 			return fmt.Errorf("kod-package-local container %d has incomplete local reference", idx+1)
+		}
+		if _, err := NormalizeContainerImageFormat(container.ImageFormat); err != nil {
+			return fmt.Errorf("kod-package-local container %d has invalid imageFormat: %w", idx+1, err)
+		}
+		if _, err := NormalizeContainerImageFormat(container.Local.ImageFormat); err != nil {
+			return fmt.Errorf("kod-package-local container %d has invalid local imageFormat: %w", idx+1, err)
 		}
 		if strings.Contains(container.Local.Registry, "://") || strings.ContainsAny(container.Local.Registry, "@/\\") {
 			return fmt.Errorf("kod-package-local container %d has invalid local registry %q", idx+1, container.Local.Registry)
@@ -107,6 +113,11 @@ func ValidateKodPackageLocalAgainstPackage(local *types.KodPackageLocal, pkg *ty
 		want := pkg.Containers[idx]
 		if got.Registry != want.Registry || got.Repository != want.Repository || got.Tag != want.Tag || got.Digest != want.Digest {
 			return fmt.Errorf("kod-package-local container %d original reference does not match kod-package.yaml", idx+1)
+		}
+		gotFormat, _ := NormalizeContainerImageFormat(got.ImageFormat)
+		wantFormat, _ := NormalizeContainerImageFormat(want.ImageFormat)
+		if gotFormat != wantFormat {
+			return fmt.Errorf("kod-package-local container %d imageFormat %q does not match kod-package.yaml %q", idx+1, gotFormat, wantFormat)
 		}
 		if got.RequestedTag != want.RequestedTag || got.AliasTag != want.AliasTag || got.LatestResolution != want.LatestResolution || !sameStringSlice(got.AliasCandidates, want.AliasCandidates) {
 			return fmt.Errorf("kod-package-local container %d latest-tag provenance does not match kod-package.yaml", idx+1)

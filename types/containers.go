@@ -4,6 +4,13 @@ SPDX-License-Identifier: Apache-2.0
 */
 package types
 
+// Container image archive formats stored inside a .kodpkg. The package format
+// itself is independent of the image archive formats it contains.
+const (
+	ContainerImageFormatDockerArchive = "docker-archive"
+	ContainerImageFormatOCIArchive    = "oci-archive"
+)
+
 /*
  * Specifies the definition of a container image as processed by kod during packaging.
  * Note that tag and digest are required at this stage, because a container must have a human readable version
@@ -17,6 +24,7 @@ type ContainerImage struct {
 	Repository       string                 `yaml:"repository"`
 	Tag              string                 `yaml:"tag"`
 	Digest           string                 `yaml:"digest"`
+	ImageFormat      string                 `yaml:"imageFormat,omitempty"`
 	Digests          *ContainerImageDigests `yaml:"digests,omitempty"`
 	RequestedTag     string                 `yaml:"requestedTag,omitempty"`
 	AliasTag         string                 `yaml:"aliasTag,omitempty"`
