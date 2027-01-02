@@ -6,7 +6,7 @@ package internal
 
 import (
 	"archive/tar"
-	"compress/gzip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,7 +24,7 @@ import (
 
 const (
 	OCIArtifactTypeKodinfo               = "application/vnd.bilberrysoftware.kod.kodinfo.v1"
-	OCILayerMediaTypeKodinfoBundle       = "application/vnd.bilberrysoftware.kod.kodinfo.v1.tar+gzip"
+	OCILayerMediaTypeKodinfoBundle       = "application/vnd.bilberrysoftware.kod.kodinfo.v1.tar+xz"
 	OCIKodinfoRootAnnotation             = "com.bilberrysoftware.kod.kodinfo.root"
 	OCIKodinfoFormatAnnotation           = "com.bilberrysoftware.kod.kodinfo.formatVersion"
 	MaxKodinfoArtifactSize         int64 = 512 * 1024 * 1024
@@ -82,7 +82,7 @@ func isKodinfoOCIRef(input string) bool {
 
 func isKodinfoBundleURL(input string) bool {
 	lower := strings.ToLower(strings.TrimSpace(input))
-	return strings.HasPrefix(lower, "https://") && (strings.HasSuffix(lower, ".kodinfo.tar.gz") || strings.HasSuffix(lower, ".kodinfo.tgz"))
+	return strings.HasPrefix(lower, "https://") && strings.HasSuffix(lower, ".kodinfo.tar.xz")
 }
 
 func validateKodinfoBundleHTTPSURL(raw string) (*url.URL, error) {
@@ -102,9 +102,8 @@ func validateKodinfoBundleHTTPSURL(raw string) (*url.URL, error) {
 	if u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("kodinfo bundle URL %q must not contain a query or fragment", raw)
 	}
-	lowerPath := strings.ToLower(u.Path)
-	if !strings.HasSuffix(lowerPath, ".kodinfo.tar.gz") && !strings.HasSuffix(lowerPath, ".kodinfo.tgz") {
-		return nil, fmt.Errorf("kodinfo bundle URL %q must end with .kodinfo.tar.gz or .kodinfo.tgz", raw)
+	if !strings.HasSuffix(strings.ToLower(u.Path), ".kodinfo.tar.xz") {
+		return nil, fmt.Errorf("kodinfo bundle URL %q must end with .kodinfo.tar.xz", raw)
 	}
 	return u, nil
 }
@@ -158,7 +157,7 @@ func kodinfoLayoutTag(root string) string {
 }
 
 func kodinfoLayerTitle(root string) string {
-	return root + ".tar.gz"
+	return root + ".tar.xz"
 }
 
 func validateKodinfoOCIManifest(manifest OCIManifest) (OCIKodinfoInfo, error) {
@@ -539,15 +538,13 @@ func writeKodinfoBundleLayer(rootDir string, includes []string, layerPath string
 	if len(names) > maximumKodinfoBundleEntries {
 		return nil, 0, fmt.Errorf("kodinfo bundle contains too many entries (%d; limit %d)", len(names), maximumKodinfoBundleEntries)
 	}
-	layerFile, err := os.Create(layerPath)
+	tarFile, err := os.CreateTemp(filepath.Dir(layerPath), ".kodinfo-bundle-*.tar")
 	if err != nil {
 		return nil, 0, err
 	}
-	defer layerFile.Close()
-	gz := gzip.NewWriter(layerFile)
-	gz.Header.ModTime = zeroModTime()
-	gz.Header.OS = 255
-	tw := tar.NewWriter(gz)
+	tarPath := tarFile.Name()
+	defer os.Remove(tarPath)
+	tw := tar.NewWriter(tarFile)
 	for _, name := range names {
 		entry := entries[name]
 		header := &tar.Header{
@@ -573,15 +570,17 @@ func writeKodinfoBundleLayer(rootDir string, includes []string, layerPath string
 		}
 	}
 	if err := tw.Close(); err != nil {
+		_ = tarFile.Close()
 		return nil, 0, err
 	}
-	if err := gz.Close(); err != nil {
+	if err := tarFile.Sync(); err != nil {
+		_ = tarFile.Close()
 		return nil, 0, err
 	}
-	if err := layerFile.Sync(); err != nil {
+	if err := tarFile.Close(); err != nil {
 		return nil, 0, err
 	}
-	if err := layerFile.Close(); err != nil {
+	if err := compressKodinfoBundleXZ(tarPath, layerPath); err != nil {
 		return nil, 0, err
 	}
 	digest, size, err := sha256File(layerPath)
@@ -590,6 +589,83 @@ func writeKodinfoBundleLayer(rootDir string, includes []string, layerPath string
 	}
 	_ = digest
 	return names, size, nil
+}
+
+func compressKodinfoBundleXZ(inputPath, outputPath string) error {
+	if _, err := exec.LookPath("xz"); err != nil {
+		return fmt.Errorf("xz is required to create kodinfo bundles: %w", err)
+	}
+	cmd := exec.Command("xz", "-c", "-T1", inputPath)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	ConfigureCommand(cmd)
+	out, err := os.OpenFile(outputPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	cmd.Stdout = out
+	runErr := cmd.Run()
+	syncErr := out.Sync()
+	closeErr := out.Close()
+	if runErr != nil {
+		return fmt.Errorf("xz compression of kodinfo bundle failed: %v: %s", runErr, strings.TrimSpace(stderr.String()))
+	}
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
+}
+
+type kodinfoBundleLimitReader struct {
+	r         io.Reader
+	remaining int64
+}
+
+func (l *kodinfoBundleLimitReader) Read(p []byte) (int, error) {
+	if l.remaining <= 0 {
+		return 0, fmt.Errorf("kodinfo bundle exceeds the %d byte limit", MaxKodinfoArtifactSize)
+	}
+	if int64(len(p)) > l.remaining {
+		p = p[:l.remaining]
+	}
+	n, err := l.r.Read(p)
+	l.remaining -= int64(n)
+	if err == io.EOF && l.remaining <= 0 {
+		return n, nil
+	}
+	return n, err
+}
+
+// readKodinfoBundleTar decompresses an xz-compressed kodinfo bundle layer with
+// the external xz CLI and passes a streaming tar reader to consume.
+func readKodinfoBundleTar(layerPath string, consume func(*tar.Reader) error) error {
+	if _, err := exec.LookPath("xz"); err != nil {
+		return fmt.Errorf("xz is required to read kodinfo bundles: %w", err)
+	}
+	cmd := exec.Command("xz", "-dc", layerPath)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	ConfigureCommand(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("starting xz decompression of kodinfo bundle failed: %w", err)
+	}
+	limited := &kodinfoBundleLimitReader{r: stdout, remaining: MaxKodinfoArtifactSize + 64*1024*1024}
+	consumeErr := consume(tar.NewReader(limited))
+	if consumeErr != nil {
+		_ = stdout.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return consumeErr
+	}
+	_, _ = io.Copy(io.Discard, limited)
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("invalid kodinfo bundle layer: %v: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func zeroModTime() time.Time { return time.Unix(0, 0).UTC() }
@@ -641,7 +717,7 @@ func packOCILayoutArchive(layoutDir, outputPath string) error {
 		return fmt.Errorf("failed to resolve output path: %w", err)
 	}
 	if stat, statErr := os.Stat(absOutput); statErr == nil && stat.IsDir() {
-		return fmt.Errorf("output path %q is a directory; specify a .kodinfo.oci file path", outputPath)
+		return fmt.Errorf("output path %q is a directory; specify a .kodinfooci file path", outputPath)
 	}
 	if err := os.MkdirAll(filepath.Dir(absOutput), 0o755); err != nil {
 		return fmt.Errorf("failed to create output directory: %w", err)
@@ -780,7 +856,7 @@ func PackKodinfoOCI(kodinfoPath, outputPath, creatorVersion string) (OCIPackKodi
 		return result, err
 	}
 	if strings.TrimSpace(outputPath) == "" {
-		outputPath = "kod-kodinfo-" + strings.TrimSuffix(rootName, ".kodinfo") + ".kodinfo.oci"
+		outputPath = "kod-kodinfo-" + strings.TrimSuffix(rootName, ".kodinfo") + ".kodinfooci"
 	}
 	if err := packOCILayoutArchive(layoutDir, outputPath); err != nil {
 		return result, err
@@ -803,46 +879,41 @@ func PackKodinfoOCI(kodinfoPath, outputPath, creatorVersion string) (OCIPackKodi
 }
 
 func validateKodinfoBundleLayerFile(layerPath string) ([]string, error) {
-	file, err := os.Open(layerPath)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	gz, err := gzip.NewReader(file)
-	if err != nil {
-		return nil, fmt.Errorf("invalid kodinfo bundle layer: %w", err)
-	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
 	var names []string
 	seen := map[string]struct{}{}
 	var total int64
-	for {
-		header, nextErr := tr.Next()
-		if nextErr == io.EOF {
-			break
-		}
-		if nextErr != nil {
-			return nil, fmt.Errorf("invalid kodinfo bundle layer: %w", nextErr)
-		}
-		clean := filepath.ToSlash(header.Name)
-		if clean == "" || strings.HasPrefix(clean, "/") || strings.Contains(clean, "..") || strings.Contains(clean, `\`) {
-			return nil, fmt.Errorf("unsafe kodinfo bundle entry %q", header.Name)
-		}
-		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA && header.Typeflag != tar.TypeDir {
-			return nil, fmt.Errorf("unsupported kodinfo bundle entry type %q for %q", header.Typeflag, header.Name)
-		}
-		if _, exists := seen[clean]; exists {
-			return nil, fmt.Errorf("duplicate kodinfo bundle entry %q", clean)
-		}
-		seen[clean] = struct{}{}
-		if header.Typeflag == tar.TypeReg || header.Typeflag == tar.TypeRegA {
-			total += header.Size
-			if total > MaxKodinfoArtifactSize {
-				return nil, fmt.Errorf("kodinfo bundle exceeds the %d byte limit", MaxKodinfoArtifactSize)
+	err := readKodinfoBundleTar(layerPath, func(tr *tar.Reader) error {
+		for {
+			header, nextErr := tr.Next()
+			if nextErr == io.EOF {
+				break
 			}
-			names = append(names, clean)
+			if nextErr != nil {
+				return fmt.Errorf("invalid kodinfo bundle layer: %w", nextErr)
+			}
+			clean := filepath.ToSlash(header.Name)
+			if clean == "" || strings.HasPrefix(clean, "/") || strings.Contains(clean, "..") || strings.Contains(clean, `\`) {
+				return fmt.Errorf("unsafe kodinfo bundle entry %q", header.Name)
+			}
+			if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA && header.Typeflag != tar.TypeDir {
+				return fmt.Errorf("unsupported kodinfo bundle entry type %q for %q", header.Typeflag, header.Name)
+			}
+			if _, exists := seen[clean]; exists {
+				return fmt.Errorf("duplicate kodinfo bundle entry %q", clean)
+			}
+			seen[clean] = struct{}{}
+			if header.Typeflag == tar.TypeReg || header.Typeflag == tar.TypeRegA {
+				total += header.Size
+				if total > MaxKodinfoArtifactSize {
+					return fmt.Errorf("kodinfo bundle exceeds the %d byte limit", MaxKodinfoArtifactSize)
+				}
+				names = append(names, clean)
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return names, nil
 }
@@ -1038,11 +1109,11 @@ func PullKodinfoOCI(sourceRef, outputPath string, opts OCIRegistryOptions) (OCIP
 		return result, fmt.Errorf("pulled kodinfo OCI layout validation failed after tag update: %w", err)
 	}
 	if strings.TrimSpace(outputPath) == "" {
-		outputPath = "kod-kodinfo-" + strings.TrimSuffix(info.Root, ".kodinfo") + ".kodinfo.oci"
+		outputPath = "kod-kodinfo-" + strings.TrimSuffix(info.Root, ".kodinfo") + ".kodinfooci"
 	}
 	if stat, statErr := os.Stat(outputPath); statErr == nil {
 		if stat.IsDir() {
-			return result, fmt.Errorf("output path %q is a directory; specify a .kodinfo.oci file path", outputPath)
+			return result, fmt.Errorf("output path %q is a directory; specify a .kodinfooci file path", outputPath)
 		}
 		return result, fmt.Errorf("output file %q already exists", outputPath)
 	}
@@ -1061,74 +1132,69 @@ func PullKodinfoOCI(sourceRef, outputPath string, opts OCIRegistryOptions) (OCIP
 }
 
 func extractKodinfoBundleToDir(layerPath, destDir string) (string, error) {
-	file, err := os.Open(layerPath)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	gz, err := gzip.NewReader(file)
-	if err != nil {
-		return "", fmt.Errorf("invalid kodinfo bundle layer: %w", err)
-	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
 	seen := map[string]struct{}{}
 	var total int64
-	for {
-		header, nextErr := tr.Next()
-		if nextErr == io.EOF {
-			break
+	err := readKodinfoBundleTar(layerPath, func(tr *tar.Reader) error {
+		for {
+			header, nextErr := tr.Next()
+			if nextErr == io.EOF {
+				break
+			}
+			if nextErr != nil {
+				return fmt.Errorf("invalid kodinfo bundle layer: %w", nextErr)
+			}
+			clean := filepath.ToSlash(header.Name)
+			if clean == "" || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "../") || clean == ".." || strings.Contains(clean, `\`) || strings.Contains(clean, "..") {
+				return fmt.Errorf("unsafe kodinfo bundle entry %q", header.Name)
+			}
+			switch header.Typeflag {
+			case tar.TypeDir:
+				if _, exists := seen[clean]; exists {
+					return fmt.Errorf("duplicate kodinfo bundle entry %q", clean)
+				}
+				seen[clean] = struct{}{}
+				if err := os.MkdirAll(filepath.Join(destDir, filepath.FromSlash(clean)), 0o755); err != nil {
+					return err
+				}
+			case tar.TypeReg, tar.TypeRegA:
+				if header.Size < 0 {
+					return fmt.Errorf("invalid kodinfo bundle entry size for %q", clean)
+				}
+				total += header.Size
+				if total > MaxKodinfoArtifactSize {
+					return fmt.Errorf("kodinfo bundle exceeds the %d byte limit", MaxKodinfoArtifactSize)
+				}
+				if _, exists := seen[clean]; exists {
+					return fmt.Errorf("duplicate kodinfo bundle entry %q", clean)
+				}
+				seen[clean] = struct{}{}
+				dest := filepath.Join(destDir, filepath.FromSlash(clean))
+				if !pathWithinBase(destDir, dest) {
+					return fmt.Errorf("kodinfo bundle entry %q escapes the extraction directory", header.Name)
+				}
+				if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+					return err
+				}
+				out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+				if err != nil {
+					return err
+				}
+				_, copyErr := io.Copy(out, io.LimitReader(tr, header.Size))
+				closeErr := out.Close()
+				if copyErr != nil {
+					return copyErr
+				}
+				if closeErr != nil {
+					return closeErr
+				}
+			default:
+				return fmt.Errorf("unsupported kodinfo bundle entry type %q for %q", header.Typeflag, header.Name)
+			}
 		}
-		if nextErr != nil {
-			return "", fmt.Errorf("invalid kodinfo bundle layer: %w", nextErr)
-		}
-		clean := filepath.ToSlash(header.Name)
-		if clean == "" || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "../") || clean == ".." || strings.Contains(clean, `\`) || strings.Contains(clean, "..") {
-			return "", fmt.Errorf("unsafe kodinfo bundle entry %q", header.Name)
-		}
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if _, exists := seen[clean]; exists {
-				return "", fmt.Errorf("duplicate kodinfo bundle entry %q", clean)
-			}
-			seen[clean] = struct{}{}
-			if err := os.MkdirAll(filepath.Join(destDir, filepath.FromSlash(clean)), 0o755); err != nil {
-				return "", err
-			}
-		case tar.TypeReg, tar.TypeRegA:
-			if header.Size < 0 {
-				return "", fmt.Errorf("invalid kodinfo bundle entry size for %q", clean)
-			}
-			total += header.Size
-			if total > MaxKodinfoArtifactSize {
-				return "", fmt.Errorf("kodinfo bundle exceeds the %d byte limit", MaxKodinfoArtifactSize)
-			}
-			if _, exists := seen[clean]; exists {
-				return "", fmt.Errorf("duplicate kodinfo bundle entry %q", clean)
-			}
-			seen[clean] = struct{}{}
-			dest := filepath.Join(destDir, filepath.FromSlash(clean))
-			if !pathWithinBase(destDir, dest) {
-				return "", fmt.Errorf("kodinfo bundle entry %q escapes the extraction directory", header.Name)
-			}
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-				return "", err
-			}
-			out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-			if err != nil {
-				return "", err
-			}
-			_, copyErr := io.Copy(out, io.LimitReader(tr, header.Size))
-			closeErr := out.Close()
-			if copyErr != nil {
-				return "", copyErr
-			}
-			if closeErr != nil {
-				return "", closeErr
-			}
-		default:
-			return "", fmt.Errorf("unsupported kodinfo bundle entry type %q for %q", header.Typeflag, header.Name)
-		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 	return "", nil
 }
@@ -1198,7 +1264,7 @@ func loadKodinfoFromHTTPSBundle(rawURL string) (*KodinfoLoaded, error) {
 		return nil, fmt.Errorf("creating kodinfo bundle directory: %w", err)
 	}
 	cleanup := func() { _ = os.RemoveAll(tempRoot) }
-	layerPath := filepath.Join(tempRoot, "bundle.tar.gz")
+	layerPath := filepath.Join(tempRoot, "bundle.tar.xz")
 	if err := os.WriteFile(layerPath, data, 0o644); err != nil {
 		cleanup()
 		return nil, err

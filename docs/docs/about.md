@@ -10,11 +10,12 @@ other aspect of a deployment. Kod itself does not install any additional webhook
 Resources declared by packaged charts or Helmfiles are installed by Helm or Helmfile as usual.
 All commands executed are outputted to the console, so you can choose to execute them yourself in future.
 
-kod will prefer the OCI container images and artifact format, but does support the legacy dockerv2 format but will
-use whatever format it finds in the source URL.
-The external ORAS CLI is used for optional OCI wrapper (`.kodoci`) registry interactions, and `skopeo` is used for
-container image registry interactions. Optional `.kodoci` OCI wrapper and registry operations require the external
-ORAS CLI v1.5.0 or later to be available on `PATH`; they are not needed for `.kodpkg`-only or `.kodapp`-only workflows.
+kod uses OCI artefact formats and OCI Distribution v2 where available, but does not require OCI-format container
+images: `.kodpkg` can carry container images in either Docker or OCI format, and `.kodoci` is only an OCI wrapper
+around the package. The external ORAS CLI is used for `.kodoci` and `.kodinfo` OCI artefact registry interactions,
+and `skopeo` is used for container image registry interactions. Optional `.kodoci` OCI wrapper and registry
+operations require the external ORAS CLI v1.5.0 or later to be available on `PATH`; they are not needed for
+`.kodpkg`-only or `.kodapp`-only workflows.
 
 ## Motivation
 
@@ -58,7 +59,9 @@ A few key principles are at play in kod:-
 - Handle any complexity as much as we can in the kod command itself
 - Allow overrides in a helm-friendly way where we need to customise behaviour to a package (E.g. when they use weird value names for container registry, repository, tag and digest)
 - Wrap other tools that do jobs well rather than create our own (E.g. skopeo, ORAS, helm, helmfile, and the zot container registry)
-- Target the OCI container image format and artifact format and protocols as much as possible (the optional `.kodoci` OCI wrapper is available now; broader OCI deployment-asset workflows are planned)
+- Target OCI container image and artefact formats and protocols as much as possible (OCI chart URLs, `.kodoci`
+  wrappers, `.kodinfo` OCI artefacts, OCI chart storage during `populate`, and `package-zot`/`deploy-zot` are
+  available)
 - Ensure packages are self-describing, requiring no external information to 'just work'
 - Don't assume our container image sources are always public - allows a helm values override on packaging to target a local container registry (E.g. to fetch pre-scanned, authorised container images)
 

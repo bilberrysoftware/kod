@@ -55,7 +55,7 @@ func resolvePackageOCIMode(ociRequested, noDockerFallback bool, orasErr error) (
 		if noDockerFallback {
 			return false, "", fmt.Errorf("OCI wrapper creation requires ORAS v1.5.0+ and --no-docker-fallback forbids legacy output: %w", orasErr)
 		}
-		return false, "WARNING: ORAS v1.5.0+ is unavailable (" + orasErr.Error() + "); falling back to legacy Docker-archive .kodpkg output without .kodoci (install ORAS v1.5.0+ or pass --oci=false; pass --no-docker-fallback to fail instead)", nil
+		return false, "WARNING: ORAS v1.5.0+ is unavailable (" + orasErr.Error() + "); falling back to legacy .kodpkg-only output without .kodoci (install ORAS v1.5.0+ or pass --oci=false; pass --no-docker-fallback to fail instead)", nil
 	}
 	return true, "", nil
 }
@@ -113,11 +113,12 @@ Kod-generated placeholder names before signing; it cannot be combined with
 OCI-first packaging: the canonical .kodpkg is produced as before and, by default,
 a .kodoci OCI wrapper is also written beside it when the external ORAS CLI v1.5.0+
 is available. If ORAS is missing or too old, Kod warns and falls back to legacy
-Docker-archive .kodpkg-only output unless --no-docker-fallback is set (which fails
-before output). --oci=false explicitly requests legacy .kodpkg-only output and
-cannot be combined with --no-docker-fallback. Auth, validation, digest and signing
-errors never fall back. Container payload tars remain Docker-archive format; this
-flag controls the OCI wrapper artefact, not the .kodpkg container archive format.
+.kodpkg-only output unless --no-docker-fallback is set (which fails before output).
+--oci=false explicitly requests legacy .kodpkg-only output and cannot be combined
+with --no-docker-fallback. Auth, validation, digest and signing errors never fall
+back. .kodoci is only an OCI wrapper around the exact .kodpkg bytes and places no
+restriction on the container image formats inside the package; current Kod package,
+populate and deploy paths use Docker-archive container tars.
 --registry-config sets an ORAS/Docker-style auth config for oci:// .kodinfo inputs.
 
 Examples:
@@ -1115,7 +1116,7 @@ func init() {
 	packageCmd.Flags().StringVar(&packageNamespacesFile, "namespaces", "", "Path to a kod-namespaces.yaml namespace configuration file to validate and embed unchanged in the package")
 	packageCmd.Flags().StringArrayVarP(&hideRegistries, "hide-registries", "H", []string{}, "Regex for container registries to hide in packaged output (repeat -H/--hide-registries for multiple patterns; .* hides all registries)")
 	packageCmd.Flags().BoolVar(&packageOCI, "oci", true, "Create an OCI wrapper (.kodoci) beside the .kodpkg when ORAS v1.5.0+ is available (default true; use --oci=false for legacy .kodpkg-only output)")
-	packageCmd.Flags().BoolVar(&packageNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy Docker-archive .kodpkg output when ORAS is unavailable")
+	packageCmd.Flags().BoolVar(&packageNoDockerFallback, "no-docker-fallback", false, "Fail instead of falling back to legacy .kodpkg-only output when ORAS is unavailable")
 	packageCmd.Flags().StringVar(&packageRegistryConfig, "registry-config", "", "Path to an ORAS/Docker-style registry authentication config file for oci:// .kodinfo inputs")
 	packageCmd.Flags().BoolVar(&packageHelm4, "helm4", false, "Use a separate Helm v4 executable (KOD_HELM4_BIN or helm4 on PATH) instead of the default Helm 3")
 	packageCmd.Flags().StringArrayVar(&packageHelmfileSelector, "selector", []string{}, "Helmfile release selector (repeatable, Helmfile syntax; Helmfile inputs only)")

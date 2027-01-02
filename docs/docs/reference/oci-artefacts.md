@@ -1,17 +1,24 @@
 # OCI artefact targets
 
 Kod can store and consume OCI artefacts in a target registry while keeping `.kodpkg` as the
-canonical package format. Container images, optional `.kodoci` package wrappers, Helm charts and
-`.kodinfo` bundles each have a defined target contract.
+canonical package archive. `.kodpkg` is an xz-compressed tar archive that can contain container
+images in either Docker or OCI format: the package format is independent of the image format
+inside it. `.kodoci` is only an OCI artefact wrapper around the exact `.kodpkg` bytes; it is not
+required to store OCI container images and places no restriction on the image formats inside the
+package. Using `.kodoci` does not imply the images inside are OCI-format, and using `.kodpkg` does
+not imply the images inside are Docker-format.
+
+Container images, optional `.kodoci` package wrappers, Helm charts and `.kodinfo` bundles each have
+a defined target contract.
 
 ## Target layout
 
 | Artefact | Target reference | Notes |
 |----------|------------------|-------|
-| Container image | `<registry>/<project>/<source-registry>/<repository>:<tag>` | `-j/--project` defaults to `kod/containers`. Existing skopeo copy to `docker://` (OCI Distribution v2) is unchanged; container payload tars inside `.kodpkg` remain Docker-archive format. |
+| Container image | `<registry>/<project>/<source-registry>/<repository>:<tag>` | `-j/--project` defaults to `kod/containers`. Existing skopeo copy to `docker://` (OCI Distribution v2) is unchanged. |
 | `.kodoci` package wrapper | User-chosen `<registry>/<repo>:<tag>` via `kod oci push` | Existing `.kodoci` contract: artifact type `application/vnd.bilberrysoftware.kod.package.v1`, single `.kodpkg` layer `application/vnd.bilberrysoftware.kod.kodpkg.v1.tar+xz`. Recommended convention: `<registry>/kod/packages/<name>:<version>`. |
 | Helm chart | `<registry>/<helm-project>/<chart-name>:<chart-version>` | `helm-project` defaults to `kod/charts`. Uses standard Helm OCI chart media types (`application/vnd.cncf.helm.config.v1+json` config and `application/vnd.cncf.helm.chart.content.v1.tar+gzip` layer). |
-| `.kodinfo` bundle | User-chosen `<registry>/<repo>:<tag>` or digest via `kod oci push-kodinfo` | Artifact type `application/vnd.bilberrysoftware.kod.kodinfo.v1`, single `.tar+gzip` bundle layer; see [`.kodinfo` files](kodinfo.md). Recommended convention: `<registry>/kod/kodinfo/<bundle-name>:<version>`. |
+| `.kodinfo` bundle | User-chosen `<registry>/<repo>:<tag>` or digest via `kod oci push-kodinfo` | Artifact type `application/vnd.bilberrysoftware.kod.kodinfo.v1`, single `.tar+xz` bundle layer (`.kodinfooci` local archive); see [`.kodinfo` files](kodinfo.md). Recommended convention: `<registry>/kod/kodinfo/<bundle-name>:<version>`. |
 
 All registry references are credential-free. Authenticate through ORAS login/Docker credential
 config, Helm registry login/config, or the existing explicit `--registry-config` flags; TLS
@@ -29,7 +36,7 @@ packaged chart in the target OCI registry using the existing Helm CLI (`helm pac
 kod populate -p ./demo-linux-amd64.kodpkg -r https://registry.example.com:5000 -o ./demo.kodapp
 ```
 
-- Charts are uploaded to `kod/charts/<chart-name>:<chart-version>` by default (the S04
+- Charts are uploaded to `kod/charts/<chart-name>:<chart-version>` by default (the
   `--helm-project PATH` flag allows a different project path; it is long-only and defaults to
   `kod/charts`. For example `kod populate ... --helm-project team/charts` stores charts at
   `<registry>/team/charts/<chart-name>:<chart-version>` and records that path in
@@ -84,26 +91,28 @@ kod package -c ./charts/demo --no-docker-fallback  # fail if ORAS is unavailable
 ```
 
 - If ORAS is missing or older than v1.5.0, the default path warns and falls back to legacy
-  Docker-archive `.kodpkg`-only output without `.kodoci`.
+  `.kodpkg`-only output without `.kodoci`.
 - `--no-docker-fallback` refuses that tooling fallback and fails before producing output.
 - `--oci=false` explicitly requests `.kodpkg`-only output and cannot be combined with
   `--no-docker-fallback`.
 - Validation, digest, signing and other wrapper errors never fall back to legacy output.
-- The container payload tars inside `.kodpkg` remain Docker-archive format; S03 does not change
-  the `.kodpkg` format. The default `.kodoci` output adds the OCI artefact wrapper.
+- `.kodpkg` remains the canonical package format; the default `.kodoci` output adds only the OCI
+  artefact wrapper around the exact `.kodpkg` bytes. Current Kod package, populate and deploy
+  paths inspect and copy Docker-archive container tars (`docker-archive:`); OCI-format container
+  archives inside `.kodpkg` are not yet supported by those paths.
 
 ## `.kodinfo` artefacts
 
 See [`.kodinfo` files](kodinfo.md) for `kod oci pack-kodinfo`, `inspect-kodinfo`, `push-kodinfo`,
-`pull-kodinfo`, `package -c oci://...`/HTTPS bundle URLs and failure modes. `.kodinfo` OCI bundles do
-not add new `.kodinfo` syntax.
+`pull-kodinfo`, `package -c oci://...`/HTTPS bundle URLs and failure modes. `.kodinfo` OCI bundles
+(local `.kodinfooci` archives, xz-compressed bundle layers) do not add new `.kodinfo` syntax.
 
 ## Registry requirements and Zot
 
-The registry must support OCI Distribution v2 for images and OCI artefacts for `.kodoci`/`.kodinfo`
-bundles. Storing Helm charts requires registry support for standard Helm OCI chart media types or
-OCI artefacts; registries that reject those media types produce a clear capability error (or the
-populate fallback warning described above when fallback is allowed).
+The registry must support OCI Distribution v2 for images and OCI artefacts for `.kodoci` wrappers
+and `.kodinfo` OCI artefacts. Storing Helm charts requires registry support for standard Helm OCI
+chart media types or OCI artefacts; registries that reject those media types produce a clear
+capability error (or the populate fallback warning described above when fallback is allowed).
 
 The project's integration fixture uses Zot 2.1.24 as the OCI Helm chart artefact repository; the
 implementation report records the trial evidence, accepted media types and any limitations

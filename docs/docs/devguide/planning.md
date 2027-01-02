@@ -27,7 +27,7 @@ first.
     - [X] Done on Mon 06 Apr 2026 - Add support for `oci://` URLs for helm chart archives via `package -c`
     - Note: Skopeo doesn't support remote OCI registries, so use ORAS instead. See https://oras.land/
     - See https://zotregistry.dev/v2.0.0/articles/workflow/ for an example OCI artefact workflow
-    - [X] Done 1 Jan 2027 — Ensure the populate command (which is basically deploy with --no-install) targets OCI repositories not just dockerv1 (target contract/audit in S03 WP1; populated images continue to use OCI Distribution v2, and populated Helm charts are stored as OCI chart artefacts)
+    - [X] Done 1 Jan 2027 — Ensure the populate command (which is basically deploy with --no-install) targets OCI repositories not just dockerv1 (populated images continue to use OCI Distribution v2, and populated Helm charts are stored as OCI chart artefacts)
     - [X] Done 1 Jan 2027 — Store deployed/populated helm charts in a target OCI repository, if the registry supports OCI artefacts and/or helm chart storage. Note that helmfile chart refs do support oci:// style URLs, so we can rewrite these in a helmfiles state values override in our kodapp package on populate/deploy.
         - Note that this will reduce the size of a kodapp file, as we can refer to the helm charts in the deployed OCI repository as well as the container images as is currently supported
     - [X] Done on 29 Dec 2026 - Store a kodpkg in the target OCI registry directly (I.e. `populate --no-unpack`)
@@ -36,7 +36,7 @@ first.
     - [X] Done 1 Jan 2027 — Switch `kod package --oci` to the default instead of legacy docker container use - use docker as fallback only, and warn when doing so. Introduce a --no-docker-fallback flag too to prevent this legacy support. (Helms users enforce OCI compliance in their workflows)
 - [ ] Helm enhancements
     - [X] Done 1 Jan 2027 — Check to see if helm needs to be logged in when fetching packages, or errors due to this on `kod package` (preconfigured Helm repo/registry auth required; Kod fails fast with guidance, never prompts or logs credentials)
-    - [X] Done 1 Jan 2027 — Consider adding -o option on populate/deploy to specify where in the container/artefact registry to save helm artefacts to (implemented as long-only `--helm-project PATH`, default `kod/charts`, using the S03 OCI chart storage; `-o` remains `populate --output`)
+    - [X] Done 1 Jan 2027 — Consider adding -o option on populate/deploy to specify where in the container/artefact registry to save helm artefacts to (implemented as long-only `--helm-project PATH`, default `kod/charts`, using the OCI chart storage; `-o` remains `populate --output`)
     - [ ] Allow the specification of a version when packaging charts from a remote URL, rather than using the latest available
     - [X] Done 1 Jan 2027 — Test a --helm4 mode that uses helm v4, and see which helm charts (if any) support this (opt-in `--helm4` uses a separate Helm 4 binary; Helm 3 remains the default)
     - [ ] Test all the additional untested "popular on artifact hub" helm charts mentioned on the validated.md page summary table

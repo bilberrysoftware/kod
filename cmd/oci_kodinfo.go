@@ -44,7 +44,7 @@ type ociKodinfoInspectOutput struct {
 
 var ociPackKodinfoCmd = &cobra.Command{
 	Use:   "pack-kodinfo",
-	Short: "Packs a .kodinfo bundle as a portable .kodinfo.oci OCI artefact archive",
+	Short: "Packs a .kodinfo bundle as a portable .kodinfooci OCI artefact archive",
 	Args:  cobra.NoArgs,
 	Long: `Creates a local .kodinfo OCI artefact without contacting a registry. The bundle
 contains the root .kodinfo and its referenced local relative files (values, hints,
@@ -53,7 +53,7 @@ HTTPS/GitHub references remain external. Requires the external ORAS CLI v1.5.0+.
 The output is an uncompressed tar archive of the OCI image layout.
 
 Examples:
-  kod oci pack-kodinfo -f ./chartfiles/kyverno/kyverno.kodinfo -o ./kyverno.kodinfo.oci
+  kod oci pack-kodinfo -f ./chartfiles/kyverno/kyverno.kodinfo -o ./kyverno.kodinfooci
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := validateExistingFile(ociKodinfoPackFile, "-f/--file", ".kodinfo"); err != nil {
@@ -61,7 +61,7 @@ Examples:
 			os.Exit(1)
 		}
 		if strings.TrimSpace(ociKodinfoPackOutput) != "" {
-			if err := validateOutputPath(ociKodinfoPackOutput, "-o/--output", ".kodinfo.oci", false); err != nil {
+			if err := validateOutputPath(ociKodinfoPackOutput, "-o/--output", ".kodinfooci", false); err != nil {
 				internal.Errorln("Error:", err)
 				os.Exit(1)
 			}
@@ -83,19 +83,19 @@ Examples:
 
 var ociInspectKodinfoCmd = &cobra.Command{
 	Use:   "inspect-kodinfo",
-	Short: "Validates a .kodinfo.oci archive locally and reports its metadata",
+	Short: "Validates a .kodinfooci archive locally and reports its metadata",
 	Args:  cobra.NoArgs,
-	Long: `Reads and fully validates a local .kodinfo.oci OCI artefact archive without
+	Long: `Reads and fully validates a local .kodinfooci OCI artefact archive without
 network access: OCI layout, manifest, artifact type, annotations, layer digest/size,
 bundle safe extraction and root .kodinfo presence. Use --json for machine-readable
 output; invalid or tampered archives fail with exit code 1.
 
 Examples:
-  kod oci inspect-kodinfo -p ./kyverno.kodinfo.oci
-  kod oci inspect-kodinfo -p ./kyverno.kodinfo.oci --json
+  kod oci inspect-kodinfo -p ./kyverno.kodinfooci
+  kod oci inspect-kodinfo -p ./kyverno.kodinfooci --json
 `,
 	Run: func(cmd *cobra.Command, args []string) {
-		if err := validateExistingFile(ociKodinfoInspectPackage, "-p/--package", ".kodinfo.oci"); err != nil {
+		if err := validateExistingFile(ociKodinfoInspectPackage, "-p/--package", ".kodinfooci"); err != nil {
 			internal.Errorln("Error:", err)
 			os.Exit(1)
 		}
@@ -138,14 +138,14 @@ Examples:
 var ociPushKodinfoCmd = &cobra.Command{
 	Use:   "push-kodinfo <registry/repo:tag>",
 	Short: "Pushes a .kodinfo OCI artefact to a registry",
-	Long: `Packs a local .kodinfo bundle (or validates an existing .kodinfo.oci archive) and
+	Long: `Packs a local .kodinfo bundle (or validates an existing .kodinfooci archive) and
 pushes its OCI manifest and blobs to a registry using ORAS, verifying the pushed
 manifest digest against the local manifest digest. Credentials must come from ORAS
 login or a registry config, never from the reference.
 
 Examples:
   kod oci push-kodinfo -p ./chartfiles/kyverno/kyverno.kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0
-  kod oci push-kodinfo -p ./kyverno.kodinfo.oci --registry-config ~/.docker/config.json registry.example.com/kod/kodinfo/kyverno:3.10.0
+  kod oci push-kodinfo -p ./kyverno.kodinfooci --registry-config ~/.docker/config.json registry.example.com/kod/kodinfo/kyverno:3.10.0
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		destinationRef := ""
@@ -163,7 +163,7 @@ Examples:
 		}
 		var result internal.OCIPushKodinfoResult
 		var err error
-		if strings.HasSuffix(strings.ToLower(ociKodinfoPushPackage), ".kodinfo.oci") {
+		if strings.HasSuffix(strings.ToLower(ociKodinfoPushPackage), ".kodinfooci") {
 			result, err = internal.PushKodinfoOCIArchive(ociKodinfoPushPackage, destinationRef, opts)
 		} else {
 			result, err = internal.PushKodinfoOCI(ociKodinfoPushPackage, destinationRef, opts, version)
@@ -182,15 +182,15 @@ Examples:
 
 var ociPullKodinfoCmd = &cobra.Command{
 	Use:   "pull-kodinfo <registry/repo[:tag|@sha256:digest]>",
-	Short: "Pulls a .kodinfo OCI artefact from a registry into a local .kodinfo.oci file",
+	Short: "Pulls a .kodinfo OCI artefact from a registry into a local .kodinfooci file",
 	Args:  cobra.ExactArgs(1),
 	Long: `Pulls a .kodinfo OCI artefact from a registry with ORAS, validates its layout,
 manifest, annotations, digests, sizes and bundle root, and writes a local
-.kodinfo.oci archive. No .kodinfo is executed; package -c can also consume the OCI
+.kodinfooci archive. No .kodinfo is executed; package -c can also consume the OCI
 reference directly.
 
 Examples:
-  kod oci pull-kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0 -o ./kyverno.kodinfo.oci
+  kod oci pull-kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0 -o ./kyverno.kodinfooci
   kod oci pull-kodinfo --registry-config ~/.docker/config.json registry.example.com/kod/kodinfo/kyverno@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -217,9 +217,9 @@ Examples:
 
 func validateOCIKodinfoPushInputs(packagePath, destinationRef string, argCount int, registryConfig string) error {
 	if strings.TrimSpace(packagePath) == "" {
-		return errors.New("-p/--package is required (path to a .kodinfo or .kodinfo.oci file)")
+		return errors.New("-p/--package is required (path to a .kodinfo or .kodinfooci file)")
 	}
-	if err := validateExistingFile(packagePath, "-p/--package", ".kodinfo", ".kodinfo.oci"); err != nil {
+	if err := validateExistingFile(packagePath, "-p/--package", ".kodinfo", ".kodinfooci"); err != nil {
 		return err
 	}
 	if argCount != 1 {
@@ -239,7 +239,7 @@ func validateOCIKodinfoPullInputs(sourceRef, outputPath, registryConfig string) 
 		return err
 	}
 	if strings.TrimSpace(outputPath) != "" {
-		if err := validateOutputPath(outputPath, "-o/--output", ".kodinfo.oci", true); err != nil {
+		if err := validateOutputPath(outputPath, "-o/--output", ".kodinfooci", true); err != nil {
 			return err
 		}
 	}
@@ -253,14 +253,14 @@ func init() {
 	ociCmd.AddCommand(ociPullKodinfoCmd)
 
 	ociPackKodinfoCmd.Flags().StringVarP(&ociKodinfoPackFile, "file", "f", "", ".kodinfo file to pack")
-	ociPackKodinfoCmd.Flags().StringVarP(&ociKodinfoPackOutput, "output", "o", "", "Output .kodinfo.oci path (default: kod-kodinfo-<root>.kodinfo.oci)")
+	ociPackKodinfoCmd.Flags().StringVarP(&ociKodinfoPackOutput, "output", "o", "", "Output .kodinfooci path (default: kod-kodinfo-<root>.kodinfooci)")
 
-	ociInspectKodinfoCmd.Flags().StringVarP(&ociKodinfoInspectPackage, "package", "p", "", ".kodinfo.oci archive to inspect")
+	ociInspectKodinfoCmd.Flags().StringVarP(&ociKodinfoInspectPackage, "package", "p", "", ".kodinfooci archive to inspect")
 	ociInspectKodinfoCmd.Flags().BoolVar(&ociKodinfoInspectJSON, "json", false, "Output the validation result as JSON")
 
-	ociPushKodinfoCmd.Flags().StringVarP(&ociKodinfoPushPackage, "package", "p", "", ".kodinfo or .kodinfo.oci artefact to push")
+	ociPushKodinfoCmd.Flags().StringVarP(&ociKodinfoPushPackage, "package", "p", "", ".kodinfo or .kodinfooci artefact to push")
 	addOCIRegistryFlags(ociPushKodinfoCmd, &ociKodinfoPushRegistryConfig, &ociKodinfoPushInsecure, &ociKodinfoPushPlainHTTP)
 
-	ociPullKodinfoCmd.Flags().StringVarP(&ociKodinfoPullOutput, "output", "o", "", "Output .kodinfo.oci path (default: kod-kodinfo-<root>.kodinfo.oci)")
+	ociPullKodinfoCmd.Flags().StringVarP(&ociKodinfoPullOutput, "output", "o", "", "Output .kodinfooci path (default: kod-kodinfo-<root>.kodinfooci)")
 	addOCIRegistryFlags(ociPullKodinfoCmd, &ociKodinfoPullRegistryConfig, &ociKodinfoPullInsecure, &ociKodinfoPullPlainHTTP)
 }

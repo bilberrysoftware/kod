@@ -15,8 +15,8 @@ values files, so users do not have to re-create the same chartfiles and hints in
 - a GitHub repository reference:
   `github.com/<owner>/<repo>@<ref>/<path>/FILE.kodinfo` (the ref defaults to `main`), for example
   `kod package -c github.com/example/charts@main/kodinfo/example.kodinfo`.
-- an HTTPS URL to a `.kodinfo` bundle archive ending `.kodinfo.tar.gz` or `.kodinfo.tgz`, for
-  example `kod package -c https://charts.example.org/kodinfo/example.kodinfo.tar.gz`;
+- an HTTPS URL to a `.kodinfo` bundle archive ending `.kodinfo.tar.xz`, for
+  example `kod package -c https://charts.example.org/kodinfo/example.kodinfo.tar.xz`;
 - an OCI `.kodinfo` artefact reference, for example
   `kod package -c oci://registry.example.com/kod/kodinfo/kyverno:3.10.0` or a digest-pinned
   reference such as
@@ -28,14 +28,15 @@ escape that bundle directory; `..` segments, absolute paths and symlink escapes 
 Remote metadata is fetched only during packaging, with bounded sizes, HTTPS-only redirects and a
 30-second request timeout. No network access happens at `deploy` or `populate`.
 
-The HTTPS bundle and `oci://` forms carry a `.kodinfo` bundle: a gzip-compressed tar containing the
-root `.kodinfo` and its referenced local relative files (values, hints, Helmfile, local child chart
-`.kodinfo` files and local chart archives/folders). Explicit HTTPS/GitHub references inside the
-document remain external references. The bundle and its OCI artefact use the same `.kodinfo` v1
-syntax and validation rules as local files; no new `.kodinfo` fields are introduced. For an
-`oci://` input, preconfigure `oras login`/Docker credential discovery or pass
-`--registry-config <file>` to `kod package`; credentials are never embedded in the URL.
-`helmfile.chartKodinfos` inside a bundle keeps its relative/HTTPS-direct/GitHub reference grammar.
+`.kodinfo` itself is always a single YAML recipe file. When a recipe references local relative
+files (values, hints, Helmfile, local child chart `.kodinfo` files and local chart archives or
+folders), Kod packages those files with the root `.kodinfo` into an xz-compressed tar bundle for
+the HTTPS and `oci://` input forms. The bundle uses the same `.kodinfo` v1 syntax and validation
+rules as local files; no new `.kodinfo` fields are introduced. Explicit HTTPS/GitHub references
+inside the document remain external references. For an `oci://` input, preconfigure
+`oras login`/Docker credential discovery or pass `--registry-config <file>` to `kod package`;
+credentials are never embedded in the URL. `helmfile.chartKodinfos` inside a bundle keeps its
+relative/HTTPS-direct/GitHub reference grammar.
 
 Existing local chart folders, local `.tgz` chart archives, local Helmfiles and `-r` remote charts
 continue to work unchanged. With a `.kodinfo`, `-r/--registry` and `--chart-version` are rejected
@@ -211,24 +212,25 @@ package workspace or execute commands.
 
 ```sh
 # Pack locally (no network): bundles the root .kodinfo and its local relative files
-kod oci pack-kodinfo -f ./chartfiles/kyverno/kyverno.kodinfo -o ./kyverno.kodinfo.oci
+kod oci pack-kodinfo -f ./chartfiles/kyverno/kyverno.kodinfo -o ./kyverno.kodinfooci
 
-# Validate and inspect the local .kodinfo.oci archive (text or --json)
-kod oci inspect-kodinfo -p ./kyverno.kodinfo.oci --json
+# Validate and inspect the local .kodinfooci archive (text or --json)
+kod oci inspect-kodinfo -p ./kyverno.kodinfooci --json
 
 # Push to an OCI registry (ORAS v1.5.0+ required; uses ORAS login or --registry-config)
 kod oci push-kodinfo -p ./chartfiles/kyverno/kyverno.kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0
 
-# Pull to a local .kodinfo.oci file (tag or @sha256 digest)
-kod oci pull-kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0 -o ./kyverno.kodinfo.oci
+# Pull to a local .kodinfooci file (tag or @sha256 digest)
+kod oci pull-kodinfo registry.example.com/kod/kodinfo/kyverno:3.10.0 -o ./kyverno.kodinfooci
 ```
 
 The OCI artefact uses manifest artifact type
 `application/vnd.bilberrysoftware.kod.kodinfo.v1`, the OCI empty config descriptor, and one
-`application/vnd.bilberrysoftware.kod.kodinfo.v1.tar+gzip` layer. Manifest annotations record the
+`application/vnd.bilberrysoftware.kod.kodinfo.v1.tar+xz` layer. The layer is an xz-compressed tar
+containing the root `.kodinfo` and its referenced bundle files. Manifest annotations record the
 bundle root (`com.bilberrysoftware.kod.kodinfo.root`), format version
 (`com.bilberrysoftware.kod.kodinfo.formatVersion: "1"`) and layer title
-(`org.opencontainers.image.title: <root>.tar.gz`). Local `pack-kodinfo` and `inspect-kodinfo` work
+(`org.opencontainers.image.title: <root>.tar.xz`). Local `pack-kodinfo` and `inspect-kodinfo` work
 offline; `push-kodinfo` and `pull-kodinfo` use the external ORAS CLI and verify manifest digests.
 
 Failure modes include missing or too-old ORAS, registry authentication/authorisation failure,

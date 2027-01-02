@@ -73,7 +73,7 @@ func TestZotChartAndKodinfoOCIRoundTrip(t *testing.T) {
 	if pushResult.ManifestDigest == "" || pushResult.Root != "app.kodinfo" {
 		t.Fatalf("unexpected kodinfo push result: %#v", pushResult)
 	}
-	pullPath := filepath.Join(t.TempDir(), "pulled.kodinfo.oci")
+	pullPath := filepath.Join(t.TempDir(), "pulled.kodinfooci")
 	if _, err := PullKodinfoOCI(ref, pullPath, OCIRegistryOptions{PlainHTTP: true}); err != nil {
 		t.Fatalf("PullKodinfoOCI from Zot failed: %v", err)
 	}

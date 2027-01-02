@@ -49,7 +49,7 @@ and `releases`, or a local root Helmfile with `helmfiles:` entries:
   namespaces, `createNamespace`, inline values and local release values files are
   preserved. `needs` and release conditions remain authoritative in the preserved
   Helmfile.
-- Helmfile 1.10 constructs supported in S05: local relative `bases` files, static
+- Helmfile 1.10 constructs supported in v0.6.0: local relative `bases` files, static
   or gotmpl `environments` (default `default`; select with `--environment NAME`
   on `package`), release `templates`/`inherit`/`defaultInherit` and conventional
   release-template local files, restricted `.yaml.gotmpl` state files, local

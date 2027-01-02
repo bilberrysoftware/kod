@@ -55,10 +55,10 @@ unchanged.
 | `oci inspect` | `-p/--package` | yes | none | Existing regular `.kodoci` file; offline |
 | `oci inspect` | `--json` | no | `false` | Boolean output selector |
 | `oci pack-kodinfo` | `-f/--file` | yes | none | Existing regular `.kodinfo` file; local bundle pack only, no network |
-| `oci pack-kodinfo` | `-o/--output` | no | `kod-kodinfo-<root>.kodinfo.oci` | If provided must end in `.kodinfo.oci` and not be a directory |
-| `oci inspect-kodinfo` | `-p/--package`, `--json` | yes / no | none / `false` | Existing regular `.kodinfo.oci`; validates layout, artifact type, annotations, digests/sizes, safe bundle entries and root `.kodinfo` offline |
-| `oci push-kodinfo` | `-p/--package`, destination argument | yes, exactly one | none | Existing regular `.kodinfo` or `.kodinfo.oci`; destination `registry/repo:tag` validated by shared push validator; ORAS flags and registry config as for `oci push` |
-| `oci pull-kodinfo` | source argument, `-o/--output` | yes, exactly one | none / `kod-kodinfo-<root>.kodinfo.oci` | Source tag or digest via shared pull validator; output must end `.kodinfo.oci` and not already exist; explicit ORAS flags as for `oci pull` |
+| `oci pack-kodinfo` | `-o/--output` | no | `kod-kodinfo-<root>.kodinfooci` | If provided must end in `.kodinfooci` and not be a directory |
+| `oci inspect-kodinfo` | `-p/--package`, `--json` | yes / no | none / `false` | Existing regular `.kodinfooci`; validates layout, artifact type, annotations, digests/sizes, safe bundle entries and root `.kodinfo` offline |
+| `oci push-kodinfo` | `-p/--package`, destination argument | yes, exactly one | none | Existing regular `.kodinfo` or `.kodinfooci`; destination `registry/repo:tag` validated by shared push validator; ORAS flags and registry config as for `oci push` |
+| `oci pull-kodinfo` | source argument, `-o/--output` | yes, exactly one | none / `kod-kodinfo-<root>.kodinfooci` | Source tag or digest via shared pull validator; output must end `.kodinfooci` and not already exist; explicit ORAS flags as for `oci pull` |
 | `oci push-kodinfo` / `pull-kodinfo` | `--registry-config`, `--insecure`, `--plain-http` | no | none / `false` | Explicit ORAS options matching the existing `kod oci` commands; credentials never in refs |
 | `populate` | `-p/--package` | yes | none | Existing regular `.kodpkg` or `.kodoci`; `.kodapp` is rejected as already populated |
 | `populate` | `-r/--registry` | yes | none | Host or `http://`/`https://` URL with optional port; no credentials, query, fragment or path |

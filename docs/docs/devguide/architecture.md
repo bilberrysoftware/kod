@@ -102,24 +102,36 @@ a helm flag (like `-f` to point to one or more custom values files) then we adop
 
 ## OCI and Zot
 
-OCI chart URLs (`oci://`) and the optional `.kodoci` OCI wrapper for `.kodpkg` files are available now. Broader OCI registry/deployment-asset workflows remain planned.
+Kod follows OCI standards wherever possible and uses OCI for more than container image distribution.
+The OCI packaging format is moving beyond wrapping container images to describing generic deployable
+artefacts. The Zot registry was built from the ground up to support the OCI format. We've been really
+happy watching Zot mature over the past 3 years and have used it in anger on a number of Edge and
+airgapped installation projects, achieving great results.
 
-The OCI packaging format is moving beyond wrapping container images, and to describing generic deployable artifacts.
-The Zot registry is building built from the ground up to support the OCI format. We've been really happy
-watching how Zot has matured over the past 3 years and have used it in anger on a number of Edge and airgapped
-installation projects, achieving great results.
+The current OCI capabilities are:
 
-kod aims to follow OCI standards wherever possible, and integrate their OCI features not just for container image
-distribution, but we also allow the fetching helm charts via OCI URLs in the package command, and will in future
-modify the deploy command to push the helm charts themselves and kodpkg or kodinfo files as artifacts too.
-That will effectively mean after the first deploy or populate command of a kodpackage, you should be able to
-execute kod against the OCI registry with no local files stored on disc at all.
+- **Helm charts over OCI:** `kod package` fetches charts from `oci://` chart repository URLs via
+  the Helm CLI, alongside HTTPS chart repositories and local charts. `kod populate` stores each
+  packaged chart in the target OCI registry under `--helm-project` (default `kod/charts`) and
+  records the `oci://` references and digests in `kod-oci-charts.yaml` inside the generated
+  `.kodapp`. `kod deploy -p <file.kodapp>` consumes those recorded `oci://` chart references;
+  direct `.kodpkg`/`.kodoci` deploy continues to use the packaged local charts.
+- **`.kodoci` wrapper:** `kod package` writes a `.kodoci` OCI artefact beside the canonical `.kodpkg`
+  by default when ORAS v1.5.0+ is available. `.kodoci` is an OCI image manifest with an empty
+  config, a vendor `artifactType` and one layer containing the exact `.kodpkg` bytes; it is a
+  wrapper only and says nothing about the container image formats inside the package. `kod oci
+  pack`, `unpack`, `push`, `pull` and `inspect` provide the local and registry lifecycle.
+- **`.kodinfo` OCI artefacts:** `kod oci pack-kodinfo`, `inspect-kodinfo`, `push-kodinfo` and
+  `pull-kodinfo` store `.kodinfo` recipes and their referenced local files as OCI artefacts
+  (local archive extension `.kodinfooci`), and `kod package -c oci://...` consumes them.
+- **Zot packaging:** `kod package-zot` and `kod deploy-zot` package and deploy the example Zot
+  registry as a signed archive; deploy installs it off-cluster on Ubuntu as a systemd service.
 
-We use the external `oras` CLI (ORAS, minimum v1.5.0) for OCI artefact wrapper pack/unpack and future
-OCI registry references, and `skopeo` for dockerv2 container images. We will generally try to fetch via
-OCI first, if available. The optional `.kodoci` wrapper around `.kodpkg` uses an OCI image manifest with
-an empty config, a vendor `artifactType` and one layer containing the exact `.kodpkg` bytes; ORAS is
-invoked as an external process rather than linked into Kod.
+We use the external `oras` CLI (ORAS, minimum v1.5.0) for `.kodoci` and `.kodinfo` OCI artefact
+packing, inspection and registry push/pull, and the Helm CLI for Helm OCI chart push/pull. We use
+`skopeo` for container image inspection and copying between registries (`docker://`) and packaged
+container archives. ORAS is invoked as an external process rather than linked into Kod. Direct
+deployment from an OCI reference without a local package or `.kodapp` input remains future work.
 
 ### If you need an online container registry are you really an offline deployment tool?
 
@@ -136,16 +148,17 @@ Rather than try and boil the ocean by deploying our own, we instead allow you to
 is, and we populate and use that for deployments. It could be running anywhere - on-cluster or off-cluster.
 We're not container registry developers though, and don't pretend we know how you should run one.
 
-If this registry happens to support OCI artifacts, we will even install the helm charts and kodinfo packages
-themselves as artifacts, allowing kod to then run fully against the registry with no local file storage.
-This provides additional security in that artifacts can be signed, preventing malicious modification on disc.
+When the target registry supports OCI artefacts, `kod populate` can store the Helm charts themselves
+as OCI chart artefacts and `kod deploy` can consume the recorded `oci://` chart references from a
+`.kodapp`. `.kodoci` wrappers and `.kodinfo` OCI artefacts can also be pushed to the registry and
+consumed at packaging or deploy time. This provides additional integrity options because OCI
+artefacts can be signed and verified, and reduces reliance on local copies for chart storage.
 
-We do plan, however, to allow you to package and deploy the zot container registry via the `package-zot`
-and `deploy-zot` commands. This is purely as a convenience and example. How you then operate that container
-registry is down to you. We deploy it off-cluster on a single Ubuntu VM as a systemd service. It may well
-be that this Ubuntu VM is also running Kubernetes, but running the registry outside of K8s has a number of 
-benefits, not least of which is not bypassing the aforementioned CIS benchmark checks on the container 
-registry's own container image.
+For convenience and as a working example, Kod provides `package-zot` and `deploy-zot` to package
+and deploy the Zot container registry. Deploy installs Zot off-cluster on Ubuntu as a systemd
+service. How you operate that registry is down to you. It may be that the Ubuntu host is also
+running Kubernetes, but running the registry outside Kubernetes has benefits, not least of which
+is not bypassing the CIS benchmark checks on the registry's own container image.
 
 ## Why should I care about the kod approach?
 

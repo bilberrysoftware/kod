@@ -7,7 +7,6 @@ package internal
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,8 +20,7 @@ import (
 func makeKodinfoBundleBytes(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
+	tw := tar.NewWriter(&buf)
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
@@ -47,10 +45,18 @@ func makeKodinfoBundleBytes(t *testing.T, files map[string]string) []byte {
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
+	return compressKodinfoTestXZ(t, buf.Bytes())
+}
+
+func compressKodinfoTestXZ(t *testing.T, tarBytes []byte) []byte {
+	t.Helper()
+	cmd := exec.Command("xz", "-c")
+	cmd.Stdin = bytes.NewReader(tarBytes)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("xz compression of test kodinfo bundle failed: %v", err)
 	}
-	return buf.Bytes()
+	return out
 }
 
 func TestLoadKodinfoHTTPSBundle(t *testing.T) {
@@ -64,7 +70,7 @@ func TestLoadKodinfoHTTPSBundle(t *testing.T) {
 	}
 	bundle := makeKodinfoBundleBytes(t, files)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/meta/app.kodinfo.tar.gz" {
+		if r.URL.Path != "/meta/app.kodinfo.tar.xz" {
 			http.NotFound(w, r)
 			return
 		}
@@ -72,7 +78,7 @@ func TestLoadKodinfoHTTPSBundle(t *testing.T) {
 	}))
 	defer server.Close()
 	kodinfoHTTPClient = server.Client()
-	loaded, err := LoadKodinfoInput(server.URL + "/meta/app.kodinfo.tar.gz")
+	loaded, err := LoadKodinfoInput(server.URL + "/meta/app.kodinfo.tar.xz")
 	if err != nil {
 		t.Fatalf("LoadKodinfoInput bundle failed: %v", err)
 	}
@@ -105,18 +111,16 @@ func TestLoadKodinfoHTTPSBundleRejectsTraversalAndBadURLs(t *testing.T) {
 	}))
 	defer server.Close()
 	kodinfoHTTPClient = server.Client()
-	if _, err := LoadKodinfoInput(server.URL + "/app.kodinfo.tar.gz"); err == nil || !strings.Contains(err.Error(), "unsafe") {
+	if _, err := LoadKodinfoInput(server.URL + "/app.kodinfo.tar.xz"); err == nil || !strings.Contains(err.Error(), "unsafe") {
 		t.Fatalf("expected traversal rejection, got %v", err)
 	}
 	for _, input := range []string{
-		"http://example.test/app.kodinfo.tar.gz",
-		"https://user:pass@example.test/app.kodinfo.tar.gz",
-		"https://example.test/app.kodinfo.tar.gz?token=1",
+		"http://example.test/app.kodinfo.tar.xz",
+		"https://user:pass@example.test/app.kodinfo.tar.xz",
+		"https://example.test/app.kodinfo.tar.xz?token=1",
+		"https://example.test/app.kodinfo.tar.gz",
 		"https://example.test/app.kodinfo.tgz",
 	} {
-		if input == "https://example.test/app.kodinfo.tgz" {
-			continue // valid form; network failure is expected, not syntax rejection
-		}
 		if _, err := LoadKodinfoInput(input); err == nil {
 			t.Fatalf("expected invalid bundle URL %q to fail", input)
 		}
@@ -127,8 +131,7 @@ func TestIsKodinfoInputRecognisesBundleAndOCIURLs(t *testing.T) {
 	for _, input := range []string{
 		"oci://registry.example.com/kod/kodinfo/app:1.0.0",
 		"OCI://registry.example.com/kod/kodinfo/app:1.0.0",
-		"https://example.test/app.kodinfo.tar.gz",
-		"https://example.test/app.kodinfo.tgz",
+		"https://example.test/app.kodinfo.tar.xz",
 	} {
 		if !IsKodinfoInput(input) {
 			t.Fatalf("expected %q to be recognised as kodinfo input", input)
@@ -136,6 +139,9 @@ func TestIsKodinfoInputRecognisesBundleAndOCIURLs(t *testing.T) {
 	}
 	if IsKodinfoInput("https://example.test/app.tar.gz") {
 		t.Fatal("non-kodinfo archive must not be recognised")
+	}
+	if IsKodinfoInput("https://example.test/app.kodinfo.tar.gz") || IsKodinfoInput("https://example.test/app.kodinfo.tgz") {
+		t.Fatal("legacy gzip kodinfo bundle URLs must not be recognised")
 	}
 }
 
@@ -147,7 +153,7 @@ func TestPackAndInspectKodinfoOCI(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "app.kodinfo"), "format: kodinfo\nformatVersion: \"1\"\nchart:\n  name: app\n  version: 1.0.0\n  path: ./app-1.0.0.tgz\nvalues:\n  - path: values.yaml\n")
 	writeTestFile(t, filepath.Join(root, "values.yaml"), "replicaCount: 2\n")
 	writeTestFile(t, filepath.Join(root, "app-1.0.0.tgz"), "fake-chart-archive")
-	archivePath := filepath.Join(t.TempDir(), "app.kodinfo.oci")
+	archivePath := filepath.Join(t.TempDir(), "app.kodinfooci")
 	result, err := PackKodinfoOCI(filepath.Join(root, "app.kodinfo"), archivePath, "test")
 	if err != nil {
 		t.Fatalf("PackKodinfoOCI failed: %v", err)
@@ -163,7 +169,7 @@ func TestPackAndInspectKodinfoOCI(t *testing.T) {
 		t.Fatalf("unexpected inspect info: %#v", info)
 	}
 	// Tamper the archive and ensure inspection rejects it.
-	tampered := filepath.Join(t.TempDir(), "tampered.kodinfo.oci")
+	tampered := filepath.Join(t.TempDir(), "tampered.kodinfooci")
 	raw, err := os.ReadFile(archivePath)
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +238,7 @@ func TestKodinfoBundleNestedChartKodinfoRefsAndRoundTrip(t *testing.T) {
 	if strings.Contains(joined, ",values.yaml") || strings.HasPrefix(joined, "values.yaml,") {
 		t.Fatalf("root-level same-named values file wrongly included: %v", includes)
 	}
-	layerPath := filepath.Join(t.TempDir(), "bundle.tar.gz")
+	layerPath := filepath.Join(t.TempDir(), "bundle.tar.xz")
 	if _, _, err := writeKodinfoBundleLayer(rootDir, includes, layerPath); err != nil {
 		t.Fatalf("writeKodinfoBundleLayer failed: %v", err)
 	}
@@ -262,13 +268,9 @@ func TestKodinfoBundleNestedChartKodinfoRefsAndRoundTrip(t *testing.T) {
 }
 
 func TestKodinfoBundleLayerValidationRejectsNestedTraversal(t *testing.T) {
-	layerPath := filepath.Join(t.TempDir(), "bad.tar.gz")
-	file, err := os.Create(layerPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gz := gzip.NewWriter(file)
-	tw := tar.NewWriter(gz)
+	layerPath := filepath.Join(t.TempDir(), "bad.tar.xz")
+	var tarBuf bytes.Buffer
+	tw := tar.NewWriter(&tarBuf)
 	for _, name := range []string{"app.kodinfo", "a/../b"} {
 		data := []byte("x")
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
@@ -281,10 +283,7 @@ func TestKodinfoBundleLayerValidationRejectsNestedTraversal(t *testing.T) {
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Close(); err != nil {
+	if err := os.WriteFile(layerPath, compressKodinfoTestXZ(t, tarBuf.Bytes()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := validateKodinfoBundleLayerFile(layerPath); err == nil || !strings.Contains(err.Error(), "unsafe") {
@@ -300,7 +299,7 @@ func TestLoadAndPullKodinfoOCIWithMockOras(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "app.kodinfo"), "format: kodinfo\nformatVersion: \"1\"\nchart:\n  name: app\n  version: 1.0.0\n  path: ./app-1.0.0.tgz\nvalues:\n  - path: values.yaml\n")
 	writeTestFile(t, filepath.Join(root, "values.yaml"), "replicaCount: 2\n")
 	writeTestFile(t, filepath.Join(root, "app-1.0.0.tgz"), "fake-chart-archive")
-	archivePath := filepath.Join(t.TempDir(), "app.kodinfo.oci")
+	archivePath := filepath.Join(t.TempDir(), "app.kodinfooci")
 	if _, err := PackKodinfoOCI(filepath.Join(root, "app.kodinfo"), archivePath, "test"); err != nil {
 		t.Fatalf("PackKodinfoOCI failed: %v", err)
 	}
@@ -355,7 +354,7 @@ exit 1
 	if err != nil || string(valueData) != "replicaCount: 2\n" {
 		t.Fatalf("unexpected OCI-loaded values %q, %v", valueData, err)
 	}
-	pulledPath := filepath.Join(t.TempDir(), "pulled.kodinfo.oci")
+	pulledPath := filepath.Join(t.TempDir(), "pulled.kodinfooci")
 	if _, err := PullKodinfoOCI("registry.example.test/kod/kodinfo/app:1.0.0", pulledPath, OCIRegistryOptions{}); err != nil {
 		t.Fatalf("PullKodinfoOCI failed: %v", err)
 	}
